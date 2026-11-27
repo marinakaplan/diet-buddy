@@ -123,11 +123,13 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     sql(`delete from coach_checkins where user_id = '${A.id}' and local_date = '${today()}'`);
     await A.ok('prefs', { checkinTime: nowHM(-2), quietStart: '03:00', quietEnd: '03:01', maxPerDay: 2 });
     const run = () => ADM.req('/api/admin/runProactive', { method: 'POST', body: { userId: A.id } });
-    let r = await run(); assert.strictEqual(r.data.kinds.morning, 1, JSON.stringify(r.data));
-    let s = await A.st(); const m = A.last(s); assert.strictEqual(m.source, 'proactive'); assert.doesNotMatch(m.text, /קלוריות|ק"ג|משקל/);
+    sql(`update coach_messages set created_at = '${new Date(Date.now() - 5 * 3600000).toISOString()}' where user_id = '${A.id}' and role = 'user'`);   // לא באמצע שיחה
+    let r = await run(); assert.strictEqual(r.data.sent, 1, JSON.stringify(r.data)); assert.ok(['plan', 'follow_up', 'adjust', 'prepare', 'reconnect'].some(k => r.data.kinds[k]), JSON.stringify(r.data));
+    assert.ok(sql(`select count(*) as n from proactive_decisions where user_id = '${A.id}' and decision = 'send' and purpose is not null`)[0].n >= 1, 'ההחלטה נרשמה עם מטרה');
+    let s = await A.st(); const m = A.last(s); assert.strictEqual(m.source, 'proactive'); assert.doesNotMatch(m.text, /קלוריות|ק"ג|משקל/); assert.ok(m.meta.why, 'יש הסבר למה נשלח');
     r = await run(); assert.ok(!r.data.sent, 'לא שולחות פעמיים');
     sql(`delete from coach_proactive_log where user_id = '${A.id}'`);
-    await A.ok('prefs', { quietStart: '00:00', quietEnd: '23:59' }); r = await run(); assert.ok(!r.data.sent, 'שעות שקטות');
+    await A.ok('prefs', { quietStart: '00:00', quietEnd: '23:59' }); r = await run(); assert.ok(!r.data.sent, 'שעות שקטות'); assert.ok(r.data.reasons['שעות שקטות'], JSON.stringify(r.data));
     await A.ok('prefs', { quietStart: '03:00', quietEnd: '03:01', pauseDays: 2 }); r = await run(); assert.ok(!r.data.sent, 'הפסקה');
     await A.ok('prefs', { resume: true, proactive: { morning: false } }); r = await run(); assert.ok(!r.data.sent, 'סוג כבוי');
     await A.ok('prefs', { proactive: { morning: true } });

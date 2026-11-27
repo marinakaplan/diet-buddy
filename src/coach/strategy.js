@@ -140,12 +140,15 @@ export async function buildStrategy(env, user) {
     starting: { since: j ? j.started_at.slice(0, 10) : null, notes: ['activity', 'sleep', 'routine', 'work'].flatMap(k => (D[k] || []).slice(0, 1).map(i => `${DOMAINS[k].label}: ${i.text}`)) },
     habits: active.map(k => ({ title: k.title, until: k.end_date, week: byKid[k.id] ? `${byKid[k.id].kept}/${byKid[k.id].n}` : null })),
     barriers: [...(D.challenge || []).map(i => i.text), ...f.facts.filter(x => x.kind === 'review' || x.kind === 'contradiction').map(x => x.text)].slice(0, 5),
-    priorities: [focus && focus.label, ...((w.focus && w.focus.text) ? [w.focus.text] : [])].filter(Boolean),
+    priorities: [focus && focus.label, ...((w.focus && w.focus.text) ? [w.focus.text] : [])].filter(Boolean).slice(0, 2),   // לא יותר משתי עדיפויות בבת אחת
     actions: rec.items.map(r => ({ libraryId: r.libraryId, title: r.title, why: r.reason })),
     attempts: [...(D.history || []).map(i => i.text), ...ended.map(e => `"${e.title}": ${e.kept} מתוך ${e.n}${e.status === 'ended_early' ? ' (הופסק)' : ''}`)].slice(0, 6),
     insights: [...(w.learned || []), ...(w.patterns || [])].map(x => x.text).filter(Boolean).slice(0, 4),
     week: { plans: plans.map(p => ({ id: p.id, date: p.local_date, time: p.time, kind: p.kind, title: p.title })), focus: (w.focus && w.focus.text) || (rec.items[0] ? `להתחיל את "${rec.items[0].title}"` : null) },
     enough: f.enough,
+    decisions: await decisions(env, user.id, 8),
+    openQuestions: [...(await all(env, `select text from open_threads where user_id = ? and resolved_at is null order by created_at limit 4`, user.id).catch(() => [])).map(t => t.text), ...prof.domains.filter(d => !d.items.length && ['why', 'challenge', 'routine', 'work', 'sleep'].includes(d.key)).slice(0, 2).map(d => `עוד לא ידוע: ${d.label}`)].slice(0, 5),
+    adjustments: [...f.facts.filter(x => x.kind === 'contradiction').map(x => ({ text: 'להתאים את השעה של האתגר למה שסיפרה', why: x.text })), ...f.facts.filter(x => x.kind === 'commitment' && x.n >= 4 && x.rate < 0.4).map(x => ({ text: `להקטין או להחליף את "${x.title}"`, why: x.text }))].slice(0, 3),
   };
 }
 /* שומרות גרסה חדשה רק כשמשהו מהותי השתנה, ומתעדות מה */
@@ -196,3 +199,30 @@ export async function reviewOptions(env, user, reviewId, reason) {
   return { review: r, easier, reason, end: reason === 'irrelevant' };
 }
 export { contractLine };
+
+/* ---------- אסטרטגיה V2: החלטות מנומקות ובדיקה אם עזרו ---------- */
+export const DECISION_KIND = { focus: 'שינוי מיקוד', add: 'צעד חדש', end: 'סיום אתגר', ease: 'הקטנה', shift_time: 'שינוי שעה', new_approach: 'גישה חדשה', keep: 'ממשיכות' };
+export async function recordDecision(env, user, d) {
+  const id = uid(); const today = localDate(user.timezone);
+  await S(env, `insert into strategy_decisions(id, user_id, kind, what, why, evidence, tried, measure, ref, baseline, review_on) values (?,?,?,?,?,?,?,?,?,?,?)`,
+    id, user.id, DECISION_KIND[d.kind] ? d.kind : 'new_approach', String(d.what || '').slice(0, 200), String(d.why || 'בחירה שלה').slice(0, 300), JSON.stringify((d.evidence || []).slice(0, 5)), JSON.stringify((d.tried || []).slice(0, 5)),
+    String(d.measure || 'לבדוק בעוד שבוע אם זה עוזר').slice(0, 200), d.ref || null, d.baseline ? JSON.stringify(d.baseline) : null, addDays(today, d.reviewDays || 7)).run();
+  await S(env, `insert into coach_strategy_log(id, user_id, version, change) values (?,?, coalesce((select version from coach_strategy where user_id = ?), 0), ?)`, uid(), user.id, user.id, `${DECISION_KIND[d.kind] || 'החלטה'}: ${String(d.what || '').slice(0, 80)} — למה: ${String(d.why || '').slice(0, 80)}`).run();
+  return id;
+}
+/* מה הנתונים אומרים על החלטה (בלי לקבוע במקומה — היא מאשרת בשיחה) */
+export async function decisionEvidence(env, user, dec) {
+  if (!dec.ref) return { n: 0, kept: 0, text: 'אין מדד אוטומטי להחלטה הזו' };
+  const r = await first(env, `select sum(case when outcome = 'success' then 1 else 0 end) as kept, sum(case when outcome in ('success','miss') then 1 else 0 end) as n from daily_obligations where commitment_id = ? and local_date >= ?`, dec.ref, dec.created_at.slice(0, 10));
+  const n = r.n || 0, kept = r.kept || 0;
+  return { n, kept, rate: n ? kept / n : null, text: n ? `מאז ההחלטה: ${kept} מתוך ${n} ימים` : 'עוד לא היו ימים לבדוק' };
+}
+export async function setDecisionOutcome(env, user, id, outcome, note) {
+  if (!['helped', 'not_helped', 'unclear', 'cancelled'].includes(outcome)) return;
+  await S(env, `update strategy_decisions set outcome = ?, outcome_note = ?, reviewed_at = ? where id = ? and user_id = ?`, outcome, note ? String(note).slice(0, 200) : null, nowISO(), id, user.id).run();
+}
+export async function decisions(env, userId, limit = 10) {
+  const rows = await all(env, `select * from strategy_decisions where user_id = ? order by created_at desc limit ?`, userId, limit).catch(() => []);
+  const safe = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+  return rows.map(r => ({ id: r.id, kind: r.kind, kindLabel: DECISION_KIND[r.kind], what: r.what, why: r.why, evidence: safe(r.evidence, []), tried: safe(r.tried, []), measure: r.measure, reviewOn: r.review_on, outcome: r.outcome, outcomeNote: r.outcome_note, at: r.created_at }));
+}

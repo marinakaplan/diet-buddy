@@ -13,6 +13,7 @@ export const CONSENT_KINDS = {
   coach_core: { label: 'המאמנת שומרת את מה שאני מספרת לה, כדי ללוות אותי', required: true },
   health_info: { label: 'מותר לשאול ולשמור מידע בריאותי שאבחר לספר (למשל הריון, סוכרת, תרופות)' },
   meal_photos: { label: 'מותר לנתח תמונות של ארוחות. התמונה לא נשמרת, רק הרכיבים שאאשר' },
+  voice_transcript: { label: 'לשמור את התמלול של שיחות קוליות כמו שיחה בכתב (בלי זה — נמחק אחרי 24 שעות)' },
   ai_external: { label: 'מותר להיעזר במודל AI של ספק חיצוני (למשל Anthropic, OpenAI או Google) לפי מדיניות הפרטיות' },
 };
 export async function consents(env, userId) {

@@ -13,6 +13,9 @@ export const RETENTION = {
   safety_events: { days: 365, what: 'אירועי בטיחות (רק מזהה כלל); הקישור למשתמשת נמחק אחרי 90 יום' },
   circle_posts: { days: 30, what: 'פוסטים שנמחקו בקבוצה (נמחקים סופית)' },
   coach_plans: { days: 30, what: 'אירועים מתוכננים שעברו' },
+  voice_messages: { days: 1, what: 'תמלול שיחה קולית — רק כשאין הסכמה לשמור אותו' },
+  proactive_decisions: { days: 90, what: 'החלטות של מנוע הפניות (למה נשלח/לא נשלח)' },
+  open_threads: { days: 180, what: 'נושאים פתוחים שנסגרו' },
 };
 export async function run(env, now = Date.now()) {
   const iso = (d) => new Date(now - d * DAY).toISOString(); const date = (d) => iso(d).slice(0, 10);
@@ -30,6 +33,9 @@ export async function run(env, now = Date.now()) {
     ['safety_events', `delete from safety_events where created_at < ?`, iso(365)],
     ['circle_posts', `delete from circle_posts where deleted_at is not null and deleted_at < ?`, iso(30)],
     ['coach_plans', `delete from coach_plans where local_date < ?`, date(30)],
+    ['voice_no_consent', `delete from coach_messages where meta like '%"voice":true%' and created_at < ? and user_id not in (select user_id from consents where kind = 'voice_transcript' and granted = 1)`, iso(1)],
+    ['proactive_decisions', `delete from proactive_decisions where local_date < ?`, date(90)],
+    ['open_threads', `delete from open_threads where resolved_at is not null and resolved_at < ?`, iso(180)]
   ];
   const out = {};
   for (const [name, sql, ...binds] of q) {

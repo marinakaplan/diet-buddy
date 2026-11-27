@@ -162,7 +162,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   });
   await test('ניהול: שימוש, בטיחות ודגלים בלי תוכן אישי', async () => {
     const r = await ADM.req('/api/admin/coach'); assert.strictEqual(r.status, 200);
-    assert.ok(r.data.safety.length >= 1); assert.ok(r.data.usage.length >= 1); assert.strictEqual(r.data.promptVersion, 'coach-v3');
+    assert.ok(r.data.safety.length >= 1); assert.ok(r.data.usage.length >= 1); assert.strictEqual(r.data.promptVersion, 'coach-v4');
     assert.ok(!JSON.stringify(r.data.safety).includes('לחיות'), 'בלי טקסט של משתמשת');
   });
   await test('ייצוא כולל את המאמנת; "תשכחי הכול" מוחק; מחיקת חשבון מוחקת', async () => {

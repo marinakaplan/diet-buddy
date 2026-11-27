@@ -23,10 +23,11 @@ export const TOOLS = {
     describe: 'להציע אתגר יומי חדש ל-14 או 21 יום. args: {libraryId} מתוך הספרייה, או {title, rule, days, icon}.',
     validate(a) {
       const days = Number(a.days) === 21 ? 21 : 14; const reason = str(a.reason, 200) || null;
-      if (a.libraryId) { const lib = MilaLibrary.get(String(a.libraryId)); if (!lib || MilaLibrary.isSensitive(lib.id)) return null; return { libraryId: lib.id, title: lib.title, rule: lib.rule, icon: lib.icon, days, reason }; }
+      const meta = a.meta && typeof a.meta === 'object' ? { kind: ['add', 'ease', 'shift_time', 'new_approach'].includes(a.meta.kind) ? a.meta.kind : 'add', tried: Array.isArray(a.meta.tried) ? a.meta.tried.map(x => str(x, 120)).filter(Boolean).slice(0, 3) : [], evidence: Array.isArray(a.meta.evidence) ? a.meta.evidence.map(x => str(x, 160)).filter(Boolean).slice(0, 3) : [], baseline: a.meta.baseline || null } : null;
+      if (a.libraryId) { const lib = MilaLibrary.get(String(a.libraryId)); if (!lib || MilaLibrary.isSensitive(lib.id)) return null; return { libraryId: lib.id, title: lib.title, rule: lib.rule, icon: lib.icon, days, reason, meta }; }
       const title = str(a.title, 60), rule = str(a.rule, 200);
       if (!title || !rule) return null;
-      return { title, rule, icon: ICONS.has(a.icon) ? a.icon : 'leaf', days, reason };
+      return { title, rule, icon: ICONS.has(a.icon) ? a.icon : 'leaf', days, reason, meta };
     },
     label: (a) => `אתגר חדש: ${a.title} · ${a.days} ימים`,
     detail: (a) => a.rule,
@@ -77,6 +78,22 @@ export const TOOLS = {
     detail: (a) => `"${a.text}"`,
     async run(env, user, a) { const { createPost } = await import('./circle.js'); return createPost(env, user, { circleId: a.circleId, kind: 'win', text: a.text }); },
   },
+  report_outcome: {
+    feature: 'coach',
+    describe: 'כשהיא מספרת בשיחה שעמדה או לא עמדה באתגר — לסמן את הדיווח. args: {title: שם האתגר כפי שמופיע ברשימה, day: "today"|"yesterday", outcome: "success"|"miss"}. רק על אתגר פעיל שלה, ורק אם עוד לא דווח.',
+    validate(a) { const outcome = ['success', 'miss'].includes(a.outcome) ? a.outcome : null; const day = a.day === 'yesterday' ? 'yesterday' : 'today'; const title = str(a.title, 60); const commitmentId = str(a.commitmentId, 60); return outcome && (title || commitmentId) ? { outcome, day, title, commitmentId } : null; },
+    /* מוצאות את היום הנכון באתגר הנכון, אצלה בלבד, ורק אם עוד פתוח */
+    async resolve(env, user, a) {
+      const date = a.day === 'yesterday' ? addDays(localDate(user.timezone), -1) : localDate(user.timezone);
+      const rows = (await env.DB.prepare(`select o.id, d.title, k.id as kid from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.outcome is null and o.status in ('scheduled','open') and k.status = 'active'`).bind(user.id, date).all()).results || [];
+      const norm = (x) => String(x || '').replace(/["״׳']/g, '').trim();
+      const hit = rows.find(r => r.kid === a.commitmentId) || rows.find(r => norm(r.title) === norm(a.title)) || rows.find(r => a.title && (norm(r.title).includes(norm(a.title)) || norm(a.title).includes(norm(r.title))));
+      return hit ? { ...a, title: hit.title, obligationId: hit.id, date } : null;
+    },
+    label: (a) => `לסמן: "${a.title}" — ${a.outcome === 'success' ? 'עמדתי' : 'לא היום'} (${a.day === 'yesterday' ? 'אתמול' : 'היום'})`,
+    detail: () => '',
+    async run(env, user, a) { const r = await game.report(env, user, { obligationId: a.obligationId, outcome: a.outcome }); return { outcome: r.outcome, duplicate: !!r.duplicate }; },
+  },
   pause_coach: {
     feature: 'coach',
     describe: 'להשהות הודעות יזומות מהמאמנת. args: {days: 1-14}.',
@@ -97,7 +114,8 @@ export async function toolsFor(env, user) {
 /* הצעה: אימות + הרשאה + שמירה. מחזירה null אם ההצעה לא תקינה או לא מותרת. */
 export async function propose(env, user, tool, args, messageId) {
   const t = TOOLS[tool]; if (!t || !(await can(env, user, t.feature))) return null;
-  const a = t.validate(args && typeof args === 'object' ? args : {}); if (!a) return null;
+  let a = t.validate(args && typeof args === 'object' ? args : {}); if (!a) return null;
+  if (t.resolve) { a = await t.resolve(env, user, a); if (!a) return null; }   // בדיקה מול הנתונים שלה (למשל: האתגר קיים ועוד לא דווח)
   // לא מציעות שוב אתגר שנדחה בחודש האחרון או שלא עבד שלוש פעמים
   if (tool === 'create_challenge' && (await avoidSet(env, user.id)).has(itemKey(a))) return null;
   // אירוע בעבר או רחוק מדי (מודלים טועים בתאריכים) — לא מציעות

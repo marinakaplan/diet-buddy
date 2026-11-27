@@ -92,48 +92,99 @@ export async function todayCard(env, user, now = new Date()) {
   return { ...base, phase: 'evening', title: 'סיכום היום', text: [ctx.open.length ? `נשאר לדווח: ${ctx.open.join(' · ')}` : ctx.total ? (ctx.done === ctx.total ? 'עמדת בכל מה שאמרת היום.' : 'דיווחת על הכול.') : null, ctx.plansTomorrow[0] ? `מחר: ${ctx.plansTomorrow[0].title}` : null].filter(Boolean).join('\n') || 'יום שלם מאחורייך.', actions: [{ kind: 'open_coach', label: ctx.open.length ? 'לסכם עם המאמנת' : 'משפט אחד על היום' }] };
 }
 
-/* ---------- Cron: מי צריכה פנייה עכשיו ---------- */
+/* ---------- מנוע החלטות יזום (V2) ----------
+   בכל משבצת זמן (שעה שבחרה), לכל משתמשת: בונות מועמדות לפנייה, כל אחת עם קטגוריה, מטרה מדידה וראיות,
+   ומחליטות לשלוח או לשתוק — עם סיבה. כל החלטה נרשמת (proactive_decisions), כדי שאפשר יהיה להסביר "למה קיבלתי את זה".
+   קטגוריות: plan (תכנון היום) · prepare (הכנה לאירוע) · remind (תזכורת ניטרלית) · follow_up (בירור על אתמול) · review (סיכום שבועי)
+   · encourage (פרגון על רצף אמיתי) · support (אחרי בדיקה יומית קשה) · adjust (בדיקה אם שינוי עוזר) · reconnect (חזרה אחרי הפסקה).
+   כל קטגוריה שייכת להעדפה שהמשתמשת יכולה לכבות. שתיקה היא החלטה לגיטימית. */
+export const CATEGORY = {
+  plan: { pref: 'morning', label: 'תכנון היום', purpose: 'שתדווח על אתגרי היום עד מחר ב-10:00' },
+  prepare: { pref: 'event', label: 'הכנה לאירוע', purpose: 'שתגיע לאירוע עם תוכנית (תשובה או תוכנית)' },
+  remind: { pref: 'evening', label: 'תזכורת', purpose: 'שתדווח לפני שהחלון נסגר' },
+  follow_up: { pref: 'morning', label: 'בירור', purpose: 'להבין מה קרה (תשובה שלה)' },
+  review: { pref: 'weekly', label: 'סיכום שבועי', purpose: 'שתעבור על הסיכום ותבחר מיקוד' },
+  encourage: { pref: 'evening', label: 'פרגון', purpose: 'לחזק רצף אמיתי (בלי לבקש כלום)' },
+  support: { pref: 'midday', label: 'תמיכה', purpose: 'להציע עזרה אחרי בוקר קשה (תשובה או SOS)' },
+  adjust: { pref: 'morning', label: 'בדיקת שינוי', purpose: 'להחליט אם השינוי האחרון עוזר' },
+  reconnect: { pref: 'return', label: 'חזרה', purpose: 'שתחזור לשיחה בתוך יום' },
+};
 const sentKinds = async (env, userId, today) => new Set((await all(env, `select kind from coach_proactive_log where user_id = ? and local_date = ?`, userId, today)).map(r => r.kind));
-async function ignoredStreak(env, userId) { const r = await all(env, `select responded from coach_proactive_log where user_id = ? and kind <> 'review' order by created_at desc limit 3`, userId); return r.length === 3 && r.every(x => !x.responded); }
+async function ignoredStreak(env, userId) { const r = await all(env, `select responded from coach_proactive_log where user_id = ? and kind not in ('review_check','raise','review') and kind not like 'slot:%' order by created_at desc limit 3`, userId); return r.length === 3 && r.every(x => !x.responded); }
+async function logDecision(env, userId, today, c, decision, reason, messageId = null, pushed = 0) {
+  try { await S(env, `insert into proactive_decisions(id, user_id, local_date, category, decision, reason, purpose, evidence, message_id, pushed) values (?,?,?,?,?,?,?,?,?,?)`, uid(), userId, today, c.category, decision, reason, CATEGORY[c.category] ? CATEGORY[c.category].purpose : null, JSON.stringify((c.evidence || []).slice(0, 4)), messageId, pushed).run(); } catch (e) { /* לפני מיגרציה 0012 */ }
+}
+/* המועמדות למשבצת: מה יכול להועיל עכשיו, ולמה */
+async function candidates(env, user, r, ctx, slot) {
+  const out = []; const P = (category, priority, text, push, evidence, extra = {}) => out.push({ category, priority, text, push, evidence, ...extra });
+  if (slot === 'morning') {
+    if (ctx.away >= 3) { const line = contractLine(await contractOf(env, r.user_id), 'hard'); P('reconnect', 1, ['טוב שחזרת. לא צריך להסביר כלום.', line, ctx.open.length ? `היום על הפרק: ${ctx.open.map(x => `"${x}"`).join(', ')}. בואי נבחר אחד ונתחיל ממנו.` : 'בואי נבחר צעד אחד קטן להיום.'].filter(Boolean).join('\n'), 'טוב שחזרת. בואי נבחר צעד אחד להיום.', [`לא נכנסה ${ctx.away} ימים`]); }
+    const { agenda } = await import('./understanding.js');
+    const adj = (await agenda(env, user)).find(a => a.kind === 'decision_review');
+    if (adj) P('adjust', 2, `בוקר טוב. משהו שחשוב לי לבדוק איתך: ${adj.text.replace('לבדוק אם', 'האם')}? ${adj.why}. תכתבי לי מה קרה בפועל.`, 'לבדוק איתך אם השינוי האחרון עוזר', [adj.why], { ask: true });
+    if (ctx.missedYesterday.length) P('follow_up', 3, `בוקר טוב. אתמול ${ctx.missedYesterday.slice(0, 2).map(x => `"${x}"`).join(' ו')} לא ${ctx.missedYesterday.length === 1 ? 'הסתדר' : 'הסתדרו'}. מה קרה? לא כדי לשפוט — כדי שנבין מה צריך לשנות.`, 'בואי נבין מה קרה אתמול', [`דיווחה פספוס אתמול: ${ctx.missedYesterday.join(', ')}`]);
+    for (const p of ctx.plansToday.slice(0, 1)) P('prepare', 4, `היום יש לך ${PLAN_LABEL[p.kind] ? PLAN_LABEL[p.kind] + ': ' : ''}${p.title}. ${PREP[p.kind]}`, `היום: ${p.title}. רוצה להתכונן?`, [`אירוע שרשמה להיום: ${p.title}`]);
+    if (ctx.open.length) { const s = await first(env, `select data from coach_strategy where user_id = ?`, r.user_id); const d = safe(s && s.data); P('plan', 5, [`בוקר טוב. היום על הפרק: ${ctx.open.map(x => `"${x}"`).join(', ')}.`, d.week && d.week.focus ? `המיקוד השבוע: ${d.week.focus}` : null, 'מה התוכנית שלך להיום? משפט אחד.'].filter(Boolean).join('\n'), `היום על הפרק: ${ctx.open.slice(0, 2).join(', ')}`, [`${ctx.open.length} אתגרים פתוחים היום`], { quickCheckin: !ctx.checkin }); }
+  }
+  if (slot === 'midday') {
+    if (ctx.checkin && ctx.checkin.mood <= 2) P('support', 1, 'ראיתי שהבוקר היה קשה. איך עכשיו? אם צריך — "אני צריכה אותך עכשיו" כאן, ואפשר להקטין את היום לדבר אחד.', 'איך את עכשיו?', ['בדיקה יומית: מצב רוח נמוך']);
+    for (const p of ctx.plansToday.filter(p => p.time && p.time >= '15:00').slice(0, 1)) P('prepare', 2, `בערב: ${p.title}. ${PREP[p.kind]}`, `בערב: ${p.title}`, [`אירוע שרשמה להיום ב-${p.time}`]);
+  }
+  if (slot === 'evening') {
+    if (ctx.open.length) P('remind', 1, `${ctx.open.length === 1 ? `נשאר לסמן את "${ctx.open[0]}"` : `נשארו לסמן ${ctx.open.length} אתגרים`}. אם כבר עשית — סימון אחד. ואם לא — גם זה בסדר לסמן.`, 'נשאר לסמן את היום', [`${ctx.open.length} אתגרים בלי דיווח היום`]);
+    for (const p of ctx.plansTomorrow.slice(0, 1)) P('prepare', 2, `מחר: ${p.title}. ${PREP[p.kind]}`, `מחר: ${p.title}`, [`אירוע שרשמה למחר: ${p.title}`]);
+    if (!ctx.open.length && ctx.total && ctx.done === ctx.total) { const streak = await first(env, `select count(*) as n from (select local_date from daily_obligations where user_id = ? and local_date >= ? group by local_date having sum(case when outcome = 'success' then 1 else 0 end) = count(*) and count(*) > 0)`, r.user_id, addDays(ctx.today, -6)); if (streak.n >= 3) P('encourage', 3, `${streak.n} ימים השבוע שבהם עמדת בכל מה שאמרת. זה לא מזל — זה את.`, `${streak.n} ימים מלאים השבוע`, [`${streak.n} ימים מלאים ב-7 הימים האחרונים`]); }
+  }
+  if (slot === 'weekly') P('review', 1, 'הסיכום השבועי שלך מוכן: מה למדתי עלייך, מה עזר, מה לא, ובמה נתמקד בשבוע הבא. מוצאים אותו ב"המסע". רוצה לעבור עליו יחד?', 'הסיכום השבועי שלך מוכן', ['שבוע עבר']);
+  return out.sort((a, b) => a.priority - b.priority);
+}
 export async function runProactive(env, now = new Date(), { onlyUser = null } = {}) {
-  const rows = await all(env, `select p.*, u.timezone, u.display_name, u.is_admin, u.adult_from from coach_profiles p join users u on u.id = p.user_id
-    where p.status = 'active' and p.max_per_day > 0 and u.status = 'active' ${onlyUser ? 'and p.user_id = ?' : ''} limit 300`, ...(onlyUser ? [onlyUser] : []));
-  const out = { checked: rows.length, sent: 0, kinds: {} }; const stmts = [];
+  const rows = await all(env, `select p.*, u.timezone, u.display_name, u.is_admin, u.adult_from, u.settings from coach_profiles p join users u on u.id = p.user_id
+    where p.status = 'active' and u.status = 'active' ${onlyUser ? 'and p.user_id = ?' : ''} limit 300`, ...(onlyUser ? [onlyUser] : []));
+  const out = { checked: rows.length, sent: 0, skipped: 0, kinds: {}, reasons: {} }; const stmts = [];
   for (const r of rows) {
     try {
       const user = { id: r.user_id, timezone: r.timezone, is_admin: r.is_admin, display_name: r.display_name, adult_from: r.adult_from };
       if (!(await can(env, user, 'proactive'))) continue;
       const tz = r.timezone; const today = localDate(tz, now);
-      if (r.paused_until && r.paused_until > today) continue;
-      const nowMin = hmNow(tz, now); if (inQuiet(nowMin, r.quiet_start, r.quiet_end)) continue;
-      const prefs = { ...DEFAULT_PREFS, ...safe(r.proactive) };
-      const sent = await sentKinds(env, r.user_id, today); if ([...sent].filter(k => k !== 'review').length >= r.max_per_day) continue;
-      const due = (slotHM, window = 15) => { const t = zonedToUtc(today, ...slotHM.split(':').map(Number), tz).getTime(); return now.getTime() >= t && now.getTime() - t <= window * 60000; };
+      const at = (hm, window = 15) => { const t = zonedToUtc(today, ...hm.split(':').map(Number), tz).getTime(); return now.getTime() >= t && now.getTime() - t <= window * 60000; };
       const dow = new Date(today + 'T12:00:00Z').getUTCDay();
-      const quietMode = await ignoredStreak(env, r.user_id);   // לא עונה: רק שבועי וחזרה
-      let kind = null;
+      const slot = dow === r.weekly_day && at('10:00') ? 'weekly' : at(r.checkin_time) ? 'morning' : at('13:00') ? 'midday' : at(r.evening_time) ? 'evening' : null;
+      if (!slot) continue;   // לא משבצת — לא מחליטות ולא רושמות
+      const sent = await sentKinds(env, r.user_id, today);
+      if (sent.has('slot:' + slot)) continue;   // המשבצת כבר נבדקה היום
+      await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind, responded) values (?,?,?,1)`, r.user_id, today, 'slot:' + slot).run();
       const ctx = await dayContext(env, user, now);
-      if (prefs.return && ctx.away >= 3 && due(r.checkin_time) && !sent.has('return')) kind = 'return';
-      else if (prefs.weekly && dow === r.weekly_day && due('10:00') && !sent.has('weekly')) kind = 'weekly';
-      else if (quietMode) kind = null;
-      else if (prefs.morning && due(r.checkin_time) && !sent.has('morning') && !ctx.checkin) kind = 'morning';
-      else if (prefs.midday && due('13:00') && !sent.has('midday') && ctx.open.length && !ctx.checkin) kind = 'midday';
-      else if (prefs.evening && due(r.evening_time) && !sent.has('evening') && (ctx.open.length || ctx.total || ctx.plansTomorrow.length)) kind = 'evening';
-      if (!kind) continue;
-      let extra = {};
-      if (kind === 'return') extra.line = contractLine(await contractOf(env, r.user_id), 'hard');
-      if (kind === 'morning') { const s = await first(env, `select data from coach_strategy where user_id = ?`, r.user_id); const d = safe(s && s.data); if (d.week && d.week.focus) extra.focus = `המיקוד השבוע: ${d.week.focus}`; }
-      if (kind === 'weekly') { const { weeklyIntelligence } = await import('./weekly.js'); await weeklyIntelligence(env, user, { force: true }); }
-      const m = compose(kind, ctx, r.personality, extra); if (!m) continue;
-      const ins = await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind) values (?,?,?)`, r.user_id, today, kind).run();
-      if (!ins.meta || !ins.meta.changes) continue;   // ריצה מקבילה כבר שלחה
-      let meta = { proactive: kind, quickCheckin: !!m.quickCheckin };
-      // בבוקר שקט: שאלה אחת להכרות (אם אין משהו דחוף יותר)
-      if (kind === 'morning' && !ctx.missedYesterday.length) { const q = await nextQuestion(env, user); if (q) { m.text += `\n\nושאלה אחת, כדי להכיר אותך: ${q.q}`; meta = { ...meta, ask: q.key, quick: q.quick.length ? q.quick : undefined }; } }
-      await S(env, `insert into coach_messages(id, user_id, role, content, source, meta) values (?,?, 'coach', ?, 'proactive', ?)`, uid(), r.user_id, m.text, JSON.stringify(meta)).run();
-      const subs = await all(env, `select * from push_subscriptions where user_id = ?`, r.user_id);
-      for (const s of subs) { const res = await sendOne(env, s, { title: 'המאמנת שלך', body: m.push, url: '/?go=coach', tag: 'coach-' + kind }, { ttl: 3 * 3600 }); stmts.push(...res.stmts); }
-      out.sent++; out.kinds[kind] = (out.kinds[kind] || 0) + 1;
+      const cands = await candidates(env, user, r, ctx, slot);
+      const prefs = { ...DEFAULT_PREFS, ...safe(r.proactive) };
+      const skip = async (c, reason) => { await logDecision(env, r.user_id, today, c, 'skip', reason); out.skipped++; out.reasons[reason] = (out.reasons[reason] || 0) + 1; };
+      if (!cands.length) { await skip({ category: 'none', evidence: [] }, 'אין משהו שיועיל עכשיו — שתיקה'); continue; }
+      const c = cands[0]; for (const x of cands.slice(1)) await skip(x, 'נבחרה פנייה חשובה יותר באותה משבצת');
+      const nowMin = hmNow(tz, now);
+      const sentToday = [...sent].filter(k => !k.startsWith('slot:') && !['review', 'raise', 'review_check'].includes(k)).length;
+      const lastUser = ctx.lastUserAt ? now.getTime() - Date.parse(ctx.lastUserAt) : Infinity;
+      const reason = !prefs[CATEGORY[c.category].pref] ? 'הסוג הזה כבוי אצלה'
+        : r.paused_until && r.paused_until > today ? 'בהפסקה'
+        : r.max_per_day <= 0 ? 'ביקשה בלי פניות'
+        : inQuiet(nowMin, r.quiet_start, r.quiet_end) ? 'שעות שקטות'
+        : sentToday >= r.max_per_day ? 'הגיעה לתקרה היומית'
+        : lastUser < 2 * 3600000 ? 'היא כבר בשיחה — לא מפריעות'
+        : (await ignoredStreak(env, r.user_id)) && !['reconnect', 'review'].includes(c.category) ? '3 פניות אחרונות לא נענו — מאטות'
+        : null;
+      if (reason) { await skip(c, reason); continue; }
+      if (c.category === 'review') { const { weeklyIntelligence } = await import('./weekly.js'); await weeklyIntelligence(env, user, { force: true }); }
+      const ins = await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind) values (?,?,?)`, r.user_id, today, c.category).run();
+      if (!ins.meta || !ins.meta.changes) continue;
+      let text = c.text; let meta = { proactive: c.category, why: `${CATEGORY[c.category].label}: ${(c.evidence || []).join('; ')}`, quickCheckin: !!c.quickCheckin };
+      if (c.category === 'plan' && !ctx.missedYesterday.length) { const q = await nextQuestion(env, user); if (q) { text += `\n\nושאלה אחת, כדי להכיר אותך: ${q.q}`; meta = { ...meta, ask: q.key, quick: q.quick.length ? q.quick : undefined }; } }
+      const mid = uid();
+      await S(env, `insert into coach_messages(id, user_id, role, content, source, meta) values (?,?, 'coach', ?, 'proactive', ?)`, mid, r.user_id, text, JSON.stringify(meta)).run();
+      // פרטיות במסך נעול: בברירת מחדל ההתראה לא מראה את התוכן
+      const lockPrivate = safe(r.settings).lockScreenPrivacy !== false;
+      const subs = await all(env, `select * from push_subscriptions where user_id = ?`, r.user_id); let pushed = 0;
+      for (const sub of subs) { const res = await sendOne(env, sub, { title: 'המאמנת שלך', body: lockPrivate ? 'יש לך הודעה חדשה' : c.push, url: '/?go=coach', tag: 'coach-' + c.category }, { ttl: 3 * 3600 }); stmts.push(...res.stmts); if (res.r === 'ok') pushed++; }
+      await logDecision(env, r.user_id, today, c, 'send', 'מועילה עכשיו', mid, pushed);
+      out.sent++; out.kinds[c.category] = (out.kinds[c.category] || 0) + 1;
     } catch (e) { console.warn('proactive', String(e && e.message || e)); }
   }
   await flush(env, stmts);
@@ -143,4 +194,5 @@ export async function runProactive(env, now = new Date(), { onlyUser = null } = 
 export async function markActive(env, user) {
   const today = localDate(user.timezone);
   await env.DB.batch([S(env, `update coach_proactive_log set responded = 1 where user_id = ? and local_date >= ?`, user.id, addDays(today, -1)), S(env, `update coach_profiles set last_active_date = ? where user_id = ? and (last_active_date is null or last_active_date < ?)`, today, user.id, today)]);
+  try { await S(env, `update proactive_decisions set outcome = 'replied' where user_id = ? and decision = 'send' and outcome is null and local_date >= ?`, user.id, addDays(today, -1)).run(); } catch (e) { /* לפני 0012 */ }
 }

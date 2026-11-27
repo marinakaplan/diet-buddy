@@ -6,6 +6,7 @@
 import { nowISO, addDays } from '../util.js';
 import { can, planOf, AI_DAILY_PER_USER } from '../flags.js';
 import { complete } from '../ai/gateway.js';
+import { weeklySchema } from '../ai/schemas.js';
 import { screenOutput } from './safety.js';
 import { facts, recommend } from './strategy.js';
 import { contractOf, contractLine } from './profile.js';
@@ -56,7 +57,7 @@ export async function weeklyIntelligence(env, user, { force = false } = {}) {
         `העובדות:\n${allFacts.map(f => `${f.id}: ${f.text}`).join('\n')}`,
         'החזירי JSON בלבד: {"learned":[{"text":"...","facts":["id"]}],"patterns":[...],"helped":[...],"didnt":[...],"change":[...],"focus":{"text":"...","facts":["id"]}} — עד 3 פריטים בכל רשימה.'].filter(Boolean).join('\n');
       const plan = await planOf(env, user);
-      const r = await complete(env, { task: 'weekly', system, messages: [{ role: 'user', content: 'הסיכום השבועי שלי' }], userId: user.id, perUser: AI_DAILY_PER_USER[plan] || 0, maxTokens: 700 });
+      const r = await complete(env, { task: 'weekly', system, messages: [{ role: 'user', content: 'הסיכום השבועי שלי' }], userId: user.id, perUser: AI_DAILY_PER_USER[plan] || 0, maxTokens: 900, schema: weeklySchema });
       if (r.ok && r.json) {
         const v = validate(r.json, ids);
         sections = {}; for (const k of Object.keys(SECTIONS)) sections[k] = k === 'focus' ? (v.focus || base.focus) : (v[k].length ? v[k] : base[k]);

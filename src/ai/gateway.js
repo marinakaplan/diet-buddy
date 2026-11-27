@@ -9,7 +9,9 @@
 import { aiKilled } from '../flags.js';
 import { localDate, uid } from '../util.js';
 import { call, available, parseRoute } from './providers.js';
-import { costOf } from './pricing.js';
+import { costOf, optionsOf } from './pricing.js';
+import { redact } from './providers.js';
+import { sha256hex } from '../util.js';
 
 export const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 export const DEFAULT_ROUTES = {
@@ -29,9 +31,11 @@ export function modelOf(env) { return env.AI_PROVIDER === 'test' && env.APP_ENV 
 export async function routesFor(env, task) {
   if (!env.__routes) {
     let cfg = {}; try { const r = await env.DB.prepare(`select value from app_config where key = 'ai.routes'`).first(); cfg = r ? JSON.parse(r.value) : {}; } catch { cfg = {}; }
+    let off = []; try { const r = await env.DB.prepare(`select value from app_config where key = 'ai.disabled_providers'`).first(); off = r ? JSON.parse(r.value) : []; } catch { off = []; }
+    env.__disabledProviders = new Set(off);
     env.__routes = { ...DEFAULT_ROUTES, ...(env.AI_MODEL ? { chat: [`workers-ai:${env.AI_MODEL}`, ...DEFAULT_ROUTES.chat] } : {}), ...cfg };
   }
-  return env.__routes[task] || env.__routes.chat;
+  return (env.__routes[task] || env.__routes.chat).filter(r => !env.__disabledProviders.has(parseRoute(r).provider));
 }
 async function bump(env, model, f) {
   try {
@@ -42,9 +46,9 @@ async function bump(env, model, f) {
 }
 async function logCall(env, row) {
   try {
-    await env.DB.prepare(`insert into ai_calls(id, day, task, provider, model, latency_ms, ok, json_ok, fallback, safety, in_tokens, out_tokens, error) values (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(uid(), day(), row.task, row.provider, row.model, row.latency || null, row.ok ? 1 : 0, row.jsonOk ? 1 : 0, row.fallback || 0, row.safety || null, row.in || 0, row.out || 0, row.error || null).run();
-  } catch (e) { /* לפני מיגרציה 0011 */ }
+    await env.DB.prepare(`insert into ai_calls(id, day, task, provider, model, latency_ms, ok, json_ok, fallback, safety, in_tokens, out_tokens, error, user_hash) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(uid(), day(), row.task, row.provider, row.model, row.latency || null, row.ok ? 1 : 0, row.jsonOk ? 1 : 0, row.fallback || 0, row.safety || null, row.in || 0, row.out || 0, row.error || null, row.userHash || null).run();
+  } catch (e) { /* לפני מיגרציה 0012 */ }
 }
 /* שימוש היום: Neurons (Workers AI), דולרים (חיצוני), וקריאות של המשתמשת */
 export async function budget(env, userId, perUser) {
@@ -64,7 +68,7 @@ async function tripped(env, route) {
   } catch { return false; }
 }
 
-export async function complete(env, { task = 'chat', system, messages, maxTokens = 500, userId = null, perUser = 0, image = null, json = true, external = false, routes = null }) {
+export async function complete(env, { task = 'chat', system, messages, maxTokens = 500, userId = null, perUser = 0, image = null, json = true, schema = null, external = false, routes = null }) {
   if (await aiKilled(env)) { await bump(env, modelOf(env), { blocked: 1 }); return { ok: false, reason: 'killed' }; }
   if (env.AI_PROVIDER === 'test' && env.APP_ENV !== 'production') return testProvider(env, { task, system, messages, userId });
   const b = await budget(env, userId, perUser);
@@ -77,17 +81,20 @@ export async function complete(env, { task = 'chat', system, messages, maxTokens
     if (list.length > 1 && await tripped(env, route)) { i++; continue; }
     const { provider, model } = parseRoute(route);
     try {
-      const r = await call(route, { system, messages, maxTokens, image, json, env, timeoutMs: image ? 45000 : 25000 });
+      // מודל חושב מקבל תקציב פלט מתאים (לא 600 שרירותי) ומאמץ נמוך בשיחה; מסלול יכול לעקוף דרך app_config
+      const o = { ...optionsOf(route), ...((env.__routeOpts || {})[route] || {}) };
+      const budgetOut = o.reasoning ? Math.max(maxTokens, o.maxOut || 4000) : maxTokens;
+      const r = await call(route, { system, messages, maxTokens: budgetOut, image, json, schema: o.native === 'json_schema' || /workers-ai:.*(scout|mistral)/.test(route) ? schema : null, effort: o.reasoning ? (o.effort || 'low') : null, env, timeoutMs: image ? 60000 : o.reasoning ? 60000 : 25000 });
       const parsed = json ? parseJson(r.text) : null;
       const okJson = !json || (parsed && typeof parsed === 'object');
       await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, in: r.usage.in || Math.ceil(system.length / 3), out: r.usage.out || Math.ceil(r.text.length / 3) });
-      await logCall(env, { task, provider, model, latency: r.latency, ok: !r.refusal && okJson, jsonOk: okJson, fallback: i, in: r.usage.in, out: r.usage.out, error: r.refusal ? 'refusal' : okJson ? null : 'bad_json' });
+      await logCall(env, { task, provider, model, latency: r.latency, ok: !r.refusal && okJson, jsonOk: okJson, fallback: i, in: r.usage.in, out: r.usage.out, error: r.refusal ? 'refusal' : okJson ? null : 'bad_json', userHash: userId ? (await sha256hex('u:' + userId)).slice(0, 16) : null });
       if (r.refusal || !okJson) { i++; continue; }
       return { ok: true, text: r.text, json: parsed, model, route, usage: r.usage, latency: r.latency, fallback: i };
     } catch (e) {
       await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, errors: 1 });
-      await logCall(env, { task, provider, model, ok: false, fallback: i, error: String(e.code || e.message || e).slice(0, 60) });
-      console.warn('ai call failed', route, String(e && e.message || e).slice(0, 160));
+      await logCall(env, { task, provider, model, ok: false, fallback: i, error: redact(String(e.code || e.message || e)).slice(0, 60) });
+      console.warn('ai call failed', route, redact(String(e && e.message || e)).slice(0, 160));
       i++;
     }
   }

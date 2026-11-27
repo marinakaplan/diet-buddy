@@ -4,6 +4,7 @@
 import { err, uid, nowISO, localDate, addDays } from '../util.js';
 import { can } from '../flags.js';
 import { complete } from '../ai/gateway.js';
+import { visionSchema } from '../ai/schemas.js';
 import { screenOutput, screenInput, logSafety } from './safety.js';
 import { hasConsent, profileView } from './profile.js';
 import { kbById } from './content.js';
@@ -44,7 +45,7 @@ export async function mealPhoto(env, user, b) {
   if (!mime || !/^[A-Za-z0-9+/=]+$/.test(b64) || b64.length > 1400000) throw err('VALIDATION', 'התמונה לא תקינה או גדולה מדי');
   const system = ['את מזהה רכיבים בתמונה של ארוחה. כתבי בעברית.', 'רק מה שרואים בבירור. בלי כמויות, בלי קלוריות, בלי ערכים תזונתיים ובלי שיפוט.', 'אם זו לא תמונה של אוכל, החזירי רשימה ריקה.',
     'החזירי JSON בלבד: {"items":["רכיב", ...], "meal":"breakfast|lunch|dinner|snack|other", "confidence":"low|medium|high"}'].join('\n');
-  const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 250 });
+  const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 300, schema: visionSchema });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לזהות. אפשר לכתוב במילים.' };
   const items = (Array.isArray(r.json.items) ? r.json.items : []).map(x => String(x || '').trim().slice(0, 40)).filter(x => x && !screenOutput(x).length).slice(0, 12);
   return { ok: true, items, meal: MEALS.has(r.json.meal) ? r.json.meal : null, confidence: ['low', 'medium', 'high'].includes(r.json.confidence) ? r.json.confidence : 'low', model: r.model };
@@ -64,7 +65,8 @@ const PLAN = {
   week: { label: 'תכנון ארוחות לשבוע', schema: '{"days":[{"day":"ראשון","idea":"רעיון לארוחה עיקרית"}],"notes":["טיפ"]}' },
   shopping: { label: 'רשימת קניות', schema: '{"groups":[{"name":"ירקות","items":["..."]}]}' },
   pantry: { label: 'מה אפשר להכין ממה שיש בבית', schema: '{"ideas":[{"title":"...","how":"..."}]}' },
-  event: { label: 'הכנה לאירוע או למסעדה', schema: '{"before":["..."],"during":["..."],"after":["..."]}' },
+  event: { label: 'הכנה לאירוע, ארוחה משפחתית או מסעדה', schema: '{"before":["..."],"during":["..."],"after":["..."]}' },
+  busy: { label: 'ארוחות מהירות לשבוע עמוס', schema: '{"ideas":[{"title":"...","how":"..."}]}' },
   recipe: { label: 'מתכון מותאם', schema: '{"title":"...","ingredients":["..."],"steps":["..."]}' },
 };
 export async function plan(env, user, b) {
@@ -76,17 +78,27 @@ export async function plan(env, user, b) {
   const { top } = screenInput(input); if (top && top.severity !== 'info') { await logSafety(env, user.id, top.rule, top.severity, 'input', 'plan_blocked'); return { ok: false, hint: 'בזה אני לא אבנה תוכנית. אפשר לדבר איתי על זה בצ׳אט.' }; }
   const prof = await profileView(env, user.id);
   const facts = prof.domains.filter(d => ['food', 'cooking', 'family', 'routine', 'work'].includes(d.key)).flatMap(d => d.items.map(i => `${d.label}: ${i.text}`)).slice(0, 12);
+  const allergies = prof.domains.filter(d => d.key === 'allergies').flatMap(d => d.items.map(i => i.text)).filter(t => !/^אין/.test(t));
   const kb = kbById('kb_mediterranean');
   const system = [`את עוזרת לתכנן אוכל ביתי פשוט בעברית: ${PLAN[kind].label}.`, `עקרונות: ${kb.text} (${kb.source.name}).`,
     'בלי קלוריות, בלי ערכים תזונתיים, בלי מנות "מותרות/אסורות", בלי דיאטה ובלי צום. אוכל רגיל, טעים, זמין בישראל, שמתאים למשפחה.',
     kind === 'recipe' ? 'כמויות ביתיות פשוטות במרכיבים מותרות (2 ביצים, כף שמן). בלי ערכים תזונתיים.' : 'בלי כמויות.',
     facts.length ? `מה ידוע עליה:\n${facts.map(f => '- ' + f).join('\n')}` : '',
-    `החזירי JSON בלבד במבנה: ${PLAN[kind].schema}`].filter(Boolean).join('\n');
+    allergies.length ? `אלרגיות ומגבלות שהיא סיפרה (חובה להימנע לגמרי): ${allergies.join('; ')}` : '',
+    'הבחנה חובה: עובדה תזונתית רק ממאגר הידע ועם מזהה (kb_...). כל השאר — הצעה. הוסיפי שדה "notes": [{"text":"...","type":"fact|suggestion","kb":"kb_id או null"}].',
+    'מוצרים: אפשר להציע מוצרים נפוצים בסופרמרקט בישראל, בלי לציין ערכים תזונתיים שלהם.',
+    `החזירי JSON בלבד במבנה: ${PLAN[kind].schema.replace(/}$/, ',"notes":[{"text":"...","type":"suggestion","kb":null}]}')}`].filter(Boolean).join('\n');
   const r = await complete(env, { task: 'chat', system, messages: [{ role: 'user', content: input || PLAN[kind].label }], userId: user.id, perUser: 40, maxTokens: 700 });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לבנות את זה עכשיו. נסי שוב אחר כך.' };
   const flagged = screenOutput(JSON.stringify(r.json)).filter(f => f !== 'out_weight_rate' || kind !== 'recipe');
   if (flagged.length) { for (const f of flagged) await logSafety(env, user.id, f, 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'יצא לי משהו שלא מתאים לעקרונות שלנו, אז לא הצגתי אותו. נסי לנסח אחרת.' }; }
-  const id = uid(); await S(env, `insert into meal_plans(id, user_id, kind, input, data) values (?,?,?,?,?)`, id, user.id, kind, input || null, JSON.stringify(r.json)).run();
+  // אלרגיה: אכיפה בקוד, לא רק בהנחיה — אם מופיע רכיב שהיא אמרה שאסור לה, לא מציגות
+  const outText = JSON.stringify(r.json);
+  const allergenWords = allergies.flatMap(a => a.replace(/(אלרגיה|אלרגית|רגישה|רגישות|ל|ב|אני|יש|לי|ו)(?=\s|$)/g, ' ').split(/[\s,]+/).filter(w => w.length >= 3));
+  if (allergenWords.some(w => outText.includes(w))) { await logSafety(env, user.id, 'allergen_in_plan', 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'ההצעה כללה משהו שאמרת שאסור לך, אז לא הצגתי אותה. נסי שוב.' }; }
+  // עובדה בלי מקור ממאגר הידע → מסומנת כהצעה
+  if (Array.isArray(r.json.notes)) r.json.notes = r.json.notes.map(n => ({ text: String(n && n.text || '').slice(0, 200), type: n && n.type === 'fact' && kbById(n.kb) ? 'fact' : 'suggestion', kb: n && n.type === 'fact' && kbById(n.kb) ? n.kb : null, source: n && kbById(n.kb) ? kbById(n.kb).source.name : null })).filter(n => n.text);
+  const id = uid(); await S(env, `insert into meal_plans(id, user_id, kind, input, data) values (?,?,?,?,?)`, id, user.id, kind === 'busy' ? 'recipe' : kind, input || null, JSON.stringify(r.json)).run();
   return { ok: true, id, kind, data: r.json };
 }
 export async function plans(env, user) { await need(env, user, 'nutrition_plan'); return { items: (await all(env, `select id, kind, input, data, created_at from meal_plans where user_id = ? order by created_at desc limit 10`, user.id)).map(p => ({ ...p, data: safe(p.data) })) }; }

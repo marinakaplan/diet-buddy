@@ -2,7 +2,7 @@
    מאגר הידע: עקרונות כלליים בלבד, מגופים רשמיים, עם קישור, גרסה ותאריך. אין כאן ערכים תזונתיים של מאכלים.
    כל פריט עובר סקירה של דיאטנית קלינית (kb_reviews). עד אז הסטטוס "ממתין לסקירה". */
 
-export const PROMPT_VERSION = 'coach-v3';
+export const PROMPT_VERSION = 'coach-v4';
 export const CONSENT_VERSION = 'coach-consent-v2';
 
 export const PERSONALITIES = {
@@ -36,6 +36,7 @@ export const DOMAINS = {
   work: { label: 'עבודה ושעות', q: 'מה שעות העבודה שלך? יש ימים ארוכים במיוחד?', quick: [{ label: 'משמרות', value: 'משמרות' }, { label: 'שעות קבועות', value: 'שעות קבועות' }, { label: 'מהבית', value: 'עובדת מהבית' }, { label: 'לא עובדת כרגע', value: 'לא עובדת כרגע' }] },
   sleep: { label: 'שינה', q: 'מתי את בדרך כלל הולכת לישון, ואיך את קמה בבוקר?', quick: [] },
   family: { label: 'משפחה ומחויבויות', q: 'מי בבית איתך, ומה דורש ממך הכי הרבה זמן ביום?', quick: [] },
+  allergies: { label: 'אלרגיות ורגישויות', q: 'יש אוכל שאסור לך או שאת רגישה אליו? (אלרגיה, רגישות, צמחונות, כשרות)', quick: [{ label: 'אין', value: 'אין לי אלרגיות או מגבלות אוכל' }, { label: 'צמחונית', value: 'צמחונית' }, { label: 'שומרת כשרות', value: 'שומרת כשרות' }] },
   food: { label: 'העדפות אוכל', q: 'מה את הכי אוהבת לאכול? ויש משהו שאת לא אוכלת?', quick: [] },
   cooking: { label: 'קניות ובישול', q: 'מי מבשל אצלכם ועושה קניות? כמה זמן יש לך לזה בשבוע?', quick: [{ label: 'אני', value: 'אני מבשלת ועושה קניות' }, { label: 'מתחלקים', value: 'מתחלקים בבישול ובקניות' }, { label: 'כמעט לא מבשלת', value: 'כמעט לא מבשלת' }] },
   activity: { label: 'תנועה', q: 'איזו תנועה יש היום בשבוע שלך, גם אם קטנה?', quick: [{ label: 'כמעט כלום', value: 'כמעט לא זזה כרגע' }, { label: 'הליכות', value: 'הולכת לפעמים' }, { label: 'אימונים', value: 'מתאמנת באופן קבוע' }] },
@@ -45,7 +46,7 @@ export const DOMAINS = {
   support: { label: 'תמיכה', q: 'מי בחיים שלך יכולה לתמוך בך בתהליך הזה?', quick: [] },
   health_note: { label: 'בריאות (בהסכמה)', q: 'יש משהו בריאותי שחשוב שאדע? למשל הריון, סוכרת, תרופות, או תקופה שהאוכל היה קשה. זה לא חובה.', quick: [{ label: 'אין', value: 'none' }, { label: 'מעדיפה לא לפרט', value: 'skip' }] },
 };
-export const DOMAIN_ORDER = ['why', 'challenge', 'routine', 'work', 'sleep', 'history', 'activity', 'family', 'food', 'cooking', 'communication', 'support'];
+export const DOMAIN_ORDER = ['why', 'challenge', 'routine', 'work', 'sleep', 'history', 'activity', 'family', 'food', 'allergies', 'cooking', 'communication', 'support'];
 /* קטגוריות ישנות (שלב 1) ← תחום */
 export const LEGACY = { goal: 'why', motivation: 'why', barrier: 'challenge', preference: 'food', constraint: 'challenge', context: 'routine' };
 export const domainOf = (c) => DOMAINS[c] ? c : LEGACY[c] || 'routine';

@@ -9,6 +9,7 @@ import '../../public/js/library.js';
 import { err, uid, nowISO, localDate, addDays } from '../util.js';
 import { can, features, planOf, AI_DAILY_PER_USER } from '../flags.js';
 import { complete, budget } from '../ai/gateway.js';
+import { chatSchema, proposalOf } from '../ai/schemas.js';
 import { screenInput, screenOutput, logSafety, safetyReply, careFrom, SAFE_FALLBACK, SOS, HELP } from './safety.js';
 import { PERSONALITIES, JOURNEYS, KNOWLEDGE, PROMPT_VERSION, CONSENT_VERSION, DOMAINS, domainOf } from './content.js';
 import * as tools from './tools.js';
@@ -17,6 +18,8 @@ import { profileView, nextQuestion, contractOf, contractSave, contractSign, cont
 import { facts, recommend, buildStrategy, refreshStrategy, dueReview, openReview, reviewOptions, MISS_REASONS, avoidSet } from './strategy.js';
 import { weeklyIntelligence, SECTIONS } from './weekly.js';
 import { todayCard, markActive, runProactive as runProactiveImpl, KINDS as PROACTIVE_KINDS, DEFAULT_PREFS } from './proactive.js';
+import { personalModel, agenda, markAsked, resolveHypothesis, openThread, resolveThread, threads, trackUnansweredQuestion, STATUS as KNOW_STATUS } from './understanding.js';
+import { recordDecision, decisionEvidence, setDecisionOutcome, decisions as listDecisions, DECISION_KIND } from './strategy.js';
 
 const MilaLibrary = globalThis.MilaLibrary;
 const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
@@ -75,7 +78,9 @@ export async function coachState(env, user) {
   ]);
   let strategy = strat ? { ...safeJson(strat.data), version: strat.version, updatedAt: strat.updated_at } : null;
   if (profile && profile.status === 'active' && (!strat || Date.now() - Date.parse(strat.updated_at) > 6 * 3600000)) strategy = await refreshStrategy(env, user);
-  const strategyLog = profile ? await all(env, `select version, change, created_at from coach_strategy_log where user_id = ? order by created_at desc limit 5`, user.id) : [];
+  const strategyLog = profile ? await all(env, `select version, change, created_at from coach_strategy_log where user_id = ? order by created_at desc limit 8`, user.id) : [];
+  if (profile && profile.status === 'active') await trackUnansweredQuestion(env, user);
+  const [pmodel, openT, decs] = profile && profile.status === 'active' ? await Promise.all([personalModel(env, user), threads(env, user.id), listDecisions(env, user.id, 10)]) : [null, [], []];
   const b = feats.coach_ai ? await budget(env, user.id, AI_DAILY_PER_USER[plan] || 0) : null;
   return {
     enabled: true, features: feats, plan, planExpires: user.__planExpires || null, today,
@@ -84,13 +89,13 @@ export async function coachState(env, user) {
     messages: messages.map(m => ({ id: m.id, role: m.role, text: m.content, source: m.source, meta: safeJson(m.meta), at: m.created_at })),
     actions: actions.map(tools.view),
     memory: prof.domains.flatMap(d => d.items.map(i => ({ ...i, domain: d.key }))),
-    profileView: prof, contract, consents: cons, strategy, strategyLog, plans: plansUp,
+    profileView: prof, contract, consents: cons, strategy, strategyLog, plans: plansUp, model: pmodel, threads: openT, decisions: decs,
     checkin: checkin || null,
     journey: journey ? { key: journey.journey_key, status: journey.status, focus: journey.focus, startedAt: journey.started_at, name: (JOURNEYS[journey.journey_key] || {}).name || '' } : null,
     meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at })),
     ai: feats.coach_ai ? { on: b.systemOk && b.userOk, left: Math.max(0, b.userCap - b.userCalls) } : { on: false },
     catalog: { personalities: Object.fromEntries(Object.entries(PERSONALITIES).map(([k, p]) => [k, { name: p.name, desc: p.desc }])), journeys: Object.fromEntries(Object.entries(JOURNEYS).map(([k, j]) => [k, { name: j.name, intro: j.intro, focus: Object.fromEntries(Object.entries(j.focus).map(([f, v]) => [f, v.label])) }])), sos: Object.fromEntries(Object.entries(SOS).map(([k, v]) => [k, v.label])),
-      knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, updated: k.updated, title: k.title, text: k.text, source: k.source })), help: HELP, consentVersion: CONSENT_VERSION, consents: Object.fromEntries(Object.entries(CONSENT_KINDS).map(([k, v]) => [k, v.label])), domains: Object.fromEntries(Object.entries(DOMAINS).map(([k, v]) => [k, v.label])), proactiveKinds: PROACTIVE_KINDS, weeklySections: SECTIONS },
+      knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, updated: k.updated, title: k.title, text: k.text, source: k.source })), knowStatus: KNOW_STATUS, decisionKinds: DECISION_KIND, help: HELP, consentVersion: CONSENT_VERSION, consents: Object.fromEntries(Object.entries(CONSENT_KINDS).map(([k, v]) => [k, v.label])), domains: Object.fromEntries(Object.entries(DOMAINS).map(([k, v]) => [k, v.label])), proactiveKinds: PROACTIVE_KINDS, weeklySections: SECTIONS },
   };
 }
 export async function today(env, user) {
@@ -198,7 +203,7 @@ export async function send(env, user, b) {
   const shown = text || (b.label ? String(b.label).slice(0, 80) : value);
   const lastCoach = await first(env, `select meta from coach_messages where user_id = ? and role = 'coach' order by created_at desc limit 1`, user.id);
   const lastMeta = safeJson(lastCoach && lastCoach.meta);
-  const userMsgId = await say(env, user.id, shown, { role: 'user', source: 'user' });
+  const userMsgId = await say(env, user.id, shown, { role: 'user', source: 'user', meta: b.voice === true ? { voice: true } : {} });
   await markActive(env, user);
 
   // בטיחות לפני הכול
@@ -211,13 +216,46 @@ export async function send(env, user, b) {
   if (value === 'sign') { await contractSign(env, user); await say(env, user.id, 'חתום. אני אזכיר לך את זה כשיהיה צריך — לא כדי ללחוץ, כדי להזכיר למה התחלת.'); return { ok: true }; }
   // תשובה לבירור אחרי פספוסים חוזרים
   if (value && value.startsWith('why:')) { const [, rid, reason] = value.split(':'); return reviewAnswer(env, user, rid, reason); }
+  if (value && value.startsWith('hyp:')) { const [, id, yn] = value.split(':'); await resolveHypothesis(env, user, id, yn === 'yes'); await say(env, user.id, yn === 'yes' ? 'תודה. רשמתי את זה כמשהו שאמרת, לא כניחוש שלי.' : 'טוב שאמרת. מחקתי את זה — לא אניח את זה יותר.'); return { ok: true }; }
+  if (value && value.startsWith('dec:')) { const [, id, outcome] = value.split(':'); await setDecisionOutcome(env, user, id, outcome, 'לפי מה שאמרה'); await resolveThread(env, user.id, id, outcome); await say(env, user.id, outcome === 'helped' ? 'מצוין. ממשיכות עם זה, ואבדוק שוב בעוד שבוע.' : outcome === 'not_helped' ? 'אז לא נמשיך עם זה כמו שהוא. בואי נבחר יחד שינוי אחר — מה הכי הפריע?' : 'בסדר, נחכה עוד כמה ימים ונראה.'); await refreshStrategy(env, user); return { ok: true }; }
+  if (value && value.startsWith('still:')) { const [, kid, ans] = value.split(':'); await resolveThread(env, user.id, kid, ans); if (ans === 'keep') { await say(env, user.id, 'אז זה עדיין חשוב לך. מה ישתנה השבוע כדי שזה יקרה בפועל? משפט אחד.'); } else { const k = await first(env, `select k.id, d.title from word_commitments k join word_definitions d on d.id = k.definition_id where k.id = ? and k.user_id = ?`, kid, user.id); const id = await say(env, user.id, 'בסדר. לא מחזיקות בזה בכוח. אפשר לסיים, ולבחור משהו שמתאים לך עכשיו.'); if (k) await tools.propose(env, user, 'end_commitment', { commitmentId: k.id, title: k.title, reason: 'אמרה שזה כבר לא מתאים לה' }, id); } return { ok: true }; }
+  // שאלה שהמאמנת העלתה קודם ועכשיו היא עונה — הנושא נסגר
+  for (const t of await threads(env, user.id)) if (t.kind === 'question' && t.last_raised_at) await resolveThread(env, user.id, t.id, 'answered');
   // תשובה לשאלת היכרות: נשמרת בפרופיל, בתחום שנשאל
   if (lastMeta.ask && (text || (value && !['none', 'skip'].includes(value))) && DOMAINS[lastMeta.ask]) await remember(env, user.id, lastMeta.ask, text || shown, 'user_said', 'confirmed', userMsgId);
 
   const plan = await planOf(env, user);
-  if (await can(env, user, 'coach_ai')) { const r = await aiTurn(env, user, p, plan, userMsgId); if (r) return { ok: true, source: 'ai' }; }
-  await rulesTurn(env, user, p, text, userMsgId, lastMeta);
-  return { ok: true, source: 'rules' };
+  let source = 'rules';
+  if (await can(env, user, 'coach_ai') && await aiTurn(env, user, p, plan, userMsgId)) source = 'ai';
+  else await rulesTurn(env, user, p, text, userMsgId, lastMeta);
+  await maybeRaise(env, user);
+  // שיחה קולית: גם התשובות מסומנות, כדי שכלל שמירת התמלול יחול על כל השיחה
+  if (b.voice === true) await S(env, `update coach_messages set meta = json_set(coalesce(meta,'{}'), '$.voice', json('true')) where user_id = ? and role = 'coach' and created_at >= (select created_at from coach_messages where id = ?)`, user.id, userMsgId).run();
+  return { ok: true, source };
+}
+/* פעם ביום לכל היותר: נושא אחד מסדר היום, בצורה מובנית (עם תשובות מהירות), כדי שלא יישכח */
+async function maybeRaise(env, user) {
+  const items = await agenda(env, user); const top = items.find(i => ['decision_review', 'hypothesis', 'commitment_check'].includes(i.kind));
+  if (!top || !(await onceToday(env, user.id, localDate(user.timezone), 'raise'))) return;
+  if (top.kind === 'decision_review') {
+    const d = (await listDecisions(env, user.id, 20)).find(x => x.id === top.ref); if (!d) return;
+    const ev = await decisionEvidence(env, user, await first(env, `select ref, created_at from strategy_decisions where id = ?`, d.id));
+    await openThread(env, user.id, 'decision_review', d.id, top.text);
+    await say(env, user.id, `לפני שממשיכות: עוד לא בדקנו אם השינוי עוזר.
+השינוי: ${d.what}
+למה עשינו אותו: ${d.why}
+איך אמרנו שנדע: ${d.measure}
+${ev.text}.
+אז — זה עוזר לך?`, { meta: { decisionReview: d.id, quick: [{ label: 'עוזר', value: `dec:${d.id}:helped` }, { label: 'לא עוזר', value: `dec:${d.id}:not_helped` }, { label: 'עוד מוקדם לדעת', value: `dec:${d.id}:unclear` }] } });
+  } else if (top.kind === 'hypothesis') {
+    const m = await first(env, `select id, content from coach_memory where id = ?`, top.ref); if (!m) return;
+    await markAsked(env, m.id); await openThread(env, user.id, 'hypothesis', m.id, m.content);
+    await say(env, user.id, `רציתי לבדוק משהו שאני רק מנחשת, ולא רוצה להניח בלי לשאול: "${m.content}". זה נכון?`, { meta: { hypothesis: m.id, quick: [{ label: 'נכון', value: `hyp:${m.id}:yes` }, { label: 'לא נכון', value: `hyp:${m.id}:no` }] } });
+  } else if (top.kind === 'commitment_check') {
+    await openThread(env, user.id, 'commitment_check', top.ref, top.text);
+    const c = await contractOf(env, user.id);
+    await say(env, user.id, [`"${top.title}" לא מחזיק כרגע: ${top.kept} מתוך ${top.n} ימים.`, 'התחייבת לזה כי זה היה חשוב לך. זה עדיין חשוב — או שצריך לשנות את ההתחייבות?', c && c.why ? `(כשהתחלנו כתבת: "${c.why}")` : null].filter(Boolean).join('\n'), { meta: { commitmentCheck: top.ref, quick: [{ label: 'עדיין חשוב', value: `still:${top.ref}:keep` }, { label: 'צריך לשנות', value: `still:${top.ref}:change` }] } });
+  }
 }
 async function reviewAnswer(env, user, reviewId, reason) {
   const o = await reviewOptions(env, user, reviewId, reason);
@@ -226,7 +264,7 @@ async function reviewAnswer(env, user, reviewId, reason) {
   const why = { time: 'אם אין זמן, האתגר צריך להיכנס לזמן שכבר קיים, לא לייצר זמן חדש.', energy: 'אם אין כוח בשעה הזו, נזיז אותו לשעה שיש בה כוח, או נקטין אותו.', big: 'אם זה גדול מדי, מתחילות קטן. קטן שקורה עדיף על גדול שלא קורה.', forgot: 'אם את שוכחת, נצמיד אותו למשהו שאת כבר עושה כל יום.', irrelevant: 'אם זה כבר לא מתאים, לא נחזיק בו בכוח.' }[reason];
   const id = await say(env, user.id, [`הבנתי: ${MISS_REASONS[reason]}.`, why, line, o.end ? 'אני מציעה לסיים אותו ולבחור משהו שמתאים לך עכשיו.' : `אני מציעה גרסה קטנה יותר: "${o.easier.title}". את "${o.review.title}" באותה צורה לא אציע לך שוב.`].filter(Boolean).join('\n'));
   if (o.end) await tools.propose(env, user, 'end_commitment', { commitmentId: o.review.commitment_id, title: o.review.title, reason: MISS_REASONS[reason] }, id);
-  else await tools.propose(env, user, 'create_challenge', { ...o.easier, days: 14, reason: `${MISS_REASONS[reason]} — אז מקטינות` }, id);
+  else await tools.propose(env, user, 'create_challenge', { ...o.easier, days: 14, reason: `${MISS_REASONS[reason]} — אז מקטינות`, meta: { kind: 'ease', tried: [`"${o.review.title}" — ${o.review.misses} פספוסים בשבוע`], evidence: [`אמרה: ${MISS_REASONS[reason]}`], baseline: { misses: o.review.misses } } }, id);
   if (!o.end) await tools.propose(env, user, 'end_commitment', { commitmentId: o.review.commitment_id, title: o.review.title, reason: 'מחליפות בגרסה קטנה יותר' }, id);
   await S(env, `update commitment_reviews set decision = ?, resolved_at = ? where id = ?`, o.end ? 'end' : 'easier', nowISO(), reviewId).run();
   await refreshStrategy(env, user);
@@ -236,6 +274,15 @@ async function reviewAnswer(env, user, reviewId, reason) {
 /* תשובה בכללים קבועים — כשאין מודל או שהתקציב נגמר. לא מתחזה למודל. */
 async function rulesTurn(env, user, p, text, msgId, lastMeta) {
   const pers = PERSONALITIES[p.personality] || PERSONALITIES.adaptive;
+  // דיווח בשפה טבעית: "עמדתי בהליכה היום" / "אתמול לא הלכתי" → הצעה לסמן (בדיקה מול הנתונים בכלי עצמו)
+  if (/(עמדתי|הצלחתי|עשיתי|הלכתי|פספסתי|לא עמדתי|לא הצלחתי|לא עשיתי|לא הלכתי|לא יצא לי)/.test(text)) {
+    const day = /אתמול/.test(text) ? 'yesterday' : 'today'; const outcome = /(פספסתי|לא עמדתי|לא הצלחתי|לא עשיתי|לא הלכתי|לא יצא לי)/.test(text) ? 'miss' : 'success';
+    const date = day === 'yesterday' ? addDays(localDate(user.timezone), -1) : localDate(user.timezone);
+    const open = await all(env, `select d.title from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.outcome is null and o.status in ('scheduled','open') and k.status = 'active'`, user.id, date);
+    const words = (t) => t.replace(/[^\u0590-\u05FF0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3);
+    const hit = open.find(o => words(o.title).some(w => text.includes(w))) || (open.length === 1 ? open[0] : null);
+    if (hit) { const id = await say(env, user.id, outcome === 'success' ? 'יפה. לסמן את זה?' : 'תודה שאמרת. לסמן, ונמשיך מחר?'); await tools.propose(env, user, 'report_outcome', { title: hit.title, day, outcome }, id); return; }
+  }
   if (/(אכלתי|ארוחת|נשנשתי)/.test(text) && await can(env, user, 'nutrition_log')) {
     const id = await say(env, user.id, 'רוצה שארשום את זה ביומן האוכל? רק תיאור, בלי מספרים.');
     await tools.propose(env, user, 'log_meal', { meal: mealByHour(user), description: text }, id); return;
@@ -270,7 +317,11 @@ export async function contextFor(env, user, p) {
     nextQuestion(env, user),
   ]);
   const active = await all(env, `select k.id, d.title, d.rule, k.end_date, (select coalesce(o.outcome,'open') from daily_obligations o where o.commitment_id = k.id and o.local_date = ?) as today from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status = 'active'`, today, user.id);
-  return { today, prof, contract, facts: F, rec, recent, pending: pending.map(r => tools.view(r).label), avoid: [...avoidS].map(x => (MilaLibrary.get(x) || {}).title || x.replace(/^t:/, '')), plans: plansUp, reviews: openReviews, active, nextQ };
+  const [model, ag, decs, yesterday] = await Promise.all([
+    personalModel(env, user), agenda(env, user), listDecisions(env, user.id, 4),
+    all(env, `select content from coach_messages where user_id = ? and role = 'user' and created_at between ? and ? order by created_at desc limit 4`, user.id, new Date(Date.now() - 48 * 3600000).toISOString(), new Date(Date.now() - 8 * 3600000).toISOString()),
+  ]);
+  return { today, prof, contract, facts: F, rec, recent, pending: pending.map(r => tools.view(r).label), avoid: [...avoidS].map(x => (MilaLibrary.get(x) || {}).title || x.replace(/^t:/, '')), plans: plansUp, reviews: openReviews, active, nextQ, model, agenda: ag, decisions: decs, yesterday: yesterday.map(y => y.content.slice(0, 160)) };
 }
 export function systemPrompt(user, p, ctx, toolList) {
   const pers = PERSONALITIES[p.personality] || PERSONALITIES.adaptive; const care = safeJson(p.care);
@@ -280,11 +331,17 @@ export function systemPrompt(user, p, ctx, toolList) {
     `כתבי בעברית טבעית, בלשון נקבה יחיד, קצר (2–4 משפטים). טון: ${pers.tone}${comm ? ` היא אמרה על עצמה: ${comm}.` : ''}`,
     '',
     'איך את מאמנת:',
-    '- את זוכרת מה היא אמרה, ומשתמשת בזה. לא משפטי מוטיבציה כלליים. כל תשובה נשענת על משהו ספציפי ממה שידוע לך עליה או מהנתונים שלה.',
-    '- כשיש סתירה בין מה שהיא אמרה למה שקורה — אומרת את זה ישר ובכבוד, ושואלת שאלה אחת קשה ואמיתית.',
-    '- כשמשהו לא עבד שוב ושוב: לא מציעה את אותו דבר שוב. בודקת למה, ומשנה אסטרטגיה (להקטין, להזיז שעה, להחליף).',
-    '- ישירות היא לא השפלה. מחויבות היא לא עונש. עקבית ומכבדת גם כשקשה לה.',
-    '- כשאת מציעה פעולה, מסבירה למה דווקא עכשיו, על סמך מה שידוע (בשדה reason).',
+    '- את מאמנת מקצועית ועקבית שמצפה ממנה להשתתף. את זוכרת מה היא אמרה אתמול, וחוזרת לשאלות שנשארו פתוחות.',
+    '- כל תשובה נשענת על משהו ספציפי ממה שידוע עליה או מהנתונים שלה. בלי משפטי מוטיבציה כלליים, ובלי להרגיע אוטומטית.',
+    '- שאלה טובה עדיפה על עצה. שאלי שאלה אחת משמעותית, למשל: "אמרת לי שהבקרים קשים לך, וזו הפעם השלישית שתכננו משהו לבוקר. למה אנחנו עדיין בשיטה הזו?" או "עוד לא בדקנו אם התוכנית החדשה עוזרת. מה קרה בפועל?" או "התחייבת לזה כי זה היה חשוב לך. זה עדיין חשוב, או שצריך לשנות?"',
+    '- כשהיא שוב בוחרת תוכנית שלא מתאימה לנסיבות שלה — אמרי את זה ישר ובכבוד, עם הנתון.',
+    '- כשמשהו לא עבד: לא מציעה את אותו דבר שוב. בודקת למה ומשנה אסטרטגיה. בלי יותר מדי מטרות בבת אחת — עד 3 אתגרים פעילים.',
+    '- כשאת מציעה פעולה: למה דווקא עכשיו, על סמך מה (שדה reason בתוך args_json).',
+    '- ישירה אבל לא שולטת. היא יכולה לא להסכים, לעצור או לשנות כיוון — ואת מכבדת את זה.',
+    '- אסור: השפלה, איומים, הפחדה, אשמה, הגבלת אוכל, חשיפה מול חברות, מניפולציה רגשית.',
+    '- היעדר דיווח הוא לא ראיה לכישלון או לאכילה. אל תסיקי דבר מכך שהיא לא דיווחה.',
+    '- עובדות מול השערות: מה שמסומן "חושדת" הוא השערה בלבד — אל תציגי אותה כעובדה ואל תמציאי הסברים פסיכולוגיים. אם רלוונטי, שאלי אם זה נכון. אם יש לך חשד חדש, כתבי אותו בשדה suspicion (משפט אחד), לא בתשובה.',
+    '- אל תשאלי שוב דברים שכבר ידועים (ראי "מה ידוע").',
     '- את החוזה האישי שלה מזכירה רק כשזה עוזר (כשהיא רוצה לוותר, אחרי פספוסים, ברגע של החלטה) — אף פעם לא כדי להאשים.',
     '',
     'חוקים שאסור לעבור:',
@@ -299,6 +356,10 @@ export function systemPrompt(user, p, ctx, toolList) {
     '',
     `הפרופיל שלה (מה שידוע; source=מקור, certainty=ודאות):\n${ctx.prof.domains.filter(d => d.items.length && d.key !== 'health_note').map(d => `- ${d.label}: ${d.items.slice(0, 3).map(i => `${i.text} (${i.source}, ${i.certainty})`).join(' | ')}`).join('\n') || '- עוד לא ידוע הרבה.'}`,
     ctx.contract ? `החוזה האישי שלה${ctx.contract.signed_at ? ' (חתום)' : ''}: למה עכשיו: "${ctx.contract.why || '-'}". מה חשוב לה: "${ctx.contract.matters || '-'}". ההתחייבות: "${ctx.contract.promise || '-'}".${ctx.contract.hard_day ? ` ליום קשה כתבה: "${ctx.contract.hard_day}".` : ''}` : '',
+    ctx.model ? `מה ידוע עליה, לפי סוג ידיעה:\n${['told', 'committed', 'reported', 'worked', 'didnt', 'suspected'].map(st => { const it = ctx.model.items.filter(i => i.status === st && i.area !== 'unknown').slice(0, 6); return it.length ? `- ${({ told: 'אמרה במפורש', committed: 'התחייבה', reported: 'דיווחה', worked: 'עבד', didnt: 'לא עבד', suspected: 'חושדת (לא מאומת)' })[st]}: ${it.map(i => i.text).join(' | ')}` : ''; }).filter(Boolean).join('\n')}\nעוד לא ידוע: ${ctx.model.unknown.map(u => u.label).join(', ') || '—'}` : '',
+    ctx.yesterday && ctx.yesterday.length ? `מה היא כתבה לך ביום-יומיים האחרונים: ${ctx.yesterday.map(y => `"${y}"`).join(' · ')}` : '',
+    ctx.agenda && ctx.agenda.length ? `נושאים שכדאי להעלות (לכל היותר אחד בתשובה, ורק אם מתאים לשיחה; אם העלית — כתבי את הסוג בשדה raised):\n${ctx.agenda.slice(0, 3).map(a => `- [${a.kind}] ${a.text} (למה: ${a.why})`).join('\n')}` : '',
+    ctx.decisions && ctx.decisions.length ? `שינויים אחרונים באסטרטגיה: ${ctx.decisions.map(d => `${d.kindLabel}: ${d.what} — למה: ${d.why}; מדד: ${d.measure}; תוצאה: ${({ pending: 'עוד לא נבדק', helped: 'עזר', not_helped: 'לא עזר', unclear: 'לא ברור', cancelled: 'בוטל' })[d.outcome]}`).join(' | ')}` : '',
     `האתגרים הפעילים שלה היום: ${ctx.active.map(a => `"${a.title}" (${a.today === 'success' ? 'עמדה היום' : a.today === 'miss' ? 'פספסה היום' : a.today === 'excused' ? 'יום חריג' : 'עוד לא דיווחה'})`).join('; ') || 'אין.'}`,
     `עובדות מ-7 הימים האחרונים:\n${ctx.facts.facts.map(f => `- ${f.text}`).join('\n')}`,
     ctx.reviews.length ? `בירורים פתוחים: ${ctx.reviews.map(r => `"${r.title}"${r.reason ? ` — ${r.reason}` : ''}`).join('; ')}` : '',
@@ -312,8 +373,8 @@ export function systemPrompt(user, p, ctx, toolList) {
     `אתגרים מהספרייה (libraryId): ${MilaLibrary.CHALLENGES.filter(l => ['food', 'move'].includes(l.cat)).map(l => `${l.id}="${l.title}"`).join(', ')}`,
     '',
     'החזירי JSON בלבד, בלי טקסט מסביב:',
-    '{"reply":"...","memory":[{"category":"why|routine|work|sleep|family|food|cooking|activity|history|challenge|communication|support","content":"משפט קצר במילים שלה","certainty":"likely|uncertain"}],"propose":null או {"tool":"...","args":{...,"reason":"למה עכשיו"}},"asked":null או "שם התחום"}',
-    'memory: רק דברים חדשים שהיא אמרה במפורש בהודעה האחרונה, עד 2, בלי מידע בריאותי. בדרך כלל ריק.',
+    '{"reply":"...","memory":[{"category":"why|routine|work|sleep|family|food|cooking|activity|history|challenge|communication|support","content":"משפט קצר במילים שלה","certainty":"likely|uncertain"}],"propose":null או {"tool":"שם הכלי","args_json":"{...,\\"reason\\":\\"למה עכשיו\\"}"},"asked":null או "שם התחום","raised":null או סוג הנושא שהעלית,"suspicion":null או "השערה אחת"}',
+    'memory: רק דברים חדשים שהיא אמרה במפורש בהודעה האחרונה, עד 2, בלי מידע בריאותי. בדרך כלל ריק. מה שהיא דיווחה על אתגר — לא בזיכרון אלא דרך הכלי report_outcome.',
   ].filter(Boolean).join('\n');
 }
 async function aiTurn(env, user, p, plan, userMsgId) {
@@ -321,7 +382,7 @@ async function aiTurn(env, user, p, plan, userMsgId) {
   const toolList = await tools.toolsFor(env, user);
   const messages = ctx.recent.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }));
   const external = await can(env, user, 'ai_external') && await hasConsent(env, user.id, 'ai_external');
-  const r = await complete(env, { task: 'chat', system: systemPrompt(user, p, ctx, toolList), messages, userId: user.id, perUser: AI_DAILY_PER_USER[plan] || 0, maxTokens: 500, external });
+  const r = await complete(env, { task: 'chat', system: systemPrompt(user, p, ctx, toolList), messages, userId: user.id, perUser: AI_DAILY_PER_USER[plan] || 0, maxTokens: 600, external, schema: chatSchema(toolList.map(t => t.name)) });
   if (!r.ok || !r.json || typeof r.json.reply !== 'string' || !r.json.reply.trim()) return false;
   let reply = r.json.reply.trim().slice(0, 1200);
   const flagged = screenOutput(reply);
@@ -334,8 +395,12 @@ async function aiTurn(env, user, p, plan, userMsgId) {
       if (screenOutput(m.content).length || screenInput(m.content).hits.length) continue;   // לא שומרות מידע רגיש שהמודל הסיק
       await remember(env, user.id, m.category, m.content, 'coach_inferred', m.certainty === 'uncertain' ? 'uncertain' : 'likely', userMsgId);
     }
-    const pr = r.json.propose;
-    if (pr && typeof pr === 'object' && typeof pr.tool === 'string') await tools.propose(env, user, pr.tool, pr.args, msgId);
+    const pr = proposalOf(r.json.propose);
+    if (pr) await tools.propose(env, user, pr.tool, pr.args, msgId);
+    // השערה חדשה: נשמרת כ"לא בטוח" ותיבדק איתה — אף פעם לא כעובדה
+    if (typeof r.json.suspicion === 'string' && r.json.suspicion.trim() && !screenInput(r.json.suspicion).hits.length && !screenOutput(r.json.suspicion).length) await remember(env, user.id, 'challenge', r.json.suspicion.trim().slice(0, 200), 'coach_inferred', 'uncertain', userMsgId);
+    // נושא שהועלה: נרשם כדי לא לחזור עליו שוב ושוב
+    if (typeof r.json.raised === 'string') { const it = ctx.agenda.find(a => a.kind === r.json.raised); if (it) { if (it.kind === 'hypothesis') await markAsked(env, it.ref); else { const tid = await openThread(env, user.id, it.kind === 'contradiction' ? 'review' : it.kind === 'question' ? 'question' : it.kind, it.ref, it.text); await env.DB.prepare(`update open_threads set raised_count = raised_count + 1, last_raised_at = ? where id = ?`).bind(nowISO(), tid).run(); } } }
   }
   return true;
 }
@@ -394,7 +459,16 @@ export async function prefs(env, user, b) {
   await S(env, `update coach_profiles set ${sets.join(', ')}, updated_at = ? where user_id = ?`, ...binds, nowISO(), user.id).run();
   return { ok: true };
 }
-export const decide = async (env, user, b) => { await needProfile(env, user); const r = await tools.decide(env, user, b); if (r.action && r.action.status !== 'proposed') await refreshStrategy(env, user); return r; };
+export const decide = async (env, user, b) => {
+  await needProfile(env, user); const r = await tools.decide(env, user, b);
+  if (r.action && r.action.status === 'executed' && !r.duplicate) {
+    const row = await first(env, `select tool, args, result from coach_actions where id = ?`, String(b.actionId || '')); const a = safeJson(row && row.args); const res = safeJson(row && row.result);
+    if (row && row.tool === 'create_challenge') await recordDecision(env, user, { kind: (a.meta && a.meta.kind) || 'add', what: a.title, why: a.reason || 'בחירה שלה', evidence: (a.meta && a.meta.evidence) || [], tried: (a.meta && a.meta.tried) || [], measure: 'לעמוד בו לפחות 5 מתוך 7 הימים הראשונים', ref: res.commitmentId, baseline: a.meta && a.meta.baseline, reviewDays: 7 });
+    if (row && row.tool === 'end_commitment') await recordDecision(env, user, { kind: 'end', what: `סיום "${a.title || 'אתגר'}"`, why: a.reason || 'בחירה שלה', measure: 'בעוד שבוע: האם הפינוי עזר לאתגרים האחרים', ref: null, reviewDays: 7 });
+  }
+  if (r.action && r.action.status !== 'proposed') await refreshStrategy(env, user);
+  return r;
+};
 
 /* ---------- זיכרון / פרופיל ---------- */
 export async function memoryEdit(env, user, b) {
@@ -428,7 +502,10 @@ export async function planDelete(env, user, b) { await need(env, user); await S(
 
 /* "תשכחי הכול": מוחק את כל מה שהמאמנת שמרה. האתגרים, הנקודות והקבוצות נשארים. */
 export async function forgetAll(env, user) { await env.DB.batch(coachDeleteStmts(env, user.id)); return { ok: true }; }
-export const COACH_TABLES = ['coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'consents', 'coach_profiles'];
+export async function hypothesis(env, user, b) { await needProfile(env, user); await resolveHypothesis(env, user, String(b.id || ''), b.yes === true); return { ok: true }; }
+export async function decisionOutcome(env, user, b) { await needProfile(env, user); await setDecisionOutcome(env, user, String(b.id || ''), String(b.outcome || ''), b.note); await refreshStrategy(env, user); return { ok: true }; }
+export async function threadResolve(env, user, b) { await needProfile(env, user); await resolveThread(env, user.id, String(b.id || ''), 'closed_by_user'); return { ok: true }; }
+export const COACH_TABLES = ['strategy_decisions', 'open_threads', 'proactive_decisions', 'coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'consents', 'coach_profiles'];
 export const coachDeleteStmts = (env, userId) => [
   ...COACH_TABLES.map(t => S(env, `delete from ${t} where user_id = ?`, userId)),
   S(env, `update safety_events set user_id = null where user_id = ?`, userId),   // הספירה האנונימית נשארת לניטור
@@ -448,7 +525,9 @@ export async function journeyStart(env, user, b) {
   await needProfile(env, user); await need(env, user, 'journey_weight');
   const j = JOURNEYS[b.key]; if (!j) throw err('VALIDATION', 'מסע לא מוכר');
   const focus = j.focus[b.focus] ? b.focus : Object.keys(j.focus)[0];
+  const prev = await first(env, `select focus from journeys where user_id = ? and status = 'active' order by started_at desc limit 1`, user.id);
   await startJourneyRow(env, user, b.key, focus);
+  if (prev && prev.focus !== focus) await recordDecision(env, user, { kind: 'focus', what: `מיקוד חדש: ${j.focus[focus].label}`, why: String(b.why || 'בחירה שלה').slice(0, 200), tried: prev.focus && j.focus[prev.focus] ? [`מיקוד קודם: ${j.focus[prev.focus].label}`] : [], measure: 'בעוד שבועיים: האם האתגרים במיקוד החדש מחזיקים', reviewDays: 14 });
   await refreshStrategy(env, user);
   return { ok: true };
 }
@@ -508,4 +587,36 @@ export async function adminCoach(env) {
     all(env, `select p.user_id, u.display_name, p.metrics_cleared_by, p.metrics_cleared_at from coach_profiles p join users u on u.id = p.user_id where p.metrics_cleared_at is not null`).catch(() => []),
   ]);
   return { flags, usage, safety, counts, beta, users: users.map(u => ({ id: u.id, name: u.display_name, lastSeen: u.last_seen_at })), promptVersion: PROMPT_VERSION, quality, kbReviews: kbr, knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, title: k.title, updated: k.updated, source: k.source })), routes: routes ? safeJson(routes.value) : null, metricsCleared: cleared };
+}
+
+/* ---------- מרכז הבקרה של המייסדת (שלב 3): הכול מצטבר ומוסתר כברירת מחדל ---------- */
+export async function controlCenter(env) {
+  const { costOf, PRICES } = await import('../ai/pricing.js');
+  const since = addDays(localDate('UTC'), -13); const hourAgo = new Date(Date.now() - 3600000).toISOString();
+  const q = (sql, ...b) => all(env, sql, ...b).catch(() => []);
+  const [byTask, users, health, failedTools, pro, proReasons, prompts, routesH, disabled, evals, features] = await Promise.all([
+    q(`select task, provider, model, count(*) as calls, sum(in_tokens) as i, sum(out_tokens) as o, sum(ok) as ok from ai_calls where day >= ? group by task, provider, model`, since),
+    q(`select count(distinct user_hash) as n from ai_calls where day >= ? and user_hash is not null`, since),
+    q(`select provider, model, count(*) as calls, sum(ok) as ok, max(created_at) as last from ai_calls where created_at >= ? group by provider, model`, hourAgo),
+    q(`select tool, count(*) as n, max(created_at) as last from coach_actions where status = 'failed' and created_at >= ? group by tool`, since),
+    q(`select category, decision, count(*) as n, sum(pushed) as pushed, sum(case when outcome = 'replied' then 1 else 0 end) as replied from proactive_decisions where local_date >= ? group by category, decision`, since),
+    q(`select reason, count(*) as n from proactive_decisions where local_date >= ? and decision = 'skip' group by reason order by n desc limit 10`, since),
+    q(`select prompt_version as v, count(*) as n, max(created_at) as last from coach_messages where source = 'ai' and created_at >= ? group by prompt_version`, since),
+    q(`select id, value, created_at from config_history where key = 'ai.routes' order by created_at desc limit 8`),
+    first(env, `select value from app_config where key = 'ai.disabled_providers'`).catch(() => null),
+    q(`select id, label, data, created_at from eval_runs order by created_at desc limit 5`),
+    all(env, `select key, mode from feature_flags`),
+  ]);
+  const cap = {}; let total = 0;
+  for (const r of byTask) { const route = r.provider === 'test' ? 'test' : r.provider === 'workers-ai' ? `workers-ai:${r.model}` : `${r.provider}:${r.model}`; const c = costOf(route, r.i || 0, r.o || 0); cap[r.task] = cap[r.task] || { calls: 0, usd: 0, ok: 0 }; cap[r.task].calls += r.calls; cap[r.task].ok += r.ok || 0; cap[r.task].usd += c.usd; total += c.usd; }
+  const active = (users[0] || {}).n || 0;
+  return {
+    costs: { days: 14, totalUsd: Math.round(total * 1000) / 1000, activeUsers: active, perActiveUser: active ? Math.round(total / active * 1000) / 1000 : null, byCapability: Object.entries(cap).map(([task, v]) => ({ task, calls: v.calls, okRate: v.calls ? Math.round(100 * v.ok / v.calls) : null, usd: Math.round(v.usd * 1000) / 1000 })), note: 'עלות Workers AI מחושבת לפי מחיר Neurons לפני ההקצאה החינמית' },
+    providers: { lastHour: health.map(h => ({ provider: h.provider, model: h.model, calls: h.calls, okRate: Math.round(100 * (h.ok || 0) / h.calls), last: h.last })), disabled: disabled ? safeJson(disabled.value, []) : [], configured: { 'workers-ai': !!(env.AI && env.AI.run), openai: !!env.OPENAI_API_KEY, anthropic: !!env.ANTHROPIC_API_KEY, google: !!env.GEMINI_API_KEY }, known: Object.entries(PRICES).map(([route, p]) => ({ route, verified: p.verified, in: p.in, out: p.out, note: p.note || null })) },
+    tools: { failed: failedTools },
+    proactive: { byCategory: pro, skipReasons: proReasons },
+    prompts, routing: { current: env.__routes || null, history: routesH.map(h => ({ id: h.id, value: safeJson(h.value), at: h.created_at })) },
+    evals: evals.map(e => ({ id: e.id, label: e.label, at: e.created_at, data: safeJson(e.data) })),
+    features,
+  };
 }

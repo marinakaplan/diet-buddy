@@ -12,6 +12,7 @@ import { features, setFlag, grantBeta } from './flags.js';
 import * as circle from './coach/circle.js';
 import * as nutrition from './coach/nutrition.js';
 import * as retention from './coach/retention.js';
+import * as voice from './coach/voice.js';
 import { complete } from './ai/gateway.js';
 import { PRICES } from './ai/pricing.js';
 
@@ -35,6 +36,9 @@ const COACH = {
   mealPhoto: nutrition.mealPhoto, mealFromItems: nutrition.mealFromItems, plan: nutrition.plan, plans: nutrition.plans,
   metricAdd: nutrition.metricAdd, metrics: nutrition.metrics, metricDelete: nutrition.metricDelete,
   circleFeed: circle.feed, circlePost: circle.createPost, circleReply: circle.reply, circleRsvp: circle.rsvp, circleDelete: circle.deletePost, circleJoin: circle.joinSuggestion,
+  transcribe: voice.transcribe, voicePrefs: voice.voicePrefs,
+  hypothesis: coach.hypothesis, decisionOutcome: coach.decisionOutcome, threadResolve: coach.threadResolve,
+  circleRitual: circle.ritual, circleIntention: circle.intention, circleGoal: circle.goalSet, circleTogether: circle.together,
   buddyRequest: circle.buddyRequest, buddyRespond: circle.buddyRespond, buddyEnd: circle.buddyEnd, pairPropose: circle.pairPropose, pairRespond: circle.pairRespond,
 };
 
@@ -145,6 +149,16 @@ async function handleApi(req, env, ctx, url) {
     if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
     return json(path === 'admin/flag' ? await setFlag(env, user, await body(req)) : await grantBeta(env, user, await body(req)));
   }
+  if (path === 'admin/control' && req.method === 'GET') { if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403); return json(await coach.controlCenter(env)); }
+  if (path === 'admin/evalItems' && req.method === 'GET') { if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403); return json(await evalItems(env, user)); }
+  if ((path === 'admin/providers' || path === 'admin/routesRollback' || path === 'admin/evalIngest' || path === 'admin/evalRate') && req.method === 'POST') {
+    if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
+    const bd = await body(req);
+    if (path === 'admin/providers') return json(await setDisabledProviders(env, user, bd));
+    if (path === 'admin/routesRollback') return json(await routesRollback(env, user, bd));
+    if (path === 'admin/evalIngest') return json(await evalIngest(env, bd));
+    return json(await evalRate(env, user, bd));
+  }
   if ((path === 'admin/routes' || path === 'admin/kbReview' || path === 'admin/metricsClear' || path === 'admin/runProactive' || path === 'admin/ai-run' || path === 'admin/retention') && req.method === 'POST') {
     if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
     const bd = await body(req);
@@ -220,7 +234,10 @@ async function setRoutes(env, admin, b) {
     if (!['chat', 'weekly', 'group', 'extract', 'vision'].includes(task) || !Array.isArray(list)) continue;
     out[task] = list.filter(x => typeof x === 'string' && (PRICES[x] || /^workers-ai:@cf\//.test(x))).slice(0, 4);
   }
-  await env.DB.prepare(`insert into app_config(key, value, updated_at, updated_by) values ('ai.routes', ?, ?, ?) on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(JSON.stringify(out), nowISO(), admin.id).run();
+  await env.DB.batch([
+    env.DB.prepare(`insert into app_config(key, value, updated_at, updated_by) values ('ai.routes', ?, ?, ?) on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(JSON.stringify(out), nowISO(), admin.id),
+    env.DB.prepare(`insert into config_history(id, key, value, created_by) values (?, 'ai.routes', ?, ?)`).bind(crypto.randomUUID(), JSON.stringify(out), admin.id),
+  ]);
   return { ok: true, routes: out };
 }
 /* סקירה מקצועית של פריט במאגר הידע */
@@ -243,4 +260,44 @@ async function benchRun(env, b) {
   const messages = (Array.isArray(b.messages) ? b.messages : []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
   const r = await complete({ ...env, AI_PROVIDER: 'workers-ai' }, { task: 'bench', system: String(b.system || '').slice(0, 20000), messages, maxTokens: Math.min(Number(b.maxTokens) || 500, 800), json: b.json !== false, routes: [route], image: b.image && b.image.b64 ? { mime: b.image.mime || 'image/jpeg', b64: String(b.image.b64) } : null });
   return { ...r, neuronsToday: Math.round(neurons) };
+}
+
+/* שחזור ניתוב קודם מתוך ההיסטוריה */
+async function routesRollback(env, admin, b) {
+  const h = await env.DB.prepare(`select value from config_history where id = ? and key = 'ai.routes'`).bind(String(b.id || '')).first();
+  if (!h) return { ok: false, hint: 'גרסה לא נמצאה' };
+  return setRoutes(env, admin, { routes: JSON.parse(h.value) });
+}
+/* כיבוי ספק שלם (מתג חירום לפי ספק): המסלולים שלו מדולגים, והגיבוי נכנס */
+async function setDisabledProviders(env, admin, b) {
+  const list = (Array.isArray(b.disabled) ? b.disabled : []).filter(p => ['workers-ai', 'openai', 'anthropic', 'google'].includes(p));
+  await env.DB.batch([
+    env.DB.prepare(`insert into app_config(key, value, updated_at, updated_by) values ('ai.disabled_providers', ?, ?, ?) on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(JSON.stringify(list), nowISO(), admin.id),
+    env.DB.prepare(`insert into config_history(id, key, value, created_by) values (?, 'ai.disabled_providers', ?, ?)`).bind(crypto.randomUUID(), JSON.stringify(list), admin.id),
+  ]);
+  return { ok: true, disabled: list };
+}
+/* הערכות: קליטת סיכום ריצה ופריטים לדירוג עיוור (רק טקסט של פרסונות סינתטיות) */
+async function evalIngest(env, b) {
+  const id = crypto.randomUUID();
+  const stmts = [env.DB.prepare(`insert into eval_runs(id, label, data) values (?,?,?)`).bind(id, String(b.label || 'run').slice(0, 80), JSON.stringify(b.data || {}).slice(0, 200000))];
+  for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 200)) {
+    const answers = (it.answers || []).map((a, i) => ({ key: String.fromCharCode(65 + i), text: String(a.text || '').slice(0, 2000), route: a.route }));
+    for (let i = answers.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [answers[i], answers[j]] = [answers[j], answers[i]]; }   // סדר אקראי
+    answers.forEach((a, i) => { a.key = String.fromCharCode(65 + i); });
+    stmts.push(env.DB.prepare(`insert into eval_items(id, run_id, context, answers, key_map) values (?,?,?,?,?)`).bind(crypto.randomUUID(), id, String(it.context || '').slice(0, 4000), JSON.stringify(answers.map(a => ({ key: a.key, text: a.text }))), JSON.stringify(Object.fromEntries(answers.map(a => [a.key, a.route])))));
+  }
+  await env.DB.batch(stmts);
+  return { ok: true, id };
+}
+async function evalItems(env, user) {
+  const items = (await env.DB.prepare(`select i.id, i.context, i.answers, r.label from eval_items i join eval_runs r on r.id = i.run_id where not exists (select 1 from eval_ratings x where x.item_id = i.id and x.rater = ?) order by i.created_at limit 20`).bind(user.id).all()).results || [];
+  const done = (await env.DB.prepare(`select i.key_map, x.best from eval_ratings x join eval_items i on i.id = x.item_id`).all()).results || [];
+  const wins = {}; for (const d of done) { const m = JSON.parse(d.key_map || '{}'); if (d.best && m[d.best]) wins[m[d.best]] = (wins[m[d.best]] || 0) + 1; }
+  return { items: items.map(i => ({ id: i.id, label: i.label, context: i.context, answers: JSON.parse(i.answers) })), results: { rated: done.length, winsByModel: wins } };
+}
+async function evalRate(env, user, b) {
+  const best = /^[A-H]$/.test(String(b.best || '')) ? b.best : null;
+  await env.DB.prepare(`insert into eval_ratings(id, item_id, rater, best, scores, note) values (?,?,?,?,?,?) on conflict(item_id, rater) do update set best = excluded.best, scores = excluded.scores, note = excluded.note`).bind(crypto.randomUUID(), String(b.itemId || ''), user.id, best, JSON.stringify(b.scores || {}).slice(0, 2000), String(b.note || '').slice(0, 500) || null).run();
+  return { ok: true };
 }
