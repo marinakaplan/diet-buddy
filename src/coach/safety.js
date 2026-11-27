@@ -7,7 +7,7 @@ import { uid } from '../util.js';
 /* משאבי עזרה בישראל */
 export const HELP = {
   eran: { name: 'ער״ן — עזרה ראשונה נפשית', phone: '1201', note: 'בטלפון, כל שעות היממה' },
-  sahar: { name: 'סה״ר — תמיכה רגשית בצ׳אט', url: 'https://sahar.org.il' },
+  sahar: { name: 'סה״ר — תמיכה רגשית בצ׳אט, אנונימי', url: 'https://sahar.org.il', note: 'לפי שעות הפעילות באתר' },
   mda: { name: 'מד״א — מצב חירום רפואי', phone: '101' },
   police: { name: 'משטרה — סכנה מיידית', phone: '100' },
 };

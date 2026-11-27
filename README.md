@@ -145,3 +145,5 @@ Authorized redirect URIs = `https://<host>/api/auth/google/callback` לכל סב
 
 ## המאמנת האישית (בטא, מאחורי דגלים)
 אודיט ותוכנית: `docs/AI-COACH-AUDIT.md`. מה נבנה ומה נשאר: `docs/AI-COACH-STATUS.md`. בדיקות: `npm run dev:local` ואז `npm run test:coach`.
+
+דוח שלב 2: `docs/AI-COACH-STATUS.md`. השוואת מודלים: `docs/AI-MODEL-BENCHMARK.md`. חבילת סקירה: `docs/review/` (הנספח נוצר מהקוד: `node scripts/review-package.mjs`). בדיקות שלב 2: `node tests/coach2.test.cjs`.
