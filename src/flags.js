@@ -4,25 +4,33 @@
 import { err, nowISO } from './util.js';
 
 export const FLAGS = {
-  coach: 'לשונית המאמנת, שיחת היכרות, זיכרון ובדיקה יומית',
+  coach: 'לשונית המאמנת, שיחת היכרות, פרופיל, זיכרון, אסטרטגיה, חוזה אישי ובדיקה יומית',
   coach_ai: 'תשובות של מודל שפה (בלי הדגל: כללים קבועים בלבד)',
   journey_weight: 'המסע "משקל ואורח חיים בריא"',
-  proactive: 'הודעות יזומות מהמאמנת (פוש), עם שעות שקטות ותקרה',
-  nutrition_log: 'רישום ארוחות בטקסט ובקול',
-  nutrition_estimates: 'הערכת קלוריות וערכים תזונתיים (דורש בדיקה מקצועית — לא ממומש)',
-  nutrition_photo: 'זיהוי ארוחה מתמונה (דורש בדיקה מקצועית — לא ממומש)',
-  group_coach: 'המאמנת של הקבוצה: סיכום שבועי משותף',
+  proactive: 'פניות יזומות מהמאמנת (פוש), עם שעות שקטות, תקרה והשהיה',
+  nutrition_log: 'יומן ארוחות בטקסט ובקול, ארוחות שמורות ודפוסים',
+  nutrition_photo: 'זיהוי רכיבי ארוחה מתמונה (נעול עד בדיקה מקצועית)',
+  nutrition_plan: 'תכנון ארוחות, מתכונים, קניות, מה יש בבית, אירועים ומסעדות (נעול עד בדיקה מקצועית)',
+  nutrition_estimates: 'הערכת קלוריות וערכים תזונתיים (נעול; לא ממומש)',
+  body_metrics: 'מעקב משקל והיקפים (נעול; ובנוסף דורש אישור מקצועי לכל משתמשת)',
+  group_coach: 'המאמנת של הקבוצה: סיכום שבועי, שאלות והצעת אתגר משותף',
+  circle_plus: 'מעגל חברות: פיד הצלחות, בקשות תמיכה, תיאום פעילות, שותפת מחויבות, התחייבות זוגית',
+  ai_external: 'ספקי מודל חיצוניים (OpenAI / Anthropic / Google) — רק עם הסכמת המשתמשת ומפתח',
   ai_kill: 'מתג חירום: חוסם כל קריאה למודל',
 };
-/* יכולות שלא יידלקו מהממשק עד שיש מימוש ובדיקה מקצועית */
-export const LOCKED = new Set(['nutrition_estimates', 'nutrition_photo']);
+/* יכולות רגישות: בייצור תמיד כבויות. בסביבת הבדיקות אפשר רק "admins" — לבדיקה פנימית, לא למשתמשות. */
+export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics']);
+const NOT_BUILT = new Set(['nutrition_estimates']);
 const MODES = new Set(['off', 'admins', 'beta', 'all']);
+const isProd = (env) => env.APP_ENV === 'production';
 
+const CORE = ['coach', 'coach_ai', 'journey_weight', 'proactive'];
+const NUTR = ['nutrition_log', 'nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics'];
 export const PLANS = {
   free: [],
-  coach: ['coach', 'coach_ai', 'journey_weight', 'proactive'],
-  coach_plus: ['coach', 'coach_ai', 'journey_weight', 'proactive', 'nutrition_log', 'nutrition_estimates', 'nutrition_photo'],
-  together: ['coach', 'coach_ai', 'journey_weight', 'proactive', 'nutrition_log', 'nutrition_estimates', 'nutrition_photo', 'group_coach'],
+  coach: [...CORE],
+  coach_plus: [...CORE, ...NUTR, 'ai_external'],
+  together: [...CORE, ...NUTR, 'ai_external', 'group_coach', 'circle_plus'],
 };
 export const AI_DAILY_PER_USER = { free: 0, coach: 20, coach_plus: 40, together: 40 };
 export const BETA_DAYS = 30;
@@ -47,9 +55,10 @@ export async function planOf(env, user) {
 }
 /* האם היכולת פתוחה למשתמשת: הדגל מאפשר אותה, והמסלול שלה כולל אותה. מנהלת המערכת: כשהדגל לא כבוי. */
 export async function can(env, user, key) {
-  if (!user || LOCKED.has(key)) return false;
+  if (!user) return false;
   const flags = await loadFlags(env); const mode = flags[key] || 'off';
   if (mode === 'off') return false;
+  if (LOCKED.has(key)) return !isProd(env) && !NOT_BUILT.has(key) && mode === 'admins' && !!user.is_admin;   // נעול: רק בדיקה פנימית בסביבת הבדיקות
   if (user.is_admin) return true;
   if (mode === 'admins') return false;
   const plan = await planOf(env, user);
@@ -67,7 +76,7 @@ export async function aiKilled(env) { return (await loadFlags(env)).ai_kill !== 
 export async function setFlag(env, admin, b) {
   const key = String(b.key || ''); const mode = String(b.mode || '');
   if (!(key in FLAGS) || !MODES.has(mode)) throw err('VALIDATION', 'דגל או מצב לא מוכרים');
-  if (LOCKED.has(key) && mode !== 'off') throw err('LOCKED', 'היכולת הזו לא ממומשת ודורשת בדיקה מקצועית לפני שמדליקים אותה', 409);
+  if (LOCKED.has(key) && mode !== 'off' && (isProd(env) || mode !== 'admins' || NOT_BUILT.has(key))) throw err('LOCKED', 'היכולת הזו נעולה עד בדיקה מקצועית. בסביבת הבדיקות אפשר רק "רק אני", לבדיקה פנימית.', 409);
   await env.DB.prepare(`insert into feature_flags(key, mode, updated_at, updated_by) values (?,?,?,?) on conflict(key) do update set mode = excluded.mode, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(key, mode, nowISO(), admin.id).run();
   env.__flags = null;
   return { ok: true };

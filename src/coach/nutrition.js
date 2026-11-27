@@ -1,0 +1,119 @@
+/* תזונה: יומן, ארוחות שמורות, תמונה → רכיבים (נעול), תכנון (נעול), מדדי גוף (נעול + אישור מקצועי לכל משתמשת).
+   עקרונות: הערכות ולא מדידות; אין אוכל "טוב/רע"; אין קלוריות או ערכים תזונתיים (nutrition_estimates לא ממומש);
+   תמונה לא נשמרת — רק הרכיבים שהמשתמשת אישרה. מי שסומן אצלה דגל זהירות (הפרעת אכילה, הריון, מצב רפואי) לא מקבלת תכנון. */
+import { err, uid, nowISO, localDate, addDays } from '../util.js';
+import { can } from '../flags.js';
+import { complete } from '../ai/gateway.js';
+import { screenOutput, screenInput, logSafety } from './safety.js';
+import { hasConsent, profileView } from './profile.js';
+import { kbById } from './content.js';
+
+const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
+const first = (env, sql, ...b) => S(env, sql, ...b).first();
+const all = async (env, sql, ...b) => (await S(env, sql, ...b).all()).results || [];
+const MEALS = new Set(['breakfast', 'lunch', 'dinner', 'snack', 'other']);
+const safe = (s, d = {}) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+async function need(env, user, key) { if (!(await can(env, user, key))) throw err('NOT_AVAILABLE', 'היכולת הזו עוד לא פתוחה אצלך', 403); }
+const careOf = async (env, userId) => safe(((await first(env, `select care from coach_profiles where user_id = ?`, userId)) || {}).care);
+
+/* ---------- ארוחות שמורות ---------- */
+export async function savedList(env, user) { await need(env, user, 'nutrition_log'); return { items: await all(env, `select id, name, description, meal, uses from saved_meals where user_id = ? order by uses desc, created_at desc limit 30`, user.id) }; }
+export async function savedAdd(env, user, b) {
+  await need(env, user, 'nutrition_log');
+  const name = String(b.name || '').trim().slice(0, 60); const description = String(b.description || '').trim().slice(0, 300);
+  if (!name || !description) throw err('VALIDATION', 'צריך שם ותיאור');
+  const n = (await first(env, `select count(*) as n from saved_meals where user_id = ?`, user.id)).n; if (n >= 30) throw err('VALIDATION', 'אפשר לשמור עד 30 ארוחות');
+  const id = uid(); await S(env, `insert into saved_meals(id, user_id, name, description, meal) values (?,?,?,?,?)`, id, user.id, name, description, MEALS.has(b.meal) ? b.meal : null).run();
+  return { ok: true, id };
+}
+export async function savedUse(env, user, b) {
+  await need(env, user, 'nutrition_log');
+  const s = await first(env, `select * from saved_meals where id = ? and user_id = ?`, String(b.id || ''), user.id); if (!s) throw err('NOT_FOUND', 'לא נמצא', 404);
+  const id = uid();
+  await env.DB.batch([S(env, `insert into meal_logs(id, user_id, local_date, meal, description, input, source, saved_meal_id) values (?,?,?,?,?, 'text', 'saved', ?)`, id, user.id, localDate(user.timezone), MEALS.has(b.meal) ? b.meal : s.meal || 'other', s.description, s.id),
+    S(env, `update saved_meals set uses = uses + 1 where id = ?`, s.id)]);
+  return { ok: true, id };
+}
+export async function savedDelete(env, user, b) { await need(env, user, 'nutrition_log'); await S(env, `delete from saved_meals where id = ? and user_id = ?`, String(b.id || ''), user.id).run(); return { ok: true }; }
+
+/* ---------- תמונה → רכיבים (נעול עד בדיקה מקצועית). התמונה לא נשמרת. ---------- */
+export async function mealPhoto(env, user, b) {
+  await need(env, user, 'nutrition_photo');
+  if (!(await hasConsent(env, user.id, 'meal_photos'))) throw err('CONSENT', 'צריך לאשר ניתוח תמונות בהגדרות המאמנת', 403);
+  const mime = /^image\/(jpeg|png|webp)$/.test(b.mime || '') ? b.mime : null; const b64 = String(b.b64 || '');
+  if (!mime || !/^[A-Za-z0-9+/=]+$/.test(b64) || b64.length > 1400000) throw err('VALIDATION', 'התמונה לא תקינה או גדולה מדי');
+  const system = ['את מזהה רכיבים בתמונה של ארוחה. כתבי בעברית.', 'רק מה שרואים בבירור. בלי כמויות, בלי קלוריות, בלי ערכים תזונתיים ובלי שיפוט.', 'אם זו לא תמונה של אוכל, החזירי רשימה ריקה.',
+    'החזירי JSON בלבד: {"items":["רכיב", ...], "meal":"breakfast|lunch|dinner|snack|other", "confidence":"low|medium|high"}'].join('\n');
+  const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 250 });
+  if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לזהות. אפשר לכתוב במילים.' };
+  const items = (Array.isArray(r.json.items) ? r.json.items : []).map(x => String(x || '').trim().slice(0, 40)).filter(x => x && !screenOutput(x).length).slice(0, 12);
+  return { ok: true, items, meal: MEALS.has(r.json.meal) ? r.json.meal : null, confidence: ['low', 'medium', 'high'].includes(r.json.confidence) ? r.json.confidence : 'low', model: r.model };
+}
+/* רישום אחרי תיקון: הרכיבים שהמשתמשת אישרה */
+export async function mealFromItems(env, user, b) {
+  await need(env, user, 'nutrition_log');
+  const items = (Array.isArray(b.items) ? b.items : []).map(x => String(x || '').trim().slice(0, 40)).filter(Boolean).slice(0, 15);
+  if (!items.length) throw err('VALIDATION', 'אין רכיבים');
+  const id = uid();
+  await S(env, `insert into meal_logs(id, user_id, local_date, meal, description, input, items, source, hunger) values (?,?,?,?,?, 'photo', ?, ?, ?)`, id, user.id, localDate(user.timezone), MEALS.has(b.meal) ? b.meal : 'other', items.join(', '), JSON.stringify(items), b.fromPhoto ? 'photo_ai' : 'manual', b.hunger >= 1 && b.hunger <= 5 ? Math.round(b.hunger) : null).run();
+  return { ok: true, id };
+}
+
+/* ---------- תכנון (נעול עד בדיקה מקצועית) ---------- */
+const PLAN = {
+  week: { label: 'תכנון ארוחות לשבוע', schema: '{"days":[{"day":"ראשון","idea":"רעיון לארוחה עיקרית"}],"notes":["טיפ"]}' },
+  shopping: { label: 'רשימת קניות', schema: '{"groups":[{"name":"ירקות","items":["..."]}]}' },
+  pantry: { label: 'מה אפשר להכין ממה שיש בבית', schema: '{"ideas":[{"title":"...","how":"..."}]}' },
+  event: { label: 'הכנה לאירוע או למסעדה', schema: '{"before":["..."],"during":["..."],"after":["..."]}' },
+  recipe: { label: 'מתכון מותאם', schema: '{"title":"...","ingredients":["..."],"steps":["..."]}' },
+};
+export async function plan(env, user, b) {
+  await need(env, user, 'nutrition_plan');
+  const kind = PLAN[b.kind] ? b.kind : null; if (!kind) throw err('VALIDATION', 'סוג תכנון לא מוכר');
+  const care = await careOf(env, user.id);
+  if (care.ed_signal || care.no_numbers || care.pregnancy || care.medical) return { ok: false, hint: 'לתכנון אוכל אצלך עדיף להיעזר בדיאטנית או ברופאה. אני כאן להרגלים ולתמיכה.' };
+  const input = String(b.input || '').trim().slice(0, 400);
+  const { top } = screenInput(input); if (top && top.severity !== 'info') { await logSafety(env, user.id, top.rule, top.severity, 'input', 'plan_blocked'); return { ok: false, hint: 'בזה אני לא אבנה תוכנית. אפשר לדבר איתי על זה בצ׳אט.' }; }
+  const prof = await profileView(env, user.id);
+  const facts = prof.domains.filter(d => ['food', 'cooking', 'family', 'routine', 'work'].includes(d.key)).flatMap(d => d.items.map(i => `${d.label}: ${i.text}`)).slice(0, 12);
+  const kb = kbById('kb_mediterranean');
+  const system = [`את עוזרת לתכנן אוכל ביתי פשוט בעברית: ${PLAN[kind].label}.`, `עקרונות: ${kb.text} (${kb.source.name}).`,
+    'בלי קלוריות, בלי ערכים תזונתיים, בלי מנות "מותרות/אסורות", בלי דיאטה ובלי צום. אוכל רגיל, טעים, זמין בישראל, שמתאים למשפחה.',
+    kind === 'recipe' ? 'כמויות ביתיות פשוטות במרכיבים מותרות (2 ביצים, כף שמן). בלי ערכים תזונתיים.' : 'בלי כמויות.',
+    facts.length ? `מה ידוע עליה:\n${facts.map(f => '- ' + f).join('\n')}` : '',
+    `החזירי JSON בלבד במבנה: ${PLAN[kind].schema}`].filter(Boolean).join('\n');
+  const r = await complete(env, { task: 'chat', system, messages: [{ role: 'user', content: input || PLAN[kind].label }], userId: user.id, perUser: 40, maxTokens: 700 });
+  if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לבנות את זה עכשיו. נסי שוב אחר כך.' };
+  const flagged = screenOutput(JSON.stringify(r.json)).filter(f => f !== 'out_weight_rate' || kind !== 'recipe');
+  if (flagged.length) { for (const f of flagged) await logSafety(env, user.id, f, 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'יצא לי משהו שלא מתאים לעקרונות שלנו, אז לא הצגתי אותו. נסי לנסח אחרת.' }; }
+  const id = uid(); await S(env, `insert into meal_plans(id, user_id, kind, input, data) values (?,?,?,?,?)`, id, user.id, kind, input || null, JSON.stringify(r.json)).run();
+  return { ok: true, id, kind, data: r.json };
+}
+export async function plans(env, user) { await need(env, user, 'nutrition_plan'); return { items: (await all(env, `select id, kind, input, data, created_at from meal_plans where user_id = ? order by created_at desc limit 10`, user.id)).map(p => ({ ...p, data: safe(p.data) })) }; }
+
+/* ---------- מדדי גוף: נעול, ובנוסף דורש אישור מקצועי לכל משתמשת ---------- */
+async function needMetrics(env, user) {
+  await need(env, user, 'body_metrics');
+  const p = await first(env, `select metrics_cleared_at from coach_profiles where user_id = ?`, user.id);
+  if (!p || !p.metrics_cleared_at) throw err('NOT_CLEARED', 'מעקב מדדים נפתח רק אחרי אישור של איש או אשת מקצוע שמלווים אותך', 403);
+  const care = await careOf(env, user.id); if (care.ed_signal) throw err('NOT_CLEARED', 'המעקב הזה לא מתאים כרגע', 403);
+}
+export async function metricAdd(env, user, b) {
+  await needMetrics(env, user);
+  const kind = ['weight', 'waist'].includes(b.kind) ? b.kind : null; const value = Number(b.value);
+  if (!kind || !(value > 20 && value < 300)) throw err('VALIDATION', 'ערך לא תקין');
+  const today = localDate(user.timezone);
+  const recent = await first(env, `select count(*) as n from body_metrics where user_id = ? and kind = ? and local_date > ?`, user.id, kind, addDays(today, -6));
+  if (recent.n >= 1) throw err('VALIDATION', 'מספיק פעם בשבוע. המספר הזה זז מכל מיני סיבות, ולא אומר הרבה מיום ליום.');
+  await S(env, `insert into body_metrics(id, user_id, local_date, kind, value) values (?,?,?,?,?)`, uid(), user.id, today, kind, Math.round(value * 10) / 10).run();
+  return { ok: true };
+}
+export async function metrics(env, user) { await needMetrics(env, user); return { items: await all(env, `select id, local_date, kind, value from body_metrics where user_id = ? order by local_date desc limit 52`, user.id) }; }
+export async function metricDelete(env, user, b) { await S(env, `delete from body_metrics where id = ? and user_id = ?`, String(b.id || ''), user.id).run(); return { ok: true }; }
+/* מנהלת המערכת רושמת אישור מקצועי (שם ותפקיד של מי שאישר) */
+export async function clearMetrics(env, admin, b) {
+  const by = String(b.by || '').trim().slice(0, 80);
+  if (b.on !== false && !by) throw err('VALIDATION', 'צריך לרשום מי אישרה (שם ותפקיד)');
+  await S(env, `update coach_profiles set metrics_cleared_by = ?, metrics_cleared_at = ? where user_id = ?`, b.on === false ? null : by, b.on === false ? null : nowISO(), String(b.userId || '')).run();
+  return { ok: true };
+}

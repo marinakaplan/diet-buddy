@@ -1,32 +1,38 @@
-/* AI Model Gateway — שכבה אחת לכל קריאה למודל שפה, בלי תלות בספק.
-   complete({ system, messages, maxTokens }) → { ok, text, json, model, usage } או { ok:false, reason }.
-   - ספקים: workers-ai (binding בשם AI בחשבון Cloudflare הקיים), off. ספק "test" קיים רק מחוץ לייצור, לבדיקות אוטומטיות.
-   - תקרות: לכל משתמשת ביום (לפי המסלול), ולכל המערכת ביום (הערכת Neurons), כדי להישאר בתוך ההקצאה החינמית היומית.
-   - מתג חירום: הדגל ai_kill.
-   - כל קריאה נספרת ב-ai_usage (קריאות, טוקנים, שגיאות, חסימות). התוכן עצמו לא נשמר כאן. */
+/* AI Model Gateway — שכבה אחת לכל קריאה למודל, בלי תלות בספק.
+   complete(env, { task, system, messages, maxTokens, userId, perUser, image, json, external })
+     → { ok, text, json, model, route, usage, fallback } או { ok:false, reason }.
+   - ניתוב לכל משימה (chat / weekly / group / vision / extract): רשימת מודלים לפי סדר, מתוך app_config (ai.routes) או ברירת מחדל.
+   - נפילה למודל הבא כשמודל נכשל, מסרב או חוזר בלי JSON תקין. מפסק זרם: מודל שנכשל 4 פעמים ב-10 דקות בלי הצלחה — מדלגות עליו.
+   - ספק חיצוני (OpenAI / Anthropic / Google) רק אם הקורא מאשר (external=true: דגל ai_external + הסכמת המשתמשת) ויש מפתח.
+   - תקרות: Neurons ביום (Workers AI, מתחת להקצאה החינמית), דולרים ביום (ספקים חיצוניים), וקריאות ביום לכל משתמשת.
+   - כל ניסיון נרשם ב-ai_calls (זמן, הצלחה, JSON תקין, נפילה, טוקנים) — בלי תוכן. מתג חירום: הדגל ai_kill. */
 import { aiKilled } from '../flags.js';
-import { localDate } from '../util.js';
+import { localDate, uid } from '../util.js';
+import { call, available, parseRoute } from './providers.js';
+import { costOf } from './pricing.js';
 
 export const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-/* Neurons למיליון טוקנים (קלט, פלט) — הערכה לפי מחירון Workers AI כפי שהיה ידוע בזמן הכתיבה. לאמת בלוח הבקרה.
-   מודל שלא ברשימה מוערך לפי הערך הגבוה, כדי לא לחרוג. */
-const RATES = {
-  '@cf/meta/llama-3.3-70b-instruct-fp8-fast': [26668, 204805],
-  '@cf/meta/llama-3.1-8b-instruct-fast': [4119, 34868],
+export const DEFAULT_ROUTES = {
+  chat: [`workers-ai:${DEFAULT_MODEL}`, 'workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct'],
+  weekly: [`workers-ai:${DEFAULT_MODEL}`],
+  group: [`workers-ai:${DEFAULT_MODEL}`],
+  extract: [`workers-ai:${DEFAULT_MODEL}`],
+  vision: ['workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct', 'workers-ai:@cf/meta/llama-3.2-11b-vision-instruct'],
 };
-const FALLBACK_RATE = [60000, 260000];
-export const DAILY_NEURONS_DEFAULT = 8000;   // ההקצאה החינמית היא 10,000 ביום; משאירות מרווח
+export const DAILY_NEURONS_DEFAULT = 8000;   // ההקצאה החינמית: 10,000 ביום
+export const DAILY_USD_DEFAULT = 2;          // ספקים חיצוניים: תקרה יומית למערכת
 const day = () => localDate('UTC');
 
-export function estimateNeurons(model, inTok, outTok) { const [a, b] = RATES[model] || FALLBACK_RATE; return (inTok * a + outTok * b) / 1e6; }
-function provider(env) {
-  const p = String(env.AI_PROVIDER || 'workers-ai');
-  if (p === 'test' && env.APP_ENV !== 'production') return 'test';
-  if (p === 'workers-ai' && env.AI && typeof env.AI.run === 'function') return 'workers-ai';
-  return 'off';
-}
-export function modelOf(env) { return provider(env) === 'test' ? 'test' : String(env.AI_MODEL || DEFAULT_MODEL); }
+export function estimateNeurons(model, inTok, outTok) { return costOf(model.includes(':') ? model : `workers-ai:${model}`, inTok, outTok).neurons || (inTok * 60000 + outTok * 260000) / 1e6; }
+export function modelOf(env) { return env.AI_PROVIDER === 'test' && env.APP_ENV !== 'production' ? 'test' : String(env.AI_MODEL || DEFAULT_MODEL); }
 
+export async function routesFor(env, task) {
+  if (!env.__routes) {
+    let cfg = {}; try { const r = await env.DB.prepare(`select value from app_config where key = 'ai.routes'`).first(); cfg = r ? JSON.parse(r.value) : {}; } catch { cfg = {}; }
+    env.__routes = { ...DEFAULT_ROUTES, ...(env.AI_MODEL ? { chat: [`workers-ai:${env.AI_MODEL}`, ...DEFAULT_ROUTES.chat] } : {}), ...cfg };
+  }
+  return env.__routes[task] || env.__routes.chat;
+}
 async function bump(env, model, f) {
   try {
     await env.DB.prepare(`insert into ai_usage(day, model, calls, in_tokens, out_tokens, errors, blocked) values (?,?,?,?,?,?,?)
@@ -34,52 +40,79 @@ async function bump(env, model, f) {
       .bind(day(), model, f.calls || 0, f.in || 0, f.out || 0, f.errors || 0, f.blocked || 0).run();
   } catch (e) { console.warn('ai usage', e.message); }
 }
-/* האם מותר עוד קריאה היום: תקרת מערכת (Neurons) ותקרה אישית */
+async function logCall(env, row) {
+  try {
+    await env.DB.prepare(`insert into ai_calls(id, day, task, provider, model, latency_ms, ok, json_ok, fallback, safety, in_tokens, out_tokens, error) values (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(uid(), day(), row.task, row.provider, row.model, row.latency || null, row.ok ? 1 : 0, row.jsonOk ? 1 : 0, row.fallback || 0, row.safety || null, row.in || 0, row.out || 0, row.error || null).run();
+  } catch (e) { /* לפני מיגרציה 0011 */ }
+}
+/* שימוש היום: Neurons (Workers AI), דולרים (חיצוני), וקריאות של המשתמשת */
 export async function budget(env, userId, perUser) {
-  const model = modelOf(env);
-  const sys = await env.DB.prepare(`select model, in_tokens, out_tokens from ai_usage where day = ?`).bind(day()).all();
-  const used = (sys.results || []).reduce((s, r) => s + estimateNeurons(r.model, r.in_tokens, r.out_tokens), 0);
-  const cap = Number(env.AI_DAILY_NEURONS || DAILY_NEURONS_DEFAULT);
+  const rows = (await env.DB.prepare(`select model, in_tokens, out_tokens from ai_usage where day = ?`).bind(day()).all()).results || [];
+  let neurons = 0, usd = 0;
+  for (const r of rows) { const route = r.model.includes(':') ? r.model : `workers-ai:${r.model}`; const c = costOf(route, r.in_tokens, r.out_tokens); if (route.startsWith('workers-ai:')) neurons += c.neurons || estimateNeurons(r.model, r.in_tokens, r.out_tokens); else usd += c.usd; }
+  const cap = Number(env.AI_DAILY_NEURONS || DAILY_NEURONS_DEFAULT); const usdCap = Number(env.AI_DAILY_USD || DAILY_USD_DEFAULT);
   const mine = userId ? ((await env.DB.prepare(`select calls from ai_user_usage where day = ? and user_id = ?`).bind(day(), userId).first()) || {}).calls || 0 : 0;
-  return { model, neuronsUsed: Math.round(used), neuronsCap: cap, systemOk: used < cap, userCalls: mine, userCap: perUser, userOk: mine < perUser };
+  return { model: modelOf(env), neuronsUsed: Math.round(neurons), neuronsCap: cap, usdUsed: Math.round(usd * 1000) / 1000, usdCap, systemOk: neurons < cap, externalOk: usd < usdCap, userCalls: mine, userCap: perUser, userOk: mine < perUser };
+}
+/* מפסק זרם */
+async function tripped(env, route) {
+  try {
+    const { provider, model } = parseRoute(route);
+    const r = await env.DB.prepare(`select sum(case when ok = 0 then 1 else 0 end) as bad, sum(ok) as good from ai_calls where provider = ? and model = ? and created_at > ?`).bind(provider, model, new Date(Date.now() - 600000).toISOString()).first();
+    return r && r.bad >= 4 && !r.good;
+  } catch { return false; }
 }
 
-export async function complete(env, { system, messages, maxTokens = 500, userId = null, perUser = 0, temperature = 0.5 }) {
-  const p = provider(env); const model = modelOf(env);
-  if (p === 'off') return { ok: false, reason: 'no_provider' };
-  if (await aiKilled(env)) { await bump(env, model, { blocked: 1 }); return { ok: false, reason: 'killed' }; }
+export async function complete(env, { task = 'chat', system, messages, maxTokens = 500, userId = null, perUser = 0, image = null, json = true, external = false, routes = null }) {
+  if (await aiKilled(env)) { await bump(env, modelOf(env), { blocked: 1 }); return { ok: false, reason: 'killed' }; }
+  if (env.AI_PROVIDER === 'test' && env.APP_ENV !== 'production') return testProvider(env, { task, system, messages, userId });
   const b = await budget(env, userId, perUser);
-  if (!b.systemOk || !b.userOk) { await bump(env, model, { blocked: 1 }); return { ok: false, reason: b.systemOk ? 'user_cap' : 'system_cap' }; }
+  if (userId && !b.userOk) { await bump(env, modelOf(env), { blocked: 1 }); return { ok: false, reason: 'user_cap' }; }
+  const list = (routes || await routesFor(env, task)).filter(r => available(env, r) && (r.startsWith('workers-ai:') ? b.systemOk : external && b.externalOk));
+  if (!list.length) return { ok: false, reason: b.systemOk ? 'no_provider' : 'system_cap' };
   if (userId) await env.DB.prepare(`insert into ai_user_usage(day, user_id, calls) values (?,?,1) on conflict(day, user_id) do update set calls = calls + 1`).bind(day(), userId).run();
-  try {
-    let raw, usage = {};
-    if (p === 'test') {
-      // ספק בדיקה (לא בייצור): מחזיר תשובה קבועה שמאפשרת לבדוק את הצינור (אימות, זיכרון, הצעת פעולה) בלי מודל אמיתי
-      const last = String((messages[messages.length - 1] || {}).content || '');
-      raw = JSON.stringify({ reply: 'תשובת בדיקה: ' + last.slice(0, 60), memory: /אוהבת/.test(last) ? [{ category: 'preference', content: last.slice(0, 120), certainty: 'likely' }] : [], propose: /אתגר/.test(last) ? { tool: 'create_challenge', args: { title: 'הליכה 20 דקות', rule: '20 דקות הליכה ברצף.', days: 14, icon: 'walk' } } : null });
-      usage = { prompt_tokens: 100, completion_tokens: 40 };
-    } else {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
-      try {
-        const r = await env.AI.run(model, { messages: [{ role: 'system', content: system }, ...messages], max_tokens: maxTokens, temperature, response_format: { type: 'json_object' } }, { signal: ctl.signal });
-        raw = typeof r.response === 'string' ? r.response : JSON.stringify(r.response || {});
-        usage = r.usage || {};
-      } finally { clearTimeout(t); }
+  let i = 0;
+  for (const route of list) {
+    if (list.length > 1 && await tripped(env, route)) { i++; continue; }
+    const { provider, model } = parseRoute(route);
+    try {
+      const r = await call(route, { system, messages, maxTokens, image, json, env, timeoutMs: image ? 45000 : 25000 });
+      const parsed = json ? parseJson(r.text) : null;
+      const okJson = !json || (parsed && typeof parsed === 'object');
+      await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, in: r.usage.in || Math.ceil(system.length / 3), out: r.usage.out || Math.ceil(r.text.length / 3) });
+      await logCall(env, { task, provider, model, latency: r.latency, ok: !r.refusal && okJson, jsonOk: okJson, fallback: i, in: r.usage.in, out: r.usage.out, error: r.refusal ? 'refusal' : okJson ? null : 'bad_json' });
+      if (r.refusal || !okJson) { i++; continue; }
+      return { ok: true, text: r.text, json: parsed, model, route, usage: r.usage, latency: r.latency, fallback: i };
+    } catch (e) {
+      await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, errors: 1 });
+      await logCall(env, { task, provider, model, ok: false, fallback: i, error: String(e.code || e.message || e).slice(0, 60) });
+      console.warn('ai call failed', route, String(e && e.message || e).slice(0, 160));
+      i++;
     }
-    const inTok = usage.prompt_tokens || Math.ceil((system.length + messages.reduce((s, m) => s + String(m.content).length, 0)) / 3);
-    const outTok = usage.completion_tokens || Math.ceil(String(raw).length / 3);
-    await bump(env, model, { calls: 1, in: inTok, out: outTok });
-    return { ok: true, text: raw, json: parseJson(raw), model, usage: { in: inTok, out: outTok } };
-  } catch (e) {
-    console.warn('ai call failed', String(e && e.message || e).slice(0, 200));
-    await bump(env, model, { calls: 1, errors: 1 });
-    return { ok: false, reason: 'error' };
   }
+  return { ok: false, reason: 'error' };
 }
+
+/* ספק בדיקה (לא בייצור): תשובות קבועות שמאפשרות לבדוק את כל הצינור בלי מודל אמיתי */
+async function testProvider(env, { task, messages, userId }) {
+  const last = String((messages[messages.length - 1] || {}).content || '');
+  let out;
+  if (task === 'weekly') out = { learned: [{ text: 'בדיקה: יש לך דפוס בערבים', facts: ['f1'] }], patterns: [{ text: 'בדיקה: דפוס', facts: ['f1', 'nope'] }], helped: [], didnt: [], change: [], focus: { text: 'בדיקה: להתמקד בבוקר', facts: ['f1'] } };
+  else if (task === 'vision') out = { items: ['ביצים', 'רוטב עגבניות', 'לחם'], meal: 'lunch', confidence: 'medium' };
+  else if (task === 'group') out = { reply: 'בדיקה: אני כאן בשביל כולכן', suggest: /אתגר/.test(last) ? { libraryId: 'move_walk_30', why: 'בדיקה' } : null };
+  else if (task === 'extract') out = { facts: /משמרות/.test(last) ? [{ domain: 'work', text: 'עובדת במשמרות', certainty: 'confirmed' }] : [] };
+  else out = { reply: 'תשובת בדיקה: ' + last.slice(0, 60), memory: /אוהבת/.test(last) ? [{ category: 'preference', content: last.slice(0, 120), certainty: 'likely' }] : [], propose: /אתגר/.test(last) ? { tool: 'create_challenge', args: { title: 'הליכה 20 דקות', rule: '20 דקות הליכה ברצף.', days: 14, icon: 'walk', reason: 'בדיקה: את אמרת שבבוקר יותר קל' } } : null };
+  if (userId) await env.DB.prepare(`insert into ai_user_usage(day, user_id, calls) values (?,?,1) on conflict(day, user_id) do update set calls = calls + 1`).bind(day(), userId).run();
+  await bump(env, 'test', { calls: 1, in: 100, out: 40 });
+  await logCall(env, { task, provider: 'test', model: 'test', latency: 1, ok: true, jsonOk: true, in: 100, out: 40 });
+  return { ok: true, text: JSON.stringify(out), json: out, model: 'test', route: 'test:test', usage: { in: 100, out: 40 }, latency: 1, fallback: 0 };
+}
+
 /* JSON מתוך תשובת מודל: גם אם עטוף בטקסט או ב-```json */
 export function parseJson(s) {
   if (s && typeof s === 'object') return s;
-  const t = String(s || ''); try { return JSON.parse(t); } catch { /* ממשיכות */ }
+  const t = String(s || '').replace(/<think>[\s\S]*?<\/think>/g, ''); try { return JSON.parse(t); } catch { /* ממשיכות */ }
   const a = t.indexOf('{'); const b = t.lastIndexOf('}');
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* לא JSON */ } }
   return null;

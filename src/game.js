@@ -40,7 +40,7 @@ function grantStmts(env, userId, type, src, tz) {
   ];
 }
 /* כל עדכון שנוצר נרשם גם לשליחת התראה לטלפון אחרי שהפעולה הצליחה (index.js → push.social) */
-const notifyStmt = (env, userId, type, title, body, ref, day) => ((env.__notified || (env.__notified = new Set())).add(userId), S(env, `insert or ignore into notifications(id, user_id, type, title, body, ref, dedupe_key) values (?,?,?,?,?,?,?)`, uid(), userId, type, title, body || '', JSON.stringify(ref || {}), `${type}|${title}|${day}`));
+export const notifyStmt = (env, userId, type, title, body, ref, day) => ((env.__notified || (env.__notified = new Set())).add(userId), S(env, `insert or ignore into notifications(id, user_id, type, title, body, ref, dedupe_key) values (?,?,?,?,?,?,?)`, uid(), userId, type, title, body || '', JSON.stringify(ref || {}), `${type}|${title}|${day}`));
 /* ---------- אתגר אישי שייך למי שלקחה אותו, ומופיע בכל הקבוצות שהיא חברה בהן ----------
    (אלא אם הוא פרטי: תחום רגיש שלא נבחר לשתף.) ה-circle_id שלו הוא רק ״עוגן״: הקבוצה שבה נרשמים העדכונים והנקודות שלו.
    מי רואה אותו נקבע לפי חברות בקבוצה משותפת, לא לפי העוגן. */
@@ -673,6 +673,11 @@ export async function deleteAccount(env, user) {
     S(env, `delete from user_days where user_id = ?`, user.id),
     // המאמנת: כל מה שנשמר (שיחות, זיכרון, בדיקות, ארוחות, מסע, מסלול). רק אם הטבלאות קיימות (מיגרציה 0010)
     ...(await first(env, `select 1 as x from sqlite_master where type = 'table' and name = 'coach_profiles'`) ? [...coachDeleteStmts(env, user.id), S(env, `delete from entitlements where user_id = ?`, user.id)] : []),
+    // מעגל החברות: הטקסט שכתבה נמחק, שותפויות מסתיימות
+    ...(await first(env, `select 1 as x from sqlite_master where type = 'table' and name = 'circle_posts'`) ? [
+      S(env, `update circle_posts set text = 'נמחק', meta = '{}', deleted_at = ? where author_id = ?`, nowISO(), user.id),
+      S(env, `delete from circle_replies where author_id = ?`, user.id), S(env, `delete from circle_rsvps where user_id = ?`, user.id),
+      S(env, `delete from buddies where a_id = ? or b_id = ?`, user.id, user.id)] : []),
   ]);
 }
 export async function exportData(env, user) {
@@ -681,7 +686,8 @@ export async function exportData(env, user) {
     all(env, `select * from virtual_ledger where user_id = ?`, user.id), all(env, `select * from achievements where user_id = ?`, user.id)]);
   const [definitions, notifications] = await Promise.all([all(env, `select * from word_definitions where owner_id = ?`, user.id), all(env, `select type, title, body, created_at from notifications where user_id = ?`, user.id)]);
   let coach = null; try { coach = await coachExport(env, user.id); } catch (e) { coach = null; }   // לפני מיגרציה 0010
-  return { user: { id: user.id, name: user.display_name, email: user.email, timezone: user.timezone, createdAt: user.created_at, settings: (() => { try { return JSON.parse(user.settings || '{}'); } catch { return {}; } })() }, definitions, commitments, obligations, ledger, achievements, notifications, coach };
+  let circlePosts = []; try { circlePosts = [...await all(env, `select circle_id, kind, text, created_at from circle_posts where author_id = ? and deleted_at is null`, user.id), ...await all(env, `select post_id, text, created_at from circle_replies where author_id = ?`, user.id)]; } catch (e) { circlePosts = []; }
+  return { user: { id: user.id, name: user.display_name, email: user.email, timezone: user.timezone, createdAt: user.created_at, settings: (() => { try { return JSON.parse(user.settings || '{}'); } catch { return {}; } })() }, definitions, commitments, obligations, ledger, achievements, notifications, coach, circlePosts };
 }
 
 /* הצצה להזמנה לפני הכניסה: מי מזמינה (שם פרטי בלבד), לאיזו קבוצה ומה היא כתבה.

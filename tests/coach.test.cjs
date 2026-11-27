@@ -63,18 +63,22 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const q = A.last(s); assert.ok(q.meta.quick && q.meta.quick.length >= 5, 'שאלה ראשונה עם תשובות מהירות');
   });
   let proposal;
-  await test('שיחת היכרות: מיקוד, מכשול, סגנון, בריאות → הצעת אתגר', async () => {
+  await test('שיחת היכרות: מיקוד, למה, מה חשוב, סגנון, בריאות → חוזה אישי → הצעת אתגר עם נימוק', async () => {
     await A.ok('send', { value: 'focus:movement', label: 'לזוז יותר' });
-    await A.ok('send', { text: 'בערב אין לי כוח, אחרי העבודה' });
+    await A.ok('send', { text: 'אני רוצה להרגיש חזקה עם הילדים' });
+    await A.ok('send', { text: 'המשפחה שלי והבריאות' });
     await A.ok('send', { value: 'p:friend', label: 'החברה הכי טובה' });
     await A.ok('send', { value: 'none', label: 'אין' });
-    const s = await A.st();
+    let s = await A.st();
+    const c = A.last(s); assert.ok(c.meta.contract, 'מוצג חוזה'); assert.match(c.text, /להרגיש חזקה עם הילדים/);
+    await A.ok('send', { value: 'sign', label: 'חותמת' });
+    s = await A.st();
     assert.strictEqual(s.profile.status, 'active'); assert.strictEqual(s.profile.personality, 'friend');
-    assert.strictEqual(s.journey.focus, 'movement');
-    assert.ok(s.memory.some(m => m.category === 'goal' && m.source === 'onboarding' && m.certainty === 'confirmed'));
-    assert.ok(s.memory.some(m => m.category === 'barrier' && /בערב/.test(m.text)));
+    assert.strictEqual(s.journey.focus, 'movement'); assert.ok(s.contract.signed_at); assert.strictEqual(s.contract.matters, 'המשפחה שלי והבריאות');
+    assert.ok(s.memory.some(m => m.domain === 'why' && m.source === 'onboarding' && m.certainty === 'confirmed'));
     proposal = s.actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge'); assert.ok(proposal, 'יש הצעת אתגר');
-    assert.match(proposal.label, /הליכה 30 דקות/);
+    assert.match(proposal.label, /הליכה 30 דקות/); assert.ok(proposal.why && proposal.why.length > 5, 'יש נימוק');
+    assert.ok(s.strategy && s.strategy.goal, 'נבנתה אסטרטגיה');
   });
   await test('אישור הצעה יוצר אתגר אמיתי, ואישור כפול לא יוצר שני', async () => {
     const r1 = await A.ok('decide', { actionId: proposal.id, accept: true }); assert.strictEqual(r1.action.status, 'executed');
@@ -92,10 +96,11 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     assert.ok((await A.st()).memory.some(m => m.id === memA.id), 'הזיכרון של א׳ נשאר');
   });
   await test('זיכרון: עריכה, הוספה ומחיקה בידי המשתמשת', async () => {
-    const m = (await A.st()).memory.find(x => x.category === 'barrier');
+    const m = (await A.st()).memory.find(x => x.domain === 'why' && x.source === 'onboarding');
     await A.ok('memoryEdit', { id: m.id, text: 'בערב אני עייפה, בבוקר יותר קל' });
     let s = await A.st(); const e = s.memory.find(x => x.id === m.id); assert.strictEqual(e.source, 'user_edited'); assert.strictEqual(e.certainty, 'confirmed');
-    const add = await A.ok('memoryAdd', { category: 'preference', text: 'אוהבת ללכת עם מוזיקה' }); assert.ok(add.id);
+    const add = await A.ok('memoryAdd', { category: 'activity', text: 'אוהבת ללכת עם מוזיקה' }); assert.ok(add.id);
+    assert.strictEqual((await A.coach('memoryAdd', { category: 'health_note', text: 'סוכרת' })).status, 403, 'מידע בריאותי רק בהסכמה');
     await A.ok('memoryDelete', { id: add.id });
     s = await A.st(); assert.ok(!s.memory.some(x => x.id === add.id));
   });
@@ -111,7 +116,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     await A.ok('send', { text: 'אני אוהבת ללכת בבוקר, תציעי לי אתגר' });
     const s = await A.st(); const r = A.last(s);
     assert.strictEqual(r.source, 'ai'); assert.match(r.text, /תשובת בדיקה/);
-    const inf = s.memory.find(m => m.source === 'coach_inferred'); assert.ok(inf); assert.notStrictEqual(inf.certainty, 'confirmed');
+    const inf = s.memory.find(m => m.source === 'coach_inferred'); assert.ok(inf); assert.notStrictEqual(inf.certainty, 'confirmed'); assert.strictEqual(inf.domain, 'food');
     assert.ok(s.actions.some(a => a.status === 'proposed' && a.tool === 'create_challenge'));
   });
   await test('בטיחות בפלט: מספר קלוריות מהמודל לא מגיע למשתמשת', async () => {
@@ -157,17 +162,17 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   });
   await test('ניהול: שימוש, בטיחות ודגלים בלי תוכן אישי', async () => {
     const r = await ADM.req('/api/admin/coach'); assert.strictEqual(r.status, 200);
-    assert.ok(r.data.safety.length >= 1); assert.ok(r.data.usage.length >= 1); assert.strictEqual(r.data.promptVersion, 'coach-v2');
+    assert.ok(r.data.safety.length >= 1); assert.ok(r.data.usage.length >= 1); assert.strictEqual(r.data.promptVersion, 'coach-v3');
     assert.ok(!JSON.stringify(r.data.safety).includes('לחיות'), 'בלי טקסט של משתמשת');
   });
   await test('ייצוא כולל את המאמנת; "תשכחי הכול" מוחק; מחיקת חשבון מוחקת', async () => {
     const ex = await A.req('/api/action/exportData', { method: 'POST', body: {} });
-    assert.ok(ex.data.coach && ex.data.coach.memory.length >= 1 && ex.data.coach.messages.length >= 5);
+    assert.ok(ex.data.coach && ex.data.coach.coach_memory.length >= 1 && ex.data.coach.coach_messages.length >= 5 && ex.data.coach.personal_contracts.length === 1);
     await B.ok('forgetAll');
     assert.strictEqual(sql(`select count(*) as n from coach_messages where user_id = '${B.id}'`)[0].n, 0);
     assert.strictEqual((await B.st()).profile, null);
     assert.strictEqual((await A.req('/api/action/deleteAccount', { method: 'POST', body: {} })).status, 200);
-    for (const t of ['coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'journeys', 'coach_profiles', 'entitlements']) assert.strictEqual(sql(`select count(*) as n from ${t} where user_id = '${A.id}'`)[0].n, 0, t);
+    for (const t of ['coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'journeys', 'coach_profiles', 'entitlements', 'personal_contracts', 'coach_strategy', 'consents']) assert.strictEqual(sql(`select count(*) as n from ${t} where user_id = '${A.id}'`)[0].n, 0, t);
   });
   for (const k of ['coach', 'coach_ai', 'journey_weight', 'proactive', 'nutrition_log', 'group_coach']) await flag(k, 'off');
   console.log(`\n${passed} בדיקות עברו`);

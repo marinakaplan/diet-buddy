@@ -9,6 +9,11 @@ import { adminStats, track } from './admin.js';
 import * as push from './push.js';
 import * as coach from './coach/engine.js';
 import { features, setFlag, grantBeta } from './flags.js';
+import * as circle from './coach/circle.js';
+import * as nutrition from './coach/nutrition.js';
+import * as retention from './coach/retention.js';
+import { complete } from './ai/gateway.js';
+import { PRICES } from './ai/pricing.js';
 
 const ACTIONS = {
   createPersonalWord: game.createPersonalWord, shareToCircle: game.shareToCircle, proposeGroupWord: game.proposeGroupWord, adoptGroupWord: game.adoptGroupWord, cancelProposal: game.cancelProposal,
@@ -23,8 +28,14 @@ const ACTIONS = {
 const COACH = {
   start: coach.start, send: coach.send, checkin: coach.checkin, sos: coach.sos, prefs: coach.prefs, decide: coach.decide,
   memoryEdit: coach.memoryEdit, memoryConfirm: coach.memoryConfirm, memoryDelete: coach.memoryDelete, memoryAdd: coach.memoryAdd, forgetAll: coach.forgetAll,
+  contract: coach.contract, consent: coach.consent, strategy: coach.strategy, planAdd: coach.planAdd, planDelete: coach.planDelete,
   journeyStart: coach.journeyStart, journeyLeave: coach.journeyLeave, mealAdd: coach.mealAdd, mealDelete: coach.mealDelete,
   weekly: coach.weeklyReview, circleSummary: coach.circleSummary,
+  savedList: nutrition.savedList, savedAdd: nutrition.savedAdd, savedUse: nutrition.savedUse, savedDelete: nutrition.savedDelete,
+  mealPhoto: nutrition.mealPhoto, mealFromItems: nutrition.mealFromItems, plan: nutrition.plan, plans: nutrition.plans,
+  metricAdd: nutrition.metricAdd, metrics: nutrition.metrics, metricDelete: nutrition.metricDelete,
+  circleFeed: circle.feed, circlePost: circle.createPost, circleReply: circle.reply, circleRsvp: circle.rsvp, circleDelete: circle.deletePost, circleJoin: circle.joinSuggestion,
+  buddyRequest: circle.buddyRequest, buddyRespond: circle.buddyRespond, buddyEnd: circle.buddyEnd, pairPropose: circle.pairPropose, pairRespond: circle.pairRespond,
 };
 
 /* מונה שורות D1 לכל בקשה (שורות שנקראו/נכתבו). מוחזר בכותרות x-d1-read / x-d1-write,
@@ -64,7 +75,7 @@ export default {
       try { const r = await game.settleAll(env); if (r.closed) console.log('settled', r.closed); } catch (e) { console.error('settle', e.message); }
       try { const r = await push.runReminders(env); if (r.due) console.log('reminders', JSON.stringify(r)); } catch (e) { console.error('reminders', e.message); }
       try { const r = await coach.runProactive(env, at); if (r.sent) console.log('coach proactive', JSON.stringify(r)); } catch (e) { console.error('coach proactive', e.message); }
-      if (at.getUTCHours() === 1 && at.getUTCMinutes() < 5) { try { await game.cleanup(env); } catch (e) { console.error('cleanup', e.message); } }
+      if (at.getUTCHours() === 1 && at.getUTCMinutes() < 5) { try { await game.cleanup(env); } catch (e) { console.error('cleanup', e.message); } try { const r = await retention.run(env); console.log('retention', JSON.stringify(r)); } catch (e) { console.error('retention', e.message); } }
     })());
   },
   async api(req, env, ctx, url) {
@@ -134,7 +145,20 @@ async function handleApi(req, env, ctx, url) {
     if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
     return json(path === 'admin/flag' ? await setFlag(env, user, await body(req)) : await grantBeta(env, user, await body(req)));
   }
+  if ((path === 'admin/routes' || path === 'admin/kbReview' || path === 'admin/metricsClear' || path === 'admin/runProactive' || path === 'admin/ai-run' || path === 'admin/retention') && req.method === 'POST') {
+    if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
+    const bd = await body(req);
+    if (path === 'admin/routes') return json(await setRoutes(env, user, bd));
+    if (path === 'admin/kbReview') return json(await kbReview(env, user, bd));
+    if (path === 'admin/metricsClear') return json(await nutrition.clearMetrics(env, user, bd));
+    if (path === 'admin/retention') return json(await retention.run(env));
+    // הרצה ידנית (בדיקות בלבד): לא בייצור
+    if (env.APP_ENV === 'production') return json({ error: 'FORBIDDEN', hint: 'רק בסביבת הבדיקות' }, 403);
+    if (path === 'admin/runProactive') return json(await coach.runProactive({ ...env }, bd.now ? new Date(bd.now) : new Date(), { onlyUser: bd.userId || null }));
+    return json(await benchRun(env, bd));
+  }
   if (path === 'coach/state' && req.method === 'GET') return json(await coach.coachState(env, user));
+  if (path === 'coach/today' && req.method === 'GET') return json(await coach.today(env, user));
   if (req.method === 'POST' && await limited(env, 'RL_USER', user.id, 120)) return tooMany();
   if (path === 'push/subscribe' && req.method === 'POST') return json(await push.subscribe(env, user, await body(req)));
   if (path === 'push/unsubscribe' && req.method === 'POST') return json(await push.unsubscribe(env, user, await body(req)));
@@ -149,6 +173,7 @@ async function handleApi(req, env, ctx, url) {
     const fn = COACH[path.slice('coach/'.length)];
     if (!fn) return json({ error: 'NOT_FOUND', hint: 'פעולה לא מוכרת' }, 404);
     const result = await fn(env, user, await body(req));
+    if (env.__notified && env.__notified.size) ctx.waitUntil(push.social(env, [...env.__notified].filter(id => id !== user.id)).catch(e => console.warn('social push', e.message)));
     return json(result === undefined ? { ok: true } : result);
   }
   if (path.startsWith('action/') && req.method === 'POST') {
@@ -186,4 +211,36 @@ async function pingStamp(env, user) {
     parts.push(`select 'f' as k, max(e.created_at) as t from social_events e where e.actor_id in (select user_id from circle_memberships where circle_id in (${P}) and left_at is null) and e.created_at > ?`); binds.push(...cs, new Date(Date.now() - 2 * 86400000).toISOString()); }
   const rows = (await env.DB.prepare(parts.join(' union all ')).bind(...binds).all()).results;
   return [cids.join(','), ...rows.map(r => r.t)].join('|');
+}
+
+/* ניתוב מודלים לכל משימה (מנהלת המערכת). רק מסלולים מוכרים. */
+async function setRoutes(env, admin, b) {
+  const r = b && b.routes; const out = {};
+  for (const [task, list] of Object.entries(r || {})) {
+    if (!['chat', 'weekly', 'group', 'extract', 'vision'].includes(task) || !Array.isArray(list)) continue;
+    out[task] = list.filter(x => typeof x === 'string' && (PRICES[x] || /^workers-ai:@cf\//.test(x))).slice(0, 4);
+  }
+  await env.DB.prepare(`insert into app_config(key, value, updated_at, updated_by) values ('ai.routes', ?, ?, ?) on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(JSON.stringify(out), nowISO(), admin.id).run();
+  return { ok: true, routes: out };
+}
+/* סקירה מקצועית של פריט במאגר הידע */
+async function kbReview(env, admin, b) {
+  const { KNOWLEDGE } = await import('./coach/content.js');
+  const k = KNOWLEDGE.find(x => x.id === b.kbId); if (!k) return { ok: false, hint: 'פריט לא מוכר' };
+  const reviewer = String(b.reviewer || '').trim().slice(0, 80), role = String(b.role || '').trim().slice(0, 60);
+  if (!reviewer || !role || !['approved', 'changes', 'rejected'].includes(b.decision)) return { ok: false, hint: 'צריך שם, תפקיד והחלטה' };
+  await env.DB.prepare(`insert into kb_reviews(id, kb_id, kb_version, reviewer, role, decision, notes, created_by) values (?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), k.id, k.version, reviewer, role, b.decision, String(b.notes || '').slice(0, 500) || null, admin.id).run();
+  return { ok: true };
+}
+/* מדידת מודלים (בדיקות השוואה): קריאה אחת דרך ה-Gateway עם מסלול מפורש. רק בסביבת הבדיקות, ובתקרה יומית משלה. */
+async function benchRun(env, b) {
+  const route = String(b.route || '');
+  if (!/^workers-ai:@cf\//.test(route)) return { ok: false, reason: 'only_workers_ai' };
+  const used = (await env.DB.prepare(`select coalesce(sum(in_tokens),0) as i, coalesce(sum(out_tokens),0) as o, model from ai_calls where day = ? and task = 'bench' group by model`).bind(localDate('UTC')).all()).results || [];
+  const { costOf } = await import('./ai/pricing.js');
+  const neurons = used.reduce((s, r) => s + costOf('workers-ai:' + r.model, r.i, r.o).neurons, 0);
+  if (neurons > Number(env.BENCH_NEURONS || 6000)) return { ok: false, reason: 'bench_cap', neurons: Math.round(neurons) };
+  const messages = (Array.isArray(b.messages) ? b.messages : []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
+  const r = await complete({ ...env, AI_PROVIDER: 'workers-ai' }, { task: 'bench', system: String(b.system || '').slice(0, 20000), messages, maxTokens: Math.min(Number(b.maxTokens) || 500, 800), json: b.json !== false, routes: [route], image: b.image && b.image.b64 ? { mime: b.image.mime || 'image/jpeg', b64: String(b.image.b64) } : null });
+  return { ...r, neuronsToday: Math.round(neurons) };
 }
