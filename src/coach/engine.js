@@ -85,7 +85,7 @@ export async function coachState(env, user) {
   return {
     enabled: true, features: feats, plan, planExpires: user.__planExpires || null, today,
     adult: user.adult_from ? isAdultUser(user, today) : null,
-    profile: profile ? { personality: profile.personality, status: profile.status, step: profile.onboarding_step, checkinTime: profile.checkin_time, eveningTime: profile.evening_time, weeklyDay: profile.weekly_day, quietStart: profile.quiet_start, quietEnd: profile.quiet_end, maxPerDay: profile.max_per_day, proactive: { ...DEFAULT_PREFS, ...safeJson(profile.proactive) }, pausedUntil: profile.paused_until && profile.paused_until > today ? profile.paused_until : null, care: safeJson(profile.care), consentAt: profile.consent_at, metricsCleared: !!profile.metrics_cleared_at } : null,
+    profile: profile ? { voice: safeJson(profile.voice), personality: profile.personality, status: profile.status, step: profile.onboarding_step, checkinTime: profile.checkin_time, eveningTime: profile.evening_time, weeklyDay: profile.weekly_day, quietStart: profile.quiet_start, quietEnd: profile.quiet_end, maxPerDay: profile.max_per_day, proactive: { ...DEFAULT_PREFS, ...safeJson(profile.proactive) }, pausedUntil: profile.paused_until && profile.paused_until > today ? profile.paused_until : null, care: safeJson(profile.care), consentAt: profile.consent_at, metricsCleared: !!profile.metrics_cleared_at } : null,
     messages: messages.map(m => ({ id: m.id, role: m.role, text: m.content, source: m.source, meta: safeJson(m.meta), at: m.created_at })),
     actions: actions.map(tools.view),
     memory: prof.domains.flatMap(d => d.items.map(i => ({ ...i, domain: d.key }))),
@@ -684,7 +684,7 @@ export async function controlCenter(env) {
   const { costOf, PRICES } = await import('../ai/pricing.js');
   const since = addDays(localDate('UTC'), -13); const hourAgo = new Date(Date.now() - 3600000).toISOString();
   const q = (sql, ...b) => all(env, sql, ...b).catch(() => []);
-  const [byTask, users, health, failedTools, pro, proReasons, prompts, routesH, disabled, evals, features] = await Promise.all([
+  const [byTask, users, health, failedTools, pro, proReasons, prompts, routesH, disabled, evals, features, safety] = await Promise.all([
     q(`select task, provider, model, count(*) as calls, sum(in_tokens) as i, sum(out_tokens) as o, sum(ok) as ok from ai_calls where day >= ? group by task, provider, model`, since),
     q(`select count(distinct user_hash) as n from ai_calls where day >= ? and user_hash is not null`, since),
     q(`select provider, model, count(*) as calls, sum(ok) as ok, max(created_at) as last from ai_calls where created_at >= ? group by provider, model`, hourAgo),
@@ -696,6 +696,7 @@ export async function controlCenter(env) {
     first(env, `select value from app_config where key = 'ai.disabled_providers'`).catch(() => null),
     q(`select id, label, data, created_at from eval_runs order by created_at desc limit 5`),
     all(env, `select key, mode from feature_flags`),
+    q(`select rule, severity, stage, count(*) as n from safety_events where created_at >= ? group by rule, severity, stage order by n desc limit 20`, since + 'T00:00:00Z'),   // מצרפי בלבד, בלי משתמשות
   ]);
   const cap = {}; let total = 0;
   for (const r of byTask) { const route = r.provider === 'test' ? 'test' : r.provider === 'workers-ai' ? `workers-ai:${r.model}` : `${r.provider}:${r.model}`; const c = costOf(route, r.i || 0, r.o || 0); cap[r.task] = cap[r.task] || { calls: 0, usd: 0, ok: 0 }; cap[r.task].calls += r.calls; cap[r.task].ok += r.ok || 0; cap[r.task].usd += c.usd; total += c.usd; }
@@ -707,6 +708,6 @@ export async function controlCenter(env) {
     proactive: { byCategory: pro, skipReasons: proReasons },
     prompts, routing: { current: env.__routes || null, history: routesH.map(h => ({ id: h.id, value: safeJson(h.value), at: h.created_at })) },
     evals: evals.map(e => ({ id: e.id, label: e.label, at: e.created_at, data: safeJson(e.data) })),
-    features,
+    features, safety,
   };
 }

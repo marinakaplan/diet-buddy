@@ -30,7 +30,7 @@ const MilaCoach = (() => {
   const F = (k) => !!(Api.features && Api.features[k]);
   function boot() { document.body.classList.toggle('coach-on', on()); }
   const cur = () => (U().current() || {}).name;
-  const mine = ['coach', 'journey', 'coachSettings', 'coachMemory', 'coachStrategy', 'coachMeals', 'coachContract'];
+  const mine = ['coach', 'journey', 'coachSettings', 'coachMemory', 'coachStrategy', 'coachMeals', 'coachContract', 'coachKnow'];
   async function load({ quiet = false } = {}) {
     if (loading) return; loading = true; loadErr = null;
     try { st = await Api.call('coach/state'); }
@@ -96,6 +96,7 @@ const MilaCoach = (() => {
     const crisis = (m.meta && (m.meta.rule === 'crisis_self_harm' || m.meta.sos === 'crisis'));
     const emergency = m.meta && m.meta.rule === 'medical_emergency';
     return `<div class="co-msg ${m.role === 'user' ? 'me' : 'her'} ${m.source === 'safety' ? 'safe' : ''} ${m.meta && m.meta.contract ? 'contract' : ''}"><div class="co-b">${nl(m.text)}</div>
+      ${m.role !== 'user' && m.meta && m.meta.why ? `<details class="co-whybox"><summary>למה קיבלתי את זה?</summary><div class="tiny">${esc(m.meta.why)}</div></details>` : ''}
       ${crisis ? `<div class="co-help"><a class="btn soft xs" href="tel:1201">${icon('call', 14)} ער״ן 1201</a><a class="btn soft xs" href="https://sahar.org.il" target="_blank" rel="noopener">סה״ר בצ׳אט</a></div>` : ''}
       ${emergency ? `<div class="co-help"><a class="btn soft xs" href="tel:101">${icon('call', 14)} מד״א 101</a></div>` : ''}</div>`;
   }
@@ -200,7 +201,7 @@ const MilaCoach = (() => {
       <div class="section-title">השבוע שלי</div>${weeklyBlock()}
       <div class="section-title">עוד</div>
       ${row(`App.ui.go('coachStrategy')`, `<span class="tile sm lime">${icon('target', 18)}</span>`, 'האסטרטגיה שלי', st.strategy && st.strategy.version ? `גרסה ${st.strategy.version}` : '')}
-      ${row(`App.ui.go('coachMemory')`, `<span class="tile sm mint">${icon('eye', 18)}</span>`, 'מה המאמנת יודעת עליי', `מכירה אותך ב-${pv.coverage}% · אפשר לתקן ולמחוק`)}
+      ${row(`App.ui.go('coachKnow')`, `<span class="tile sm mint">${icon('eye', 18)}</span>`, 'מה המאמנת יודעת עליי, ואיך', `מה אמרת, מה עבד, ומה היא רק חושדת · מכירה אותך ב-${pv.coverage}%`)}
       ${F('nutrition_log') ? row(`App.ui.go('coachMeals')`, `<span class="tile sm peach">${icon('coffee', 18)}</span>`, 'יומן אוכל', 'בלי מספרים. רק לראות דפוסים') : ''}
       <details class="co-kb card"><summary>על מה זה מבוסס</summary>${st.catalog.knowledge.map(k => `<div class="co-kb-i"><div class="bold small">${esc(k.title)}</div><div class="small">${esc(k.text)}</div><a class="tiny" href="${esc(k.source.url)}" target="_blank" rel="noopener">${esc(k.source.name)}</a><div class="tiny muted">גרסה ${k.version} · עודכן ${esc(k.updated)}</div></div>`).join('')}<div class="tiny muted mt">מידע כללי ממקורות רשמיים. הוא לא מחליף ייעוץ אישי של רופאה או דיאטנית.</div></details>`;
   }
@@ -501,5 +502,7 @@ const MilaCoach = (() => {
   return { on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
-    adminBody, adFlag, adBeta, adClear, kbSheet, kbSave };
+    adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,
+    // לשלב 3 (coach3.js): גישה למצב ולשליחה
+    state: () => st, load, post, sendRaw, F, esc, nl };
 })();

@@ -24,7 +24,7 @@ export async function transcribe(env, user, b) {
     return { ok: false, hint: 'לא הצלחתי לשמוע. אפשר לנסות שוב או לכתוב.' };
   }
 }
-const VOICE_KEYS = { voiceName: 'string', rate: 'number', autoListen: 'boolean', speak: 'boolean' };
+const VOICE_KEYS = { voiceName: 'string', rate: 'number', autoListen: 'boolean', speak: 'boolean', driving: 'boolean' };
 export async function voicePrefs(env, user, b) {
   const p = await env.DB.prepare(`select voice from coach_profiles where user_id = ?`).bind(user.id).first();
   if (!p) throw err('NOT_STARTED', 'צריך להתחיל קודם', 409);

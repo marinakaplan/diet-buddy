@@ -1836,7 +1836,7 @@ const App = (() => {
      טווח 7/30/90 יום עם השוואה לתקופה הקודמת. כל גרף עם קריאה במעבר עכבר/נגיעה וטבלה.
      ============================================================ */
   let adminData = null, adminErr = null, adminLoading = false, adminDays = 30, adminTab = 'overview';
-  const AD_TABS = [['coach', 'מאמנת'], ['overview', 'סקירה'], ['growth', 'צמיחה והזמנות'], ['engage', 'מעורבות'], ['retain', 'שימור'], ['challenges', 'אתגרים'], ['groups', 'קבוצות וחברתי'], ['app', 'אפליקציה והתראות'], ['more', 'פרגון ובטיחות']];
+  const AD_TABS = [['control', 'מרכז שליטה'], ['coach', 'מאמנת'], ['overview', 'סקירה'], ['growth', 'צמיחה והזמנות'], ['engage', 'מעורבות'], ['retain', 'שימור'], ['challenges', 'אתגרים'], ['groups', 'קבוצות וחברתי'], ['app', 'אפליקציה והתראות'], ['more', 'פרגון ובטיחות']];
   const AD_C = { blue: '#2a78d6', orange: '#eb6834', teal: '#1baf7a' };
   const adCharts = {};
   /* רוחב אמיתי בפיקסלים (בלי מתיחה של טקסט): שני גרפים בשורה במחשב, אחד בטלפון */
@@ -1929,6 +1929,7 @@ const App = (() => {
     const ctrl = `<div class="ad-ctrl"><div class="seg">${[7, 30, 90].map(d => `<button class="${adminDays === d ? 'on' : ''}" onclick="App.loadAdmin(${d})">${d} ימים</button>`).join('')}</div>${adminData ? `<span class="tiny muted">${Mila.fmtDate(adminData.range.start)}–${Mila.fmtDate(adminData.range.end)} · מול ${Mila.fmtDate(adminData.range.prevStart)}–${Mila.fmtDate(adminData.range.prevEnd)} · עודכן ${Mila.fmtTime(adminData.generatedAt)}</span>` : ''}</div>
       <div class="ad-tabs">${AD_TABS.map(([k, l]) => `<button class="${adminTab === k ? 'on' : ''}" onclick="App.adminSetTab('${k}')">${l}</button>`).join('')}</div>`;
     if (adminTab === 'coach' && (typeof MilaCoach !== 'undefined')) return `${head}${ctrl}${MilaCoach.adminBody()}`;
+    if (adminTab === 'control' && (typeof MilaCoach3 !== 'undefined')) return `${head}${ctrl}${MilaCoach3.controlBody()}`;
     if (adminErr) return `${head}${ctrl}<div class="card empty"><div class="t">${esc(adminErr)}</div><button class="btn soft" onclick="App.loadAdmin()">לנסות שוב</button></div>`;
     if (!adminData) return `${head}${ctrl}<div class="empty"><div class="muted small">טוענות נתונים…</div></div>`;
     const d = adminData, k = d.kpi, sd = d.series.days, per = `${d.range.days} הימים`;

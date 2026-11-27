@@ -1209,3 +1209,33 @@ button.list-row.card { width: 100%; text-align: start; }
 .co-buddy { margin-bottom: 10px; }
 .co-compose-c textarea { margin-top: 6px; resize: none; }
 .co-post-a { display: flex; gap: 12px; margin-top: 4px; }
+
+/* ---------- שלב 3: שיחה קולית, ידיעה, החלטות, קבוצה, מרכז שליטה ---------- */
+.co-voice { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.co-voice-top { width: 100%; max-width: 520px; display: flex; justify-content: space-between; align-items: center; }
+.co-voice-orb { width: 150px; height: 150px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--lav-soft); color: var(--lav-ink); display: flex; align-items: center; justify-content: center; margin-top: 8vh; cursor: pointer; transition: transform .2s, background .2s; }
+.co-voice-orb.listen { background: var(--lime-soft); color: var(--lime-ink); animation: co-pulse 1.4s ease-in-out infinite; }
+.co-voice-orb.think { opacity: .7; }
+.co-voice-orb.speak { background: var(--pink-soft); color: var(--pink-ink); }
+.co-voice.drive .co-voice-orb { width: 220px; height: 220px; }
+.co-voice.drive .co-voice-state { font-size: 1.4rem; }
+@keyframes co-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .co-voice-orb.listen { animation: none; } }
+.co-voice-state { font-size: 1rem; font-weight: 600; }
+.co-voice-interim { max-width: 520px; text-align: center; color: var(--ink-2); font-size: .92rem; }
+.co-voice-err { color: var(--pink-ink); }
+.co-voice-opts { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: auto; }
+.co-tg { display: flex; align-items: center; gap: 8px; font-size: .88rem; }
+.co-tg input[type=range] { flex: 1; }
+.co-whybox { margin-top: 4px; font-size: .78rem; color: var(--ink-2); }
+.co-whybox summary { cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 2px; }
+.co-whybox summary::-webkit-details-marker { display: none; }
+.co-dec { display: flex; flex-direction: column; gap: 3px; }
+.co-tbl { overflow-x: auto; }
+.co-tbl table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.co-tbl th, .co-tbl td { text-align: start; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.co-tbl th { color: var(--ink-2); font-weight: 500; }
+.co-pre { white-space: pre-wrap; word-break: break-word; font-size: .74rem; direction: ltr; text-align: left; margin: 4px 0 0; }
+.co-eval-ctx { background: var(--bg); padding: 8px; margin: 6px 0; }
+.co-eval-a { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.co-tg-card .co-row { gap: 6px; }
