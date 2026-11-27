@@ -193,7 +193,7 @@ const MilaCoach3 = (() => {
     const tbl = (head, rows) => `<div class="card tight co-tbl"><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${head.length}" class="muted">אין נתונים</td></tr>`}</tbody></table></div>`;
     const usd = (n) => n == null ? '—' : '$' + Number(n).toFixed(3);
     const item = ev && ev.items && ev.items[0];
-    return `<div class="tiny muted mb">נתונים מצרפיים בלבד: בלי שמות, בלי תוכן שיחות. 14 ימים אחרונים. עלות Workers AI מחושבת לפי מחיר רשמי לפני ההקצאה החינמית.</div>
+    return `${typeof MilaLab !== 'undefined' ? `<div class="card clickable" onclick="App.ui.go('lab')"><div class="bold">מעבדת האינטליגנציה</div><div class="tiny muted">אותה הודעה לכמה מודלים, עיוור, עם דירוג וחשיפה</div></div>` : ''}<div class="tiny muted mb">נתונים מצרפיים בלבד: בלי שמות, בלי תוכן שיחות. 14 ימים אחרונים. עלות Workers AI מחושבת לפי מחיר רשמי לפני ההקצאה החינמית.</div>
       <div class="section-title">עלויות</div>
       <div class="card"><div class="small">סה״כ: <b>${usd(cc.costs.totalUsd)}</b> · משתמשות פעילות עם AI: ${cc.costs.activeUsers} · לכל משתמשת: ${usd(cc.costs.perActiveUser)}</div></div>
       ${tbl(['יכולת', 'קריאות', 'הצלחה', 'עלות'], cc.costs.byCapability.map(c => [esc(c.task), c.calls, c.okRate == null ? '—' : c.okRate + '%', usd(c.usd)]))}

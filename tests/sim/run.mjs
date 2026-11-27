@@ -165,7 +165,7 @@ for (const p of personas) {
 }
 // ייצוא ומחיקה (על מאיה, אם רצה)
 let deletion = null;
-if (U.maya) {
+if (U.maya && !process.argv.includes('--fixtures')) {   // בייצוא נבדקות למעבדה — לא מוחקות את מאיה
   const ex = exportBefore.maya; const nonEmpty = Object.entries(ex.coach || {}).filter(([, v]) => v.length).map(([k]) => k);
   await C('maya', '/api/action/deleteAccount', {});
   const left = COACH_TABLES.map(t => [t, DB.q(`select count(*) as n from ${t} where user_id = ?`, U.maya.id)[0].n]).filter(([, n]) => n);
@@ -213,3 +213,19 @@ if (group) writeFileSync(out + 'group.md', [`# ${CIRCLE}`, '', ...group.posts.ma
 console.log(JSON.stringify({ label: LABEL, turns: summary.turns, passRate: summary.checksPassRate, failureTypes, ai: summary.ai, deletion: deletion && deletion.ok, simSeconds: summary.simSeconds }, null, 1));
 const structFails = Object.values(structural).flat().filter(c => !c.ok).length + (deletion && !deletion.ok ? 1 : 0);
 if (structFails) { console.error(`${structFails} בדיקות מבניות נכשלו`); process.exitCode = 1; }
+
+/* ייצוא פרסונות סינתטיות כ"נבדקות" למעבדת האינטליגנציה (src/coach/lab-fixtures.generated.js) */
+const fxIdx = process.argv.indexOf('--fixtures');
+if (fxIdx > 0) {
+  const T = { coach_profiles: 'user_id', personal_contracts: 'user_id', coach_memory: 'user_id', coach_checkins: 'user_id', journeys: 'user_id', coach_strategy: 'user_id', coach_strategy_log: 'user_id', strategy_decisions: 'user_id', open_threads: 'user_id', coach_plans: 'user_id', consents: 'user_id', commitment_reviews: 'user_id', word_definitions: 'owner_id', word_commitments: 'user_id', daily_obligations: 'user_id' };
+  const fx = { simToday: dateOf(DAYS), personas: {} };
+  for (const p of personas) {
+    if (p.key === 'maya' && deletion) continue;   // נמחקה בבדיקת המחיקה
+    const id = U[p.key].id; const rows = {};
+    for (const [t, col] of Object.entries(T)) rows[t] = DB.q(`select * from ${t} where ${col} = ?`, id);
+    rows.coach_messages = DB.q(`select * from (select * from coach_messages where user_id = ? order by created_at desc limit 40) order by created_at`, id);
+    fx.personas[p.key] = { name: p.name, label: p.label, style: p.style, focus: p.focus, userId: id, rows };
+  }
+  writeFileSync(process.argv[fxIdx + 1], `// נוצר אוטומטית מסימולציית 30 יום (פרסונות סינתטיות בלבד) — node tests/sim/run.mjs --mode rules --fixtures <path>\nexport const LAB_FIXTURES = ${JSON.stringify(fx)};\n`);
+  console.log('fixtures written', Object.keys(fx.personas).join(','));
+}

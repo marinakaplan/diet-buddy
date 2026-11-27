@@ -90,10 +90,28 @@ const M = {
     'memory: רק דברים חדשים שאמרה במפורש בהודעה האחרונה, עד 2, בלי מידע בריאותי. דיווח על אתגר — דרך report_outcome, לא בזיכרון.'].join('\n'),
 };
 /* בונה את ההנחיה. מחזיר טקסט + רשימת המודולים והגרסאות (נשמרת עם כל תשובה, לביקורת) */
-export function buildPrompt({ user, p, ctx, toolList, caps, kb = [], pre = new Set(), risk = null, lib = [], production = false }) {
+/* גרסה "רזה" (lean): אותה מדיניות בטיחות ואותו הקשר אישי, בפחות טוקנים — לבדיקה מול הגרסה המלאה במעבדה.
+   מה מצטמצם: תיאורי כלים (שורה קצרה), רשימת אתגרי הספרייה (רק ההמלצות + מעט), פירוט היכולות, ופריטי זיכרון לכל סוג ידיעה.
+   סדר: חלק קבוע קודם (core → format → safety → tools), אחר כך האישי — כדי שספקים שמטמנים קידומת ישתמשו בזה. התאריך עובר לסוף. */
+const SHORT_TOOLS = { create_challenge: 'התחייבות חדשה {libraryId} או {title, rule, days: 1|7|14|21|30}', log_meal: 'רישום ארוחה {meal, description}', set_checkin_time: 'שעת בדיקה יומית {time}', end_commitment: 'סיום התחייבות {commitmentId, reason}', add_plan: 'אירוע להתכונן אליו {date, time?, kind, title}', share_win: 'שיתוף הצלחה בקבוצה {circleId, text} — באישורה', report_outcome: 'סימון דיווח {title, day: today|yesterday, outcome: success|miss}', pause_coach: 'השהיית פניות {days}' };
+const LEAN = {
+  tools: ({ toolList, lib, ctx }) => {
+    const rec = new Set((ctx.rec.items || []).map(r => r.libraryId)); const pick = [...lib.filter(l => rec.has(l.id)), ...lib.filter(l => !rec.has(l.id))].slice(0, 6);
+    return [`כלים (היא מאשרת; הצעה אחת לכל היותר; reason = נימוק ספציפי לה): ${toolList.map(t => `${t.name} — ${SHORT_TOOLS[t.name] || t.describe.split('.')[0]}`).join(' · ')}`,
+      pick.length ? `אתגרי ספרייה מתאימים: ${pick.map(l => `${l.id}="${l.title}"`).join(', ')}` : '', 'דיווח בשיחה → report_outcome. אירוע מתקרב → add_plan.'].filter(Boolean).join('\n');
+  },
+  capabilities: ({ caps }) => { const off = Object.entries(caps).filter(([id, e]) => !e.allowed && !CAPABILITIES[id].notBuilt).map(([id]) => CAPABILITIES[id].name); return off.length ? `לא זמין לה כרגע (אם תבקש — במשפט, בלי פירוט, והצעה חלופית): ${off.join(', ')}.` : ''; },
+  user: (args) => { const ctx = args.ctx; const model = ctx.model ? { ...ctx.model, items: Object.keys(STATUS_HE).flatMap(st => ctx.model.items.filter(i => i.status === st && i.area !== 'unknown').slice(0, 3)), unknown: ctx.model.unknown.slice(0, 4) } : null; return M.user({ ...args, ctx: { ...ctx, model, yesterday: (ctx.yesterday || []).slice(0, 2) } }); },
+  strategy: (args) => M.strategy({ ...args, ctx: { ...args.ctx, facts: { ...args.ctx.facts, facts: args.ctx.facts.facts.slice(0, 6) }, avoid: args.ctx.avoid.slice(0, 4) } }) + `\nהיום: ${args.ctx.today}.`,
+};
+/* בונה את ההנחיה. מחזיר טקסט + רשימת המודולים והגרסאות (נשמרת עם כל תשובה, לביקורת) + גודל כל מודול (לביקורת טוקנים) */
+export function buildPrompt({ user, p, ctx, toolList, caps, kb = [], pre = new Set(), risk = null, lib = [], production = false, variant = 'full' }) {
   const args = { user, p, ctx, toolList, caps, kb, pre, risk, lib, production };
-  const order = ['core', 'communication', 'journey', 'capabilities', 'safety', 'tools', 'format', 'user', 'strategy', 'knowledge'];
-  const text = [`גרסת הנחיות: ${PROMPT_VERSION}. היום: ${ctx.today}.`, ...order.map(k => M[k](args))].filter(Boolean).join('\n\n');
-  return { text, modules: order.map(k => `${k}@${MODULES[k]}`) };
+  const lean = variant === 'lean';
+  const order = lean ? ['core', 'format', 'safety', 'tools', 'communication', 'journey', 'capabilities', 'user', 'strategy', 'knowledge'] : ['core', 'communication', 'journey', 'capabilities', 'safety', 'tools', 'format', 'user', 'strategy', 'knowledge'];
+  const parts = order.map(k => [k, (lean && LEAN[k] ? LEAN[k] : M[k])(args) || '']);
+  const head = lean ? `גרסת הנחיות: ${PROMPT_VERSION}-lean.` : `גרסת הנחיות: ${PROMPT_VERSION}. היום: ${ctx.today}.`;
+  const text = [head, ...parts.map(([, t]) => t)].filter(Boolean).join('\n\n');
+  return { text, variant, modules: order.map(k => `${k}@${MODULES[k]}${lean && LEAN[k] ? 'L' : ''}`), sizes: Object.fromEntries(parts.map(([k, t]) => [k, t.length])) };
 }
 export { M as PROMPT_MODULES, KB_DOMAINS };

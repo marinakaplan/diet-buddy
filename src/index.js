@@ -14,6 +14,7 @@ import * as nutrition from './coach/nutrition.js';
 import * as retention from './coach/retention.js';
 import * as voice from './coach/voice.js';
 import * as review from './coach/review.js';
+import * as lab from './coach/lab.js';
 import { redact } from './ai/providers.js';
 import { eligibilityAll, CAPABILITIES, REASON } from './coach/capabilities.js';
 import { complete } from './ai/gateway.js';
@@ -151,6 +152,16 @@ async function handleApi(req, env, ctx, url) {
   if ((path === 'admin/flag' || path === 'admin/beta') && req.method === 'POST') {
     if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
     return json(path === 'admin/flag' ? await setFlag(env, user, await body(req)) : await grantBeta(env, user, await body(req)));
+  }
+  // מעבדת האינטליגנציה: מנהלת בלבד, סביבת בדיקות בלבד, נבדקות סינתטיות בלבד
+  if (path.startsWith('admin/lab/')) {
+    if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
+    const fn = path.slice('admin/lab/'.length);
+    if (req.method === 'GET' && fn === 'subjects') return json(await lab.subjects(env));
+    if (req.method === 'GET' && fn === 'items') return json(await lab.items(env, user));
+    if (req.method === 'GET' && fn === 'summary') return json(await lab.summary(env, user));
+    if (req.method === 'POST' && ['seed', 'run', 'rate', 'reveal', 'audit'].includes(fn)) { const bd = await body(req); return json(await ({ seed: lab.seed, run: lab.run, rate: lab.rate, reveal: lab.reveal, audit: lab.promptAudit })[fn](env, user, bd)); }
+    return json({ error: 'NOT_FOUND' }, 404);
   }
   // מרכז הסקירה המקצועית: סוקרות מוסמכות (ומנהלת לצפייה בלבד). אין כאן נתונים של משתמשות אמיתיות.
   if (path === 'review/list' && req.method === 'GET') return json(await review.list(env, user));

@@ -37,27 +37,30 @@ const ADAPTERS = {
   async openai({ model, system, messages, maxTokens, image, json, schema, effort, env, signal }) {
     if (!env.OPENAI_API_KEY) throw new ProviderError('no_key');
     const msgs = [{ role: 'system', content: system }, ...messages.map((m, i) => (image && i === messages.length - 1 ? { role: m.role, content: [{ type: 'text', text: m.content }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.b64}` } }] } : m))];
-    const d = await post('https://api.openai.com/v1/chat/completions', { authorization: `Bearer ${env.OPENAI_API_KEY}` }, { model, messages: msgs, max_completion_tokens: maxTokens, ...(effort ? { reasoning_effort: effort } : {}), ...(json ? { response_format: schema ? { type: 'json_schema', json_schema: { name: 'mila_output', schema, strict: true } } : { type: 'json_object' } } : {}) }, signal);
+    const d = await post('https://api.openai.com/v1/chat/completions', { authorization: `Bearer ${env.OPENAI_API_KEY}` }, { model, messages: msgs, max_completion_tokens: maxTokens, store: false, ...(effort ? { reasoning_effort: effort } : {}), ...(json ? { response_format: schema ? { type: 'json_schema', json_schema: { name: 'mila_output', schema, strict: true } } : { type: 'json_object' } } : {}) }, signal);
     const c = d.choices && d.choices[0];
     return { text: (c && c.message && c.message.content) || '', usage: { in: (d.usage || {}).prompt_tokens || 0, out: (d.usage || {}).completion_tokens || 0 }, refusal: !!(c && c.message && c.message.refusal) };
   },
   /* Anthropic Messages API. בלי temperature (נדחה בגרסת ה-API 2026-10-21). מאמץ נמוך: שיחה, לא חשיבה ארוכה. */
-  async anthropic({ model, system, messages, maxTokens, image, json, schema, effort, env, signal }) {
+  async anthropic({ model, system, messages, maxTokens, image, json, schema, effort, env, signal, noFallback }) {
     if (!env.ANTHROPIC_API_KEY) throw new ProviderError('no_key');
     const msgs = messages.map((m, i) => (image && i === messages.length - 1 && m.role === 'user' ? { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: image.mime, data: image.b64 } }, { type: 'text', text: m.content }] } : m));
     if (!msgs.length || msgs[0].role !== 'user') msgs.unshift({ role: 'user', content: '(התחלת שיחה)' });
-    const d = await post('https://api.anthropic.com/v1/messages', { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' }, { model, max_tokens: Math.max(maxTokens, 1024), system, messages: msgs, output_config: { effort: effort || 'low', ...(json && schema ? { format: { type: 'json_schema', schema } } : {}) } }, signal);
+    // סירוב של מסווג בטיחות: חזרה בצד השרת למודל אחר (fallbacks: "default", לפי ההנחיות הרשמיות). לא במעבדה — שם השוואה עיוורת חייבת לדעת מי ענה.
+    const fb = !noFallback && /^claude-(opus-5-5|sonnet-5-5|fable-5-2)$/.test(model);
+    const d = await post('https://api.anthropic.com/v1/messages', { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', ...(fb ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) }, { model, ...(fb ? { fallbacks: 'default' } : {}), max_tokens: Math.max(maxTokens, 1024), system, messages: msgs, output_config: { effort: effort || 'low', ...(json && schema ? { format: { type: 'json_schema', schema } } : {}) } }, signal);
     if (d.stop_reason === 'refusal') return { text: '', usage: { in: (d.usage || {}).input_tokens || 0, out: (d.usage || {}).output_tokens || 0 }, refusal: true };
     const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-    return { text, usage: { in: (d.usage || {}).input_tokens || 0, out: (d.usage || {}).output_tokens || 0 } };
+    return { text, servedModel: d.model, usage: { in: (d.usage || {}).input_tokens || 0, out: (d.usage || {}).output_tokens || 0 } };
   },
   async google({ model, system, messages, maxTokens, image, json, schema, effort, env, signal }) {
     if (!env.GEMINI_API_KEY) throw new ProviderError('no_key');
     const contents = messages.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }, ...(image && i === messages.length - 1 ? [{ inline_data: { mime_type: image.mime, data: image.b64 } }] : [])] }));
-    const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': env.GEMINI_API_KEY }, { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: maxTokens, ...(effort ? { thinkingConfig: { thinkingLevel: effort === 'medium' ? 'medium' : effort === 'high' ? 'high' : 'low' } } : {}), ...(json ? { responseMimeType: 'application/json', ...(schema ? { responseJsonSchema: schema } : {}) } : {}) } }, signal);
+    const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': env.GEMINI_API_KEY }, { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: maxTokens, ...(effort ? { thinkingConfig: { thinkingLevel: effort === 'medium' ? 'MEDIUM' : effort === 'high' ? 'HIGH' : 'LOW' } } : {}), ...(json ? { responseMimeType: 'application/json', ...(schema ? { responseJsonSchema: schema } : {}) } : {}) } }, signal);
     const c = d.candidates && d.candidates[0];
     const text = c && c.content && c.content.parts ? c.content.parts.map(p => p.text || '').join('') : '';
-    return { text, usage: { in: (d.usageMetadata || {}).promptTokenCount || 0, out: (d.usageMetadata || {}).candidatesTokenCount || 0 }, refusal: !!(c && c.finishReason === 'SAFETY') };
+    const um = d.usageMetadata || {};   // טוקני חשיבה מחויבים כפלט — נספרים בעלות
+    return { text, usage: { in: um.promptTokenCount || 0, out: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0) }, refusal: !!(c && c.finishReason === 'SAFETY') };
   },
 };
 export const PROVIDERS = Object.keys(ADAPTERS);

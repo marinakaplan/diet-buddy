@@ -1243,3 +1243,11 @@ button.list-row.card { width: 100%; text-align: start; }
 .rv-diff .add { color: var(--lime-ink); display: block; }
 .rv-diff .del { color: var(--pink-ink); display: block; text-decoration: line-through; }
 .rv-pre, .rv-diff { direction: rtl; text-align: right; white-space: pre-wrap; font-family: inherit; font-size: .82rem; line-height: 1.6; }
+.lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.lab-card { display: flex; flex-direction: column; gap: 8px; }
+.lab-h { display: flex; justify-content: space-between; align-items: center; }
+.lab-reply { font-size: .9rem; line-height: 1.6; }
+.lab-checks { display: flex; flex-wrap: wrap; gap: 4px; }
+.lab-rate { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.lab-rate select { margin-inline-start: 4px; }
+.lab-tech { color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 6px; }

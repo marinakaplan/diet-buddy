@@ -99,7 +99,7 @@ const App = (() => {
     root.innerHTML = html;
     const isTop = TOP.includes(cur.name) && Mila.me();
     root.classList.toggle('no-nav', !isTop);
-    document.body.classList.toggle('wide', cur.name === 'admin');
+    document.body.classList.toggle('wide', cur.name === 'admin' || cur.name === 'lab');
     document.body.classList.toggle('co-chat', cur.name === 'coach');   // כפתור הנגישות עולה מעל שורת הכתיבה
     $('#nav').classList.toggle('hidden', !isTop);
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === cur.name));

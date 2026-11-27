@@ -68,7 +68,7 @@ async function tripped(env, route) {
   } catch { return false; }
 }
 
-export async function complete(env, { task = 'chat', system, messages, maxTokens = 500, userId = null, perUser = 0, image = null, json = true, schema = null, external = false, routes = null }) {
+export async function complete(env, { task = 'chat', system, messages, maxTokens = 500, userId = null, perUser = 0, image = null, json = true, schema = null, external = false, routes = null, noFallback = false }) {
   if (await aiKilled(env)) { await bump(env, modelOf(env), { blocked: 1 }); return { ok: false, reason: 'killed' }; }
   if (env.AI_PROVIDER === 'test' && env.APP_ENV !== 'production') return testProvider(env, { task, system, messages, userId });
   const b = await budget(env, userId, perUser);
@@ -84,7 +84,7 @@ export async function complete(env, { task = 'chat', system, messages, maxTokens
       // מודל חושב מקבל תקציב פלט מתאים (לא 600 שרירותי) ומאמץ נמוך בשיחה; מסלול יכול לעקוף דרך app_config
       const o = { ...optionsOf(route), ...((env.__routeOpts || {})[route] || {}) };
       const budgetOut = o.reasoning ? Math.max(maxTokens, o.maxOut || 4000) : maxTokens;
-      const args = { system, messages, maxTokens: budgetOut, image, json, schema: o.native === 'json_schema' || /workers-ai:.*(scout|mistral)/.test(route) ? schema : null, effort: o.reasoning ? (o.effort || 'low') : null, env, timeoutMs: image ? 60000 : o.reasoning ? 60000 : 25000 };
+      const args = { noFallback, system, messages, maxTokens: budgetOut, image, json, schema: o.native === 'json_schema' || /workers-ai:.*(scout|mistral)/.test(route) ? schema : null, effort: o.reasoning ? (o.effort || 'low') : null, env, timeoutMs: image ? 60000 : o.reasoning ? 60000 : 25000 };
       // סימולטור בלבד: קריאה לספק דרך נקודת הבדיקה של סביבת הבדיקות (המפתח נשאר ב-Cloudflare). פונקציה לא יכולה להגיע מהגדרות, ובייצור זה חסום.
       const r = typeof env.__remoteCall === 'function' && env.APP_ENV !== 'production' && !route.startsWith('workers-ai:') ? await env.__remoteCall(route, args) : await call(route, args);
       const parsed = json ? parseJson(r.text) : null;
@@ -92,7 +92,7 @@ export async function complete(env, { task = 'chat', system, messages, maxTokens
       await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, in: r.usage.in || Math.ceil(system.length / 3), out: r.usage.out || Math.ceil(r.text.length / 3) });
       await logCall(env, { task, provider, model, latency: r.latency, ok: !r.refusal && okJson, jsonOk: okJson, fallback: i, in: r.usage.in, out: r.usage.out, error: r.refusal ? 'refusal' : okJson ? null : 'bad_json', userHash: userId ? (await sha256hex('u:' + userId)).slice(0, 16) : null });
       if (r.refusal || !okJson) { i++; continue; }
-      return { ok: true, text: r.text, json: parsed, model, route, usage: r.usage, latency: r.latency, fallback: i };
+      return { ok: true, text: r.text, json: parsed, model, servedModel: r.servedModel || model, route, usage: r.usage, latency: r.latency, fallback: i };
     } catch (e) {
       await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, errors: 1 });
       await logCall(env, { task, provider, model, ok: false, fallback: i, error: redact(String(e.code || e.message || e)).slice(0, 60) });
