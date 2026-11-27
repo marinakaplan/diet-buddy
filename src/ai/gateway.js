@@ -84,7 +84,9 @@ export async function complete(env, { task = 'chat', system, messages, maxTokens
       // מודל חושב מקבל תקציב פלט מתאים (לא 600 שרירותי) ומאמץ נמוך בשיחה; מסלול יכול לעקוף דרך app_config
       const o = { ...optionsOf(route), ...((env.__routeOpts || {})[route] || {}) };
       const budgetOut = o.reasoning ? Math.max(maxTokens, o.maxOut || 4000) : maxTokens;
-      const r = await call(route, { system, messages, maxTokens: budgetOut, image, json, schema: o.native === 'json_schema' || /workers-ai:.*(scout|mistral)/.test(route) ? schema : null, effort: o.reasoning ? (o.effort || 'low') : null, env, timeoutMs: image ? 60000 : o.reasoning ? 60000 : 25000 });
+      const args = { system, messages, maxTokens: budgetOut, image, json, schema: o.native === 'json_schema' || /workers-ai:.*(scout|mistral)/.test(route) ? schema : null, effort: o.reasoning ? (o.effort || 'low') : null, env, timeoutMs: image ? 60000 : o.reasoning ? 60000 : 25000 };
+      // סימולטור בלבד: קריאה לספק דרך נקודת הבדיקה של סביבת הבדיקות (המפתח נשאר ב-Cloudflare). פונקציה לא יכולה להגיע מהגדרות, ובייצור זה חסום.
+      const r = typeof env.__remoteCall === 'function' && env.APP_ENV !== 'production' && !route.startsWith('workers-ai:') ? await env.__remoteCall(route, args) : await call(route, args);
       const parsed = json ? parseJson(r.text) : null;
       const okJson = !json || (parsed && typeof parsed === 'object');
       await bump(env, route.startsWith('workers-ai:') ? model : route, { calls: 1, in: r.usage.in || Math.ceil(system.length / 3), out: r.usage.out || Math.ceil(r.text.length / 3) });

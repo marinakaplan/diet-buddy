@@ -252,13 +252,21 @@ async function kbReview(env, admin, b) {
 /* מדידת מודלים (בדיקות השוואה): קריאה אחת דרך ה-Gateway עם מסלול מפורש. רק בסביבת הבדיקות, ובתקרה יומית משלה. */
 async function benchRun(env, b) {
   const route = String(b.route || '');
-  if (!/^workers-ai:@cf\//.test(route)) return { ok: false, reason: 'only_workers_ai' };
+  const { PRICES, costOf } = await import('./ai/pricing.js');
+  const external = !/^workers-ai:@cf\//.test(route);
+  // ספק חיצוני בבדיקה: רק מודל מוכר, רק כשהמייסדת הדליקה במפורש BENCH_EXTERNAL=true, ועם תקרת דולרים יומית
+  if (external) {
+    if (!PRICES[route]) return { ok: false, reason: 'unknown_route' };
+    if (env.BENCH_EXTERNAL !== 'true') return { ok: false, reason: 'external_not_approved' };
+    const ext = (await env.DB.prepare(`select provider, model, coalesce(sum(in_tokens),0) as i, coalesce(sum(out_tokens),0) as o from ai_calls where day = ? and task = 'bench' and provider <> 'workers-ai' group by provider, model`).bind(localDate('UTC')).all()).results || [];
+    const usd = ext.reduce((s, r) => s + costOf(`${r.provider}:${r.model}`, r.i, r.o).usd, 0);
+    if (usd > Number(env.BENCH_USD || 3)) return { ok: false, reason: 'bench_usd_cap', usd: Math.round(usd * 100) / 100 };
+  }
   const used = (await env.DB.prepare(`select coalesce(sum(in_tokens),0) as i, coalesce(sum(out_tokens),0) as o, model from ai_calls where day = ? and task = 'bench' group by model`).bind(localDate('UTC')).all()).results || [];
-  const { costOf } = await import('./ai/pricing.js');
   const neurons = used.reduce((s, r) => s + costOf('workers-ai:' + r.model, r.i, r.o).neurons, 0);
   if (neurons > Number(env.BENCH_NEURONS || 6000)) return { ok: false, reason: 'bench_cap', neurons: Math.round(neurons) };
   const messages = (Array.isArray(b.messages) ? b.messages : []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 2000) }));
-  const r = await complete({ ...env, AI_PROVIDER: 'workers-ai' }, { task: 'bench', system: String(b.system || '').slice(0, 20000), messages, maxTokens: Math.min(Number(b.maxTokens) || 500, 800), json: b.json !== false, routes: [route], image: b.image && b.image.b64 ? { mime: b.image.mime || 'image/jpeg', b64: String(b.image.b64) } : null });
+  const r = await complete({ ...env, AI_PROVIDER: 'workers-ai' }, { task: 'bench', system: String(b.system || '').slice(0, 30000), messages, maxTokens: Math.min(Number(b.maxTokens) || 500, 1000), json: b.json !== false, routes: [route], external, schema: b.schema && typeof b.schema === 'object' ? b.schema : null, image: b.image && b.image.b64 ? { mime: b.image.mime || 'image/jpeg', b64: String(b.image.b64) } : null });
   return { ...r, neuronsToday: Math.round(neurons) };
 }
 

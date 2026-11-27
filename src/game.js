@@ -678,6 +678,10 @@ export async function deleteAccount(env, user) {
       S(env, `update circle_posts set text = 'נמחק', meta = '{}', deleted_at = ? where author_id = ?`, nowISO(), user.id),
       S(env, `delete from circle_replies where author_id = ?`, user.id), S(env, `delete from circle_rsvps where user_id = ?`, user.id),
       S(env, `delete from buddies where a_id = ? or b_id = ?`, user.id, user.id)] : []),
+    // שלב 3: מילה יומית, כוונה שבועית, ויעד משותף שהיא ניסחה (היעד נשאר לקבוצה, בלי הניסוח שלה)
+    ...(await first(env, `select 1 as x from sqlite_master where type = 'table' and name = 'circle_rituals'`) ? [
+      S(env, `delete from circle_rituals where user_id = ?`, user.id), S(env, `delete from circle_intentions where user_id = ?`, user.id),
+      S(env, `update circle_goals set title = 'יעד משותף', created_by = null where created_by = ?`, user.id)] : []),
   ]);
 }
 export async function exportData(env, user) {
@@ -686,8 +690,9 @@ export async function exportData(env, user) {
     all(env, `select * from virtual_ledger where user_id = ?`, user.id), all(env, `select * from achievements where user_id = ?`, user.id)]);
   const [definitions, notifications] = await Promise.all([all(env, `select * from word_definitions where owner_id = ?`, user.id), all(env, `select type, title, body, created_at from notifications where user_id = ?`, user.id)]);
   let coach = null; try { coach = await coachExport(env, user.id); } catch (e) { coach = null; }   // לפני מיגרציה 0010
+  let together = null; try { together = { rituals: await all(env, `select circle_id, local_date, word from circle_rituals where user_id = ?`, user.id), intentions: await all(env, `select circle_id, week_start, text from circle_intentions where user_id = ?`, user.id), goalsCreated: await all(env, `select circle_id, week_start, title, target from circle_goals where created_by = ?`, user.id) }; } catch (e) { together = null; }   // לפני 0012
   let circlePosts = []; try { circlePosts = [...await all(env, `select circle_id, kind, text, created_at from circle_posts where author_id = ? and deleted_at is null`, user.id), ...await all(env, `select post_id, text, created_at from circle_replies where author_id = ?`, user.id)]; } catch (e) { circlePosts = []; }
-  return { user: { id: user.id, name: user.display_name, email: user.email, timezone: user.timezone, createdAt: user.created_at, settings: (() => { try { return JSON.parse(user.settings || '{}'); } catch { return {}; } })() }, definitions, commitments, obligations, ledger, achievements, notifications, coach, circlePosts };
+  return { user: { id: user.id, name: user.display_name, email: user.email, timezone: user.timezone, createdAt: user.created_at, settings: (() => { try { return JSON.parse(user.settings || '{}'); } catch { return {}; } })() }, definitions, commitments, obligations, ledger, achievements, notifications, coach, circlePosts, together };
 }
 
 /* הצצה להזמנה לפני הכניסה: מי מזמינה (שם פרטי בלבד), לאיזו קבוצה ומה היא כתבה.

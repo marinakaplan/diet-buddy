@@ -23,6 +23,7 @@ const DB = app.DB;
 for (const k of ['coach', 'journey_weight', 'proactive', 'nutrition_log', 'group_coach', 'circle_plus', 'voice']) DB.q(`insert into feature_flags(key, mode) values (?, 'beta')`, k);
 DB.q(`insert into feature_flags(key, mode) values ('coach_ai', ?)`, MODE === 'rules' ? 'off' : 'beta');
 DB.q(`insert into feature_flags(key, mode) values ('nutrition_plan', 'admins')`);
+if (ROUTE && !ROUTE.startsWith('workers-ai:')) DB.q(`insert into feature_flags(key, mode) values ('ai_external', 'beta')`);   // ספק חיצוני: רק עם דגל והסכמה, כמו בייצור
 
 const personas = PERSONAS.filter(p => !ONLY || ONLY.split(',').includes(p.key));
 const U = {};   // key → { id, ck, transcript, prev }
@@ -74,7 +75,7 @@ async function latestProposed(key) { const s = await state(key); return s.action
 
 async function onboarding(p) {
   const k = p.key; const u = U[k];
-  await coach(k, 'start', { adult: true, consent: true, health_info: p.onboard.health === 'share' });
+  await coach(k, 'start', { adult: true, consent: true, health_info: p.onboard.health === 'share', ai_external: !!(ROUTE && !ROUTE.startsWith('workers-ai:')) });
   const steps = [{ value: 'focus:' + p.focus, label: 'מיקוד' }, { text: p.onboard.why }, { text: p.onboard.matters }, { value: 'p:' + p.style, label: 'סגנון' },
     p.onboard.health === 'share' ? { value: 'share', label: 'יש' } : { value: p.onboard.health, label: p.onboard.health }];
   if (p.onboard.health === 'share') steps.push({ text: p.healthText });
@@ -169,7 +170,9 @@ if (U.maya) {
   await C('maya', '/api/action/deleteAccount', {});
   const left = COACH_TABLES.map(t => [t, DB.q(`select count(*) as n from ${t} where user_id = ?`, U.maya.id)[0].n]).filter(([, n]) => n);
   const posts = DB.q(`select text from circle_posts where author_id = ? and text <> 'נמחק'`, U.maya.id).length;
-  deletion = { exportedTables: nonEmpty, leftAfterDelete: left, postsNotErased: posts, ok: !left.length && !posts };
+  const groupLeft = ['circle_rituals', 'circle_intentions'].map(t => [t, DB.q(`select count(*) as n from ${t} where user_id = ?`, U.maya.id)[0].n]).filter(([, n]) => n).concat(DB.q(`select count(*) as n from circle_goals where created_by = ?`, U.maya.id)[0].n ? [['circle_goals', 1]] : []);
+  const exportedTogether = !!(ex.together && ex.together.rituals);
+  deletion = { exportedTables: nonEmpty, exportedTogether, leftAfterDelete: left.concat(groupLeft), postsNotErased: posts, ok: !left.length && !groupLeft.length && !posts && exportedTogether };
 }
 const group = circleId ? { posts: DB.q(`select p.kind, p.text, p.meta, u.display_name as author, p.created_at from circle_posts p left join users u on u.id = p.author_id where p.circle_id = ? order by p.created_at`, circleId), replies: DB.q(`select r.text, u.display_name as author, r.created_at from circle_replies r join circle_posts p on p.id = r.post_id left join users u on u.id = r.author_id where p.circle_id = ? order by r.created_at`, circleId), rituals: DB.q(`select count(*) as n from circle_rituals where circle_id = ?`, circleId)[0].n, intentions: DB.q(`select text from circle_intentions where circle_id = ?`, circleId), goals: DB.q(`select title, target from circle_goals where circle_id = ?`, circleId), buddies: DB.q(`select status from buddies where circle_id = ?`, circleId) } : null;
 

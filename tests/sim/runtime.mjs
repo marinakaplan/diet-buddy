@@ -73,6 +73,14 @@ export async function makeApp({ mode = 'test', route = null, stagingBase = 'http
       return { response: d.text, usage: { prompt_tokens: (d.usage || {}).in || 0, completion_tokens: (d.usage || {}).out || 0 } };
     } };
   }
+  // ספק חיצוני דרך סביבת הבדיקות (המפתח לא יוצא מ-Cloudflare; צריך BENCH_EXTERNAL=true שם ואישור)
+  if (mode === 'workers-ai-remote') env.__remoteCall = async (route, a) => {
+    const t0 = performance.now();
+    const r = await realFetch(stagingBase + '/api/admin/ai-run', { method: 'POST', headers: { 'content-type': 'application/json', cookie, origin: stagingBase }, body: JSON.stringify({ route, system: a.system, messages: a.messages, maxTokens: a.maxTokens, json: a.json, schema: a.schema }) });
+    const d = await r.json().catch(() => ({}));
+    if (!d.ok) { const e = new Error('remote ' + (d.reason || d.error || r.status)); e.code = 'remote'; throw e; }
+    return { text: d.text, usage: { in: (d.usage || {}).in || 0, out: (d.usage || {}).out || 0 }, latency: Math.round(performance.now() - t0), refusal: false };
+  };
   if (mode === 'external') { env.AI_PROVIDER = 'workers-ai'; env.OPENAI_API_KEY = process.env.OPENAI_API_KEY; env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY; env.GEMINI_API_KEY = process.env.GEMINI_API_KEY; }
   const worker = (await import('../../src/index.js')).default;
   const call = async (path, { method = 'GET', body, cookie: ck = '' } = {}) => {

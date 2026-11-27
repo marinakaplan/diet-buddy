@@ -65,6 +65,7 @@ export const parseRoute = (r) => { const i = String(r).indexOf(':'); return { pr
 export function available(env, route) {
   const { provider } = parseRoute(route);
   if (provider === 'workers-ai') return !!(env.AI && typeof env.AI.run === 'function');
+  if (typeof env.__remoteCall === 'function' && env.APP_ENV !== 'production') return true;   // סימולטור דרך סביבת הבדיקות
   return !!({ openai: env.OPENAI_API_KEY, anthropic: env.ANTHROPIC_API_KEY, google: env.GEMINI_API_KEY }[provider]);
 }
 export async function call(route, opts) {
