@@ -22,11 +22,11 @@ export async function facts(env, user, { days = 7 } = {}) {
   const from14 = addDays(today, -14);
   const [words, obs14, checkins, meals, sos, reviews, proactive, prof] = await Promise.all([
     all(env, `select k.id as kid, k.status, k.start_date, k.end_date, d.title, d.library_id,
-        sum(case when o.outcome = 'success' then 1 else 0 end) as kept, sum(case when o.outcome = 'miss' then 1 else 0 end) as missed,
+        sum(case when o.outcome = 'success' then 1 else 0 end) as kept, sum(case when (o.outcome = 'miss' and coalesce(o.resolve_reason,'') <> 'auto_unreported') then 1 else 0 end) as missed, sum(case when o.resolve_reason = 'auto_unreported' then 1 else 0 end) as unreported,
         sum(case when o.outcome = 'excused' then 1 else 0 end) as excused, sum(case when o.outcome is null and o.status <> 'cancelled' then 1 else 0 end) as open, count(o.id) as days
       from word_commitments k join word_definitions d on d.id = k.definition_id join daily_obligations o on o.commitment_id = k.id
       where k.user_id = ? and o.local_date between ? and ? and o.status <> 'cancelled' group by k.id`, user.id, from, to),
-    all(env, `select local_date, outcome from daily_obligations where user_id = ? and local_date between ? and ? and outcome in ('success','miss')`, user.id, from14, to),
+    all(env, `select local_date, outcome from daily_obligations where user_id = ? and local_date between ? and ? and (outcome = 'success' or (outcome = 'miss' and coalesce(resolve_reason,'') <> 'auto_unreported'))`, user.id, from14, to),
     all(env, `select local_date, mood, energy from coach_checkins where user_id = ? and local_date between ? and ?`, user.id, from, to),
     all(env, `select local_date, meal, hunger, created_at from meal_logs where user_id = ? and local_date between ? and ?`, user.id, from, to).catch(() => []),
     all(env, `select rule, created_at from safety_events where user_id = ? and stage = 'sos' and created_at > ?`, user.id, new Date(Date.now() - days * 86400000).toISOString()),
@@ -39,7 +39,7 @@ export async function facts(env, user, { days = 7 } = {}) {
   let kept = 0, total = 0;
   for (const w of words) {
     const n = (w.kept || 0) + (w.missed || 0); kept += w.kept || 0; total += n;
-    if (n) add(`c:${w.kid}`, `"${w.title}": עמדה ${w.kept} מתוך ${n} ימים${w.excused ? `, ${w.excused} ימים חריגים` : ''}${w.open ? `, ${w.open} בלי דיווח` : ''}.`, { kind: 'commitment', kid: w.kid, title: w.title, libraryId: w.library_id, kept: w.kept || 0, n, rate: n ? (w.kept || 0) / n : null });
+    if (n) add(`c:${w.kid}`, `"${w.title}": עמדה ${w.kept} מתוך ${n} ימים${w.excused ? `, ${w.excused} ימים חריגים` : ''}${(w.open || 0) + (w.unreported || 0) ? `, ${(w.open || 0) + (w.unreported || 0)} בלי דיווח (לא ידוע — לא כישלון)` : ''}.`, { kind: 'commitment', kid: w.kid, title: w.title, libraryId: w.library_id, kept: w.kept || 0, n, rate: n ? (w.kept || 0) / n : null });
   }
   add('total', total ? `בסך הכול עמדה במילה ב-${kept} מתוך ${total} ימים שדווחו.` : 'אין עדיין ימים שדווחו בתקופה הזו.', { kind: 'total', kept, n: total });
   // יום בשבוע (14 יום): רק כשיש מספיק נתונים
@@ -105,7 +105,7 @@ export async function recommend(env, user, { limit = 3 } = {}) {
   const hardText = hardFacts.map(i => i.text).join(' ');
   const total = f.facts.find(x => x.id === 'total');
   const struggling = total && total.n >= 4 && total.kept / total.n < 0.5;
-  const cands = MilaLibrary.CHALLENGES.filter(c => ['food', 'move'].includes(c.cat) && !have.has(c.id) && !avoidS.has(c.id));
+  const cands = MilaLibrary.CHALLENGES.filter(c => ['food', 'move'].includes(c.cat) && !c.retired && !have.has(c.id) && !avoidS.has(c.id));
   const scored = cands.map(c => {
     const meta = LIB_META[c.id] || { time: 'any', effort: 2 }; let score = 0; const why = [];
     if (focus && focus.picks.includes(c.id)) { score += 3; why.push(`זה בדיוק במיקוד שבחרת: ${focus.label}`); }
@@ -126,7 +126,7 @@ export async function buildStrategy(env, user) {
     contractOf(env, user.id), profileView(env, user.id), facts(env, user), recommend(env, user),
     first(env, `select focus, started_at from journeys where user_id = ? and status = 'active' order by started_at desc limit 1`, user.id),
     all(env, `select k.id, d.title, k.start_date, k.end_date from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status = 'active'`, user.id),
-    all(env, `select d.title, k.status, (select count(*) from daily_obligations o where o.commitment_id = k.id and o.outcome = 'success') as kept, (select count(*) from daily_obligations o where o.commitment_id = k.id and o.outcome in ('success','miss')) as n from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status in ('completed','ended_early') order by k.end_date desc limit 6`, user.id),
+    all(env, `select d.title, k.status, (select count(*) from daily_obligations o where o.commitment_id = k.id and o.outcome = 'success') as kept, (select count(*) from daily_obligations o where o.commitment_id = k.id and (o.outcome = 'success' or (o.outcome = 'miss' and coalesce(o.resolve_reason,'') <> 'auto_unreported'))) as n from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status in ('completed','ended_early') order by k.end_date desc limit 6`, user.id),
     all(env, `select id, local_date, time, kind, title from coach_plans where user_id = ? and local_date between ? and ? order by local_date`, user.id, today, addDays(today, 7)),
     first(env, `select data from weekly_reviews where user_id = ? order by week_start desc limit 1`, user.id),
   ]);
@@ -146,6 +146,11 @@ export async function buildStrategy(env, user) {
     insights: [...(w.learned || []), ...(w.patterns || [])].map(x => x.text).filter(Boolean).slice(0, 4),
     week: { plans: plans.map(p => ({ id: p.id, date: p.local_date, time: p.time, kind: p.kind, title: p.title })), focus: (w.focus && w.focus.text) || (rec.items[0] ? `להתחיל את "${rec.items[0].title}"` : null) },
     enough: f.enough,
+    // אסטרטגיה לאורך זמן: העדפות שאמרה, דפוסים מאושרים מול השערות, אירועים קרובים והזדמנויות לתמיכה חברתית
+    preferences: ['food', 'communication', 'allergies', 'cooking'].flatMap(k => (D[k] || []).filter(i => i.certainty === 'confirmed').slice(0, 2).map(i => i.text)).slice(0, 5),
+    patterns: { confirmed: (D.challenge || []).filter(i => i.certainty === 'confirmed').map(i => i.text).slice(0, 3), hypotheses: [...(D.challenge || []).filter(i => i.certainty !== 'confirmed').map(i => i.text), ...f.facts.filter(x => ['dow', 'mood_link', 'meals_late'].includes(x.kind)).map(x => x.text)].slice(0, 4) },
+    upcoming: plans.map(p => `${p.local_date}: ${p.title}`),
+    social: await all(env, `select (select count(*) from circle_memberships where user_id = ? and left_at is null) as circles, (select count(*) from buddies where (a_id = ? or b_id = ?) and status = 'active') as buddies`, user.id, user.id, user.id).then(r => r[0] || {}).catch(() => ({})),
     decisions: await decisions(env, user.id, 8),
     openQuestions: [...(await all(env, `select text from open_threads where user_id = ? and resolved_at is null order by created_at limit 4`, user.id).catch(() => [])).map(t => t.text), ...prof.domains.filter(d => !d.items.length && ['why', 'challenge', 'routine', 'work', 'sleep'].includes(d.key)).slice(0, 2).map(d => `עוד לא ידוע: ${d.label}`)].slice(0, 5),
     adjustments: [...f.facts.filter(x => x.kind === 'contradiction').map(x => ({ text: 'להתאים את השעה של האתגר למה שסיפרה', why: x.text })), ...f.facts.filter(x => x.kind === 'commitment' && x.n >= 4 && x.rate < 0.4).map(x => ({ text: `להקטין או להחליף את "${x.title}"`, why: x.text }))].slice(0, 3),
@@ -178,7 +183,7 @@ export const MISS_REASONS = { time: 'אין לי זמן לזה', energy: 'אין
 export async function dueReview(env, user) {
   const today = localDate(user.timezone);
   const rows = await all(env, `select k.id, d.title, d.library_id, count(o.id) as misses from word_commitments k join word_definitions d on d.id = k.definition_id join daily_obligations o on o.commitment_id = k.id
-    where k.user_id = ? and k.status = 'active' and o.outcome = 'miss' and o.local_date between ? and ? and not exists (select 1 from commitment_reviews r where r.commitment_id = k.id)
+    where k.user_id = ? and k.status = 'active' and o.outcome = 'miss' and coalesce(o.resolve_reason,'') <> 'auto_unreported' and o.local_date between ? and ? and not exists (select 1 from commitment_reviews r where r.commitment_id = k.id)
     group by k.id having count(o.id) >= 3 order by misses desc limit 1`, user.id, addDays(today, -7), today);
   return rows[0] || null;
 }
@@ -213,9 +218,14 @@ export async function recordDecision(env, user, d) {
 /* מה הנתונים אומרים על החלטה (בלי לקבוע במקומה — היא מאשרת בשיחה) */
 export async function decisionEvidence(env, user, dec) {
   if (!dec.ref) return { n: 0, kept: 0, text: 'אין מדד אוטומטי להחלטה הזו' };
-  const r = await first(env, `select sum(case when outcome = 'success' then 1 else 0 end) as kept, sum(case when outcome in ('success','miss') then 1 else 0 end) as n from daily_obligations where commitment_id = ? and local_date >= ?`, dec.ref, dec.created_at.slice(0, 10));
+  const r = await first(env, `select sum(case when outcome = 'success' then 1 else 0 end) as kept, sum(case when outcome = 'success' or (outcome = 'miss' and coalesce(resolve_reason,'') <> 'auto_unreported') then 1 else 0 end) as n from daily_obligations where commitment_id = ? and local_date >= ?`, dec.ref, dec.created_at.slice(0, 10));
   const n = r.n || 0, kept = r.kept || 0;
-  return { n, kept, rate: n ? kept / n : null, text: n ? `מאז ההחלטה: ${kept} מתוך ${n} ימים` : 'עוד לא היו ימים לבדוק' };
+  // האם זה עוזר — לא רק האם עמדה: מצב רוח ואנרגיה בבדיקה היומית, שבוע לפני ההחלטה מול מאז
+  const start = dec.created_at.slice(0, 10); const wb = async (from, to) => first(env, `select avg(mood) as m, avg(energy) as e, count(*) as c from coach_checkins where user_id = ? and local_date >= ? and local_date < ?`, user.id, from, to);
+  const [before, after] = await Promise.all([wb(addDays(start, -7), start), wb(start, addDays(localDate(user.timezone), 1))]).catch(() => [null, null]);
+  const delta = before && after && before.c >= 2 && after.c >= 2 ? Math.round(((after.m || 0) - (before.m || 0)) * 10) / 10 : null;
+  const feel = delta == null ? '' : delta >= 0.5 ? '; מצב הרוח בבדיקה היומית השתפר' : delta <= -0.5 ? '; מצב הרוח בבדיקה היומית ירד' : '; מצב הרוח בערך אותו דבר';
+  return { n, kept, rate: n ? kept / n : null, moodDelta: delta, text: (n ? `מאז ההחלטה: ${kept} מתוך ${n} ימים שדווחו` : 'עוד לא היו ימים מדווחים לבדוק') + feel };
 }
 export async function setDecisionOutcome(env, user, id, outcome, note) {
   if (!['helped', 'not_helped', 'unclear', 'cancelled'].includes(outcome)) return;

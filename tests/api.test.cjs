@@ -185,7 +185,7 @@ const invariants = async (c) => {
     await C.fail('createPersonalWord', { libraryId: 'nope', startDate: today() }, 'VALIDATION');
     const r = await C.ok('createPersonalWord', { libraryId: 'food_no_delivery', title: 'זבל', rule: 'זבל', circleId: c2, startDate: today(), reward: ' ספר חדש ' });
     const s = await C.state(); const d = s.wordDefs[r.defId]; const k = s.commitments[r.commitmentId];
-    assert.strictEqual(d.title, 'בלי להזמין אוכל'); assert.strictEqual(d.libraryId, 'food_no_delivery'); assert.strictEqual(d.category, 'food'); assert.strictEqual(d.circleId, c2);
+    assert.strictEqual(d.title, 'ארוחת ערב מתוכננת מראש'); assert.strictEqual(d.libraryId, 'food_no_delivery'); assert.strictEqual(d.category, 'food'); assert.strictEqual(d.circleId, c2);
     assert.strictEqual(k.reward, 'ספר חדש'); assert.strictEqual(k.rewardShared, false);
     await C.ok('createPersonalWord', { libraryId: 'hab_coffee_home', circleId: c2, startDate: today() });
     await C.ok('createPersonalWord', { libraryId: 'hab_read_10', circleId: c2, startDate: today() });
@@ -216,7 +216,7 @@ const invariants = async (c) => {
     const tokBad = (await C.ok('createInvite', { circleId: c2, kind: 'hack', libraryId: 'nope' })).token;
     await D.login(`d.${stamp}@test.mila`, 'מאיה'); await D.profile('מאיה');
     const p1 = await D.ok('previewInvite', { token: tokCompete }); assert.strictEqual(p1.kind, 'compete'); assert.strictEqual(p1.message, 'בואי תבחרי גם. נראה מי מתמידה יותר.');
-    const p2 = await D.ok('previewInvite', { token: tokSame }); assert.strictEqual(p2.kind, 'same'); assert.strictEqual(p2.libraryId, 'food_no_delivery'); assert.strictEqual(p2.challenge.title, 'בלי להזמין אוכל');
+    const p2 = await D.ok('previewInvite', { token: tokSame }); assert.strictEqual(p2.kind, 'same'); assert.strictEqual(p2.libraryId, 'food_no_delivery'); assert.strictEqual(p2.challenge.title, 'ארוחת ערב מתוכננת מראש');
     const p3 = await D.ok('previewInvite', { token: tokBad }); assert.strictEqual(p3.kind, 'follow'); assert.strictEqual(p3.libraryId, null);
     await D.ok('acceptInvite', { token: tokCompete });
     const s = await D.state(); assert.strictEqual(s.memberships.filter(m => m.circleId === c2).length, 2); assert.strictEqual(Object.values(s.obligations).filter(o => o.userId === s.me).length, 0, 'הצטרפות לתחרות לא יוצרת התחייבות בלי אישור');
@@ -256,7 +256,7 @@ const invariants = async (c) => {
     // הצצה להזמנה בלי חשבון: שם פרטי של המזמינה, שם הקבוצה וההודעה; בלי מזהים, בלי אימייל
     const tMsg = (await C.ok('createInvite', { circleId: c2, kind: 'same', libraryId: 'food_no_delivery', message: 'בואי איתי' })).token;
     const peek = (await anon.req(`/api/invite/peek?token=${tMsg}`)).data;
-    assert.strictEqual(peek.ok, true); assert.strictEqual(peek.inviter.name, 'דנה'); assert.strictEqual(peek.circleName, 'ליגה'); assert.strictEqual(peek.message, 'בואי איתי'); assert.strictEqual(peek.kind, 'same'); assert.strictEqual(peek.wordTitle, 'בלי להזמין אוכל');
+    assert.strictEqual(peek.ok, true); assert.strictEqual(peek.inviter.name, 'דנה'); assert.strictEqual(peek.circleName, 'ליגה'); assert.strictEqual(peek.message, 'בואי איתי'); assert.strictEqual(peek.kind, 'same'); assert.strictEqual(peek.wordTitle, 'ארוחת ערב מתוכננת מראש');
     assert.ok(!JSON.stringify(peek).includes('@') && !peek.inviter.id && !peek.circleId, 'בלי מזהים ובלי אימייל');
     assert.strictEqual((await anon.req('/api/invite/peek?token=ZZZZZZ')).data.ok, false);
     assert.strictEqual((await anon.req('/api/invite/peek?token=' + encodeURIComponent("' or 1=1"))).data.ok, false);

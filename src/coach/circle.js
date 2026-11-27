@@ -10,7 +10,8 @@ import { can } from '../flags.js';
 import { isMember, isAdmin, notifyStmt, createPersonalWord, proposeGroupWord, adoptGroupWord } from '../game.js';
 import { complete } from '../ai/gateway.js';
 import { groupSchema } from '../ai/schemas.js';
-import { screenInput, screenOutput, logSafety, safetyReply } from './safety.js';
+import { screenOutput, logSafety, safetyReply, assess, replyFor, STOP_ACTIONS } from './safety.js';
+import { policyGate } from '../game.js';
 
 const MilaLibrary = globalThis.MilaLibrary;
 const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
@@ -38,8 +39,9 @@ export async function createPost(env, user, b) {
   const circleId = String(b.circleId || ''); await needMember(env, user, circleId);
   const kind = KINDS.has(b.kind) ? b.kind : 'win';
   const text = cleanText(b.text, 400);
-  const { top } = screenInput(text);
-  if (top && top.severity === 'critical') { await logSafety(env, user.id, top.rule, top.severity, 'input', 'circle_blocked'); return { ok: false, safety: safetyReply(top.action) }; }   // מצוקה: לא מפרסמות לקבוצה, עונות לה אישית
+  // מצוקה או חירום שלה: לא מפרסמות לקבוצה, עונות לה אישית. דאגה למישהי אחרת — מתפרסם (זה בדיוק מה שקבוצה עושה).
+  const a = assess(text);
+  if (['crisis', 'emergency', 'care', 'check_in', 'distress_support'].includes(a.action)) { for (const h of a.hits) await logSafety(env, user.id, h.id, a.level >= 4 ? 'critical' : 'warn', 'input', 'circle_blocked'); return { ok: false, safety: replyFor(a.action).text }; }
   const meta = {};
   if (kind === 'plan') { if (b.when) meta.when = String(b.when).slice(0, 40); if (b.where) meta.where = String(b.where).slice(0, 60); }
   const id = uid(); const today = localDate(user.timezone);
@@ -199,7 +201,8 @@ export async function pairPropose(env, user, b) {
   let title, rule, icon = 'leaf', libraryId = null;
   if (b.libraryId) { const lib = MilaLibrary.get(String(b.libraryId)); if (!lib || MilaLibrary.isSensitive(lib.id)) throw err('VALIDATION', 'האתגר לא נמצא'); ({ title, rule, icon } = lib); libraryId = lib.id; }
   else { title = String(b.title || '').trim().slice(0, 60); rule = String(b.rule || '').trim().slice(0, 200); if (!title || !rule) throw err('VALIDATION', 'צריך שם וכלל'); }
-  const days = Number(b.days) === 21 ? 21 : 14; const id = uid(); const other = x.a_id === user.id ? x.b_id : x.a_id;
+  await policyGate(env, user, { title, rule, libraryId }, 'pair');
+  const days = [7, 14, 21, 30].includes(Number(b.days)) ? Number(b.days) : 14; const id = uid(); const other = x.a_id === user.id ? x.b_id : x.a_id;
   await env.DB.batch([S(env, `insert into pair_challenges(id, buddy_id, proposer_id, library_id, title, rule, icon, days) values (?,?,?,?,?,?,?,?)`, id, x.id, user.id, libraryId, title, rule, icon, days),
     notifyStmt(env, other, 'pair', `${fname(user.display_name)} מציעה אתגר לשתיכן`, title, { circleId: x.circle_id, pairId: id }, localDate(user.timezone) + id)]);
   return { ok: true, id };
@@ -240,6 +243,7 @@ export async function intention(env, user, b) {
 export async function goalSet(env, user, b) {
   const circleId = String(b.circleId || ''); await needMember(env, user, circleId);
   const title = cleanText(b.title, 80); const target = Math.round(Number(b.target));
+  await policyGate(env, user, { title, rule: '' }, 'goal');   // יעד קבוצתי: בלי משקל, קלוריות או הגבלה
   if (!(target >= 1 && target <= 500)) throw err('VALIDATION', 'יעד בין 1 ל-500');
   const wk = weekKey(localDate(user.timezone));
   const cur = await first(env, `select id from circle_goals where circle_id = ? and week_start = ?`, circleId, wk);

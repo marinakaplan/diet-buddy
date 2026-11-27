@@ -109,7 +109,7 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   console.log('5b. ב בוחרת 2 אתגרים מהספרייה עם ״אם אצליח, אני…״ (מסך הבחירה בממשק)');
   await b.page.evaluate(() => App.openPick());
   await b.page.waitForSelector('text=אז במה את מתחילה?', { timeout: 20000 }); await shot(b, '05b-b-pick');
-  await b.page.click('text=בלי להזמין אוכל'); await b.page.click('text=8 כוסות מים ביום');
+  await b.page.click('text=ארוחת ערב מתוכננת מראש'); await b.page.click('text=מים בהישג יד');
   await b.page.waitForSelector('text=2 מתוך 3 נבחרו', { timeout: 10000 }); await shot(b, '05c-b-pick-selected');
   await b.page.click('text=בחרתי. מה הלאה?');
   await b.page.waitForSelector('text=אם אצליח, אני…', { timeout: 10000 });

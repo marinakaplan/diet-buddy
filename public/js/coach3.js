@@ -221,7 +221,8 @@ const MilaCoach3 = (() => {
       ${item ? `<div class="card co-eval"><div class="tiny muted">${esc(item.label)}</div><div class="small co-eval-ctx">${MilaCoach.nl(item.context)}</div>
         ${Object.entries(item.answers).map(([k, a]) => `<div class="co-eval-a"><div class="tiny bold">${esc(k)}</div><div class="small">${MilaCoach.nl(a)}</div><button class="btn soft xs" onclick="MilaCoach3.rate('${item.id}', '${k}')">זו הטובה ביותר</button></div>`).join('')}
         <button class="btn text xs" onclick="MilaCoach3.rate('${item.id}', null)">אין טובה / לדלג</button></div>` : '<div class="tiny muted">אין פריטים שמחכים לדירוג.</div>'}
-      ${(cc.evals || []).length ? tbl(['ריצת השוואה', 'מתי'], cc.evals.map(e => [esc(e.label), esc(String(e.at).slice(0, 10))])) : ''}`;
+      ${(cc.evals || []).length ? tbl(['ריצת השוואה', 'מתי'], cc.evals.map(e => [esc(e.label), esc(String(e.at).slice(0, 10))])) : ''}
+      ${typeof MilaReview !== 'undefined' ? MilaReview.adminTools() : ''}`;
   }
   async function provider(p, off) { const cur = new Set(cc.providers.disabled); off ? cur.add(p) : cur.delete(p); try { await Api.call('admin/providers', { method: 'POST', body: { disabled: [...cur] } }); cc = null; U().render(); } catch (e) { U().fail(e); } }
   function rollback(id) { U().confirmSheet({ title: 'לחזור לניתוב הזה?', sub: 'השינוי נרשם בהיסטוריה, ואפשר לחזור שוב.', okText: 'לחזור', onOk: async () => { await Api.call('admin/routesRollback', { method: 'POST', body: { id } }); U().closeSheet(true); cc = null; U().render(); } }); }

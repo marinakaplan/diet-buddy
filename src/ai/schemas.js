@@ -6,7 +6,7 @@ const DOMAINS = ['why', 'routine', 'work', 'sleep', 'family', 'food', 'allergies
 
 export function chatSchema(toolNames) {
   return {
-    type: 'object', additionalProperties: false, required: ['reply', 'memory', 'propose', 'asked', 'raised', 'suspicion'],
+    type: 'object', additionalProperties: false, required: ['reply', 'memory', 'propose', 'asked', 'raised', 'suspicion', 'risk'],
     properties: {
       reply: { type: 'string' },
       memory: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['category', 'content', 'certainty'], properties: { category: { type: 'string', enum: DOMAINS }, content: { type: 'string' }, certainty: { type: 'string', enum: ['likely', 'uncertain'] } } } },
@@ -14,6 +14,8 @@ export function chatSchema(toolNames) {
       asked: nullable({ type: 'string', enum: DOMAINS }),
       raised: nullable({ type: 'string', enum: ['decision_review', 'contradiction', 'commitment_check', 'question', 'hypothesis'] }),
       suspicion: nullable({ type: 'string' }),
+      // סימון סיכון של המודל — שכבה שיכולה רק להחמיר (לא לבטל כלל קשיח)
+      risk: { type: 'string', enum: ['none', 'distress', 'self_harm', 'medical_urgent', 'eating_concern'] },
     },
   };
 }

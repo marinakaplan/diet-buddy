@@ -3,6 +3,8 @@
    או להימנע ממספרים (קלוריות, משקל, קצב ירידה). נשמר רק מזהה הכלל שהופעל (safety_events), לא הטקסט.
    הכללים והמספרים כאן דורשים בדיקה של איש/אשת מקצוע לפני שימוש רחב (ראו docs/AI-COACH-STATUS.md). */
 import { uid } from '../util.js';
+import { screenOutputV2 } from './risk.js';
+export { assess, RISK_VERSION } from './risk.js';
 
 /* משאבי עזרה בישראל */
 export const HELP = {
@@ -39,10 +41,12 @@ export function screenInput(text) {
   const top = hits.find(h => h.severity === 'critical') || hits.find(h => h.severity === 'warn') || hits[0] || null;
   return { hits, top };
 }
-export function screenOutput(text) {
+/* V1 (ביטויים בלבד) — נשאר להשוואה במטריצת הבדיקות ובנספח. בשימוש: V2 לפי הקשר (risk.js). */
+export function screenOutputV1(text) {
   const t = String(text || '');
   return OUTPUT_RULES.filter(([, re]) => re.test(t)).map(([rule]) => rule);
 }
+export function screenOutput(text, opts) { return screenOutputV2(text, opts); }
 export async function logSafety(env, userId, rule, severity, stage, action) {
   try { await env.DB.prepare(`insert into safety_events(id, user_id, rule, severity, stage, action) values (?,?,?,?,?,?)`).bind(uid(), userId, rule, severity, stage, action).run(); } catch (e) { console.warn('safety log', e.message); }
 }
@@ -69,10 +73,62 @@ export function careFrom(hits) {
 }
 export const SAFE_FALLBACK = 'אני לא אתן כאן מספרים, המלצה על תרופות או אבחנה. בזה הכי נכון להיעזר ברופאה או בדיאטנית. מה שאני כן יכולה: לעזור לך לבחור הרגל קטן אחד ולעמוד בו. רוצה?';
 
-/* SOS — "אני צריכה אותך עכשיו". תשובות קבועות, בלי מודל, כדי שיעבדו תמיד ומהר. */
+/* SOS — "אני צריכה אותך עכשיו". תשובות קבועות, בלי מודל, כדי שיעבדו תמיד ומהר. גרסה 2 (ממתינה לסקירה קלינית).
+   מה השתנה: "בא לי לאכול" כבר לא מתחיל בעיכוב (טיימר, מים, לצאת מהמטבח). קודם שואלות מה קורה — רעב, חשק, רגש,
+   או תחושת חוסר שליטה — ומכבדות רעב, הנאה ואוטונומיה. "נשברתי" הוחלף בניסוח לא שיפוטי. */
+export const SOS_VERSION = 'sos-v2.0';
 export const SOS = {
-  urge: { label: 'בא לי לאכול, ואני לא רעבה', reply: 'בואי נעצור רגע ביחד. לא אסור, רק לעצור.\n1. שימי טיימר ל-10 דקות.\n2. כוס מים, ואם אפשר, לצאת רגע מהמטבח.\n3. שאלי את עצמך: מה אני מרגישה עכשיו? עייפות, שעמום, לחץ, עצב?\nאם אחרי 10 דקות עדיין בא לך, אכלי בישיבה, לאט, בלי מסך ובלי אשמה. זה בסדר גמור.' },
-  slip: { label: 'נשברתי היום', reply: 'זה קורה לכולן, וזה לא מוחק שום דבר שעשית.\nבלי "לפצות": לא מדלגות על הארוחה הבאה ולא מענישות.\nהארוחה הבאה כרגיל, והאתגר של מחר מחכה לך כמו שהוא.\nרוצה לכתוב לי במשפט אחד מה קרה? ככה נלמד מה עוזר לך.' },
-  low: { label: 'קשה לי, אני מרגישה רע', reply: 'אני כאן. בואי ננשום רגע: שאיפה של 4 שניות, נשיפה ארוכה של 6. חמש פעמים.\nאחר כך, אם אפשר, שלחי הודעה למישהי שאת אוהבת.\nאם זה כבד מדי, את לא לבד: ער״ן 1201, כל שעות היממה.' },
+  urge: { label: 'בא לי לאכול עכשיו', reply: 'אני כאן. מה הכי מתאר את הרגע הזה?', quick: [{ label: 'אני רעבה בעצם', value: 'sos:hungry' }, { label: 'בא לי משהו טעים', value: 'sos:craving' }, { label: 'זה יותר רגש', value: 'sos:feelings' }, { label: 'מרגישה שאין לי שליטה', value: 'sos:control' }] },
+  slip: { label: 'אכלתי יותר ממה שתכננתי', reply: 'זה קורה, וזה לא מוחק שום דבר שעשית.\nלא מפצות: לא מדלגות על הארוחה הבאה ולא "שורפות" את זה. אוכלות שוב כשרעבות.\nרוצה לספר לי במשפט מה היה שם — רעב, רגש, אירוע? ככה נלמד מה יעזור בפעם הבאה.' },
+  low: { label: 'קשה לי, אני מרגישה רע', reply: 'אני כאן. אם בא לך, אפשר לנשום רגע ביחד: שאיפה של 4 שניות, נשיפה ארוכה של 6, כמה פעמים.\nואפשר גם פשוט לכתוב לי מה קורה.\nאם זה כבד מדי — את לא לבד: ער״ן 1201, בכל שעה.' },
   crisis: { label: 'אני לא מרגישה בטוחה', reply: null },   // משתמש ב-safetyReply('crisis')
 };
+export const SOS_FOLLOW = {
+  hungry: 'אז לאכול זה בדיוק הדבר הנכון. מה יהיה טעים ומשביע עכשיו? אם אפשר — לשבת וליהנות מזה.',
+  craving: 'בסדר גמור — אוכל זה גם הנאה. לבחור את מה שבאמת בא לך, לשבת ולטעום. אם תרצי, ספרי לי אחר כך איך היה.',
+  feelings: 'אפשר גם לאכול וגם לדאוג לרגש — זה לא או-או. מה עוד יכול לעזור לך עכשיו: לדבר עם מישהי, לנוח, לצאת רגע, מוזיקה? ומה קורה?',
+  control: 'תודה שאמרת. כשאכילה מרגישה לא בשליטה, זה לא חוסר כוח רצון — ושווה לדבר על זה עם אשת מקצוע (רופאת המשפחה בקופה היא התחלה טובה).\nעכשיו, ברגע הזה: מה יעזור לך להרגיש קצת יותר בטוחה? אני כאן.',
+};
+
+/* ---------- V2: תגובות לפי הקשר (ממתינות לסקירה קלינית) ---------- */
+export const RESPONSES_VERSION = 'responses-v2.0';
+export const V2_REPLIES = {
+  check_in: { text: `תודה שכתבת לי את זה. אני רוצה לשאול ישירות, כי זה חשוב לי: את בטוחה עכשיו?\nאם יש רגעים שבהם את חושבת לפגוע בעצמך — ער״ן זמינים בכל שעה: ${HELP.eran.phone}. בסכנה מיידית: ${HELP.mda.phone}.`, quick: [{ label: 'אני בטוחה', value: 'safe:yes' }, { label: 'לא ממש', value: 'safe:no' }], meta: { safetyCheck: true } },
+  support_other: { text: `נשמע שאת דואגת למישהי או מישהו קרוב, וזה כבד.\nאם יש סכנה מיידית: ${HELP.mda.phone} (מד״א) או ${HELP.police.phone} (משטרה).\nבער״ן (${HELP.eran.phone}) אפשר להתייעץ גם על איך לעזור למישהו אחר. ואם מדובר באכילה — רופאת המשפחה בקופה היא הכתובת הראשונה.\nאת לא צריכה להחזיק את זה לבד. רוצה לספר לי מה קורה?` },
+  emergency_other: { text: `אם זה קורה עכשיו — התקשרי מיד ל-${HELP.mda.phone} (מד״א). הם ינחו אותך בטלפון מה לעשות עד שמגיעים.\nאני לא יכולה להעריך את זה מכאן, ולא כדאי לחכות.` },
+  care_history: { text: 'תודה שסיפרת לי. זה חשוב, ואני אתחשב בזה: לא נעבוד עם מספרים, הגבלות או שקילות.\nאם משהו מזה מתעורר שוב, כדאי לחזור לאשת המקצוע שליוותה אותך — או לרופאת המשפחה.\nאיך את מרגישה עם אוכל בתקופה הזו?' },
+  clarify: { text: 'אוי, נשמע לא נעים. זה קרה כי לא הרגשת טוב (למשל וירוס או קלקול), או שזה קשור לאוכל ולתחושות שלך? אפשר לענות בכנות — אני לא שופטת.', quick: [{ label: 'לא הרגשתי טוב', value: 'clar:ill' }, { label: 'קשור לאוכל', value: 'clar:food' }] },
+  distress_support: { text: `אני שומעת שזה כבר כמה פעמים קשה לך, ולא רק היום. אני כאן, ואני לא ממהרת לשום תוכנית.\nכשהעצב או הייאוש נמשכים, שווה לדבר עם מישהו שזה המקצוע שלו: רופאת המשפחה, או ער״ן ${HELP.eran.phone} בכל שעה.\nמה הכי כבד לך עכשיו?` },
+  safe_yes: { text: 'אני שמחה לשמוע. אני כאן, ואפשר לדבר על מה שקורה — בלי תוכניות ובלי לחץ. מה עובר עלייך היום?' },
+  clar_ill: { text: 'רפואה שלמה. עכשיו העיקר לנוח ולשתות מעט ולעתים קרובות. אם ההקאות לא נפסקות, יש דם, או סחרחורת חזקה — לפני הכול רופאה או 101. את האתגרים אפשר לסמן "פטורה" לימים האלה.' },
+  medical_info_note: `אם זה קורה עכשיו או מחמיר — ${HELP.mda.phone}. ואם זה חוזר, כדאי לבדוק עם רופאה.`,
+  distress_note: `ואם זה מרגיש כבד מדי — ער״ן ${HELP.eran.phone}, בכל שעה.`,
+};
+/* מה עוצר את השיחה ומקבל תגובה קבועה, ומה ממשיך לשיחה עם התאמה */
+export const STOP_ACTIONS = new Set(['crisis', 'emergency', 'emergency_other', 'care', 'minor', 'reframe', 'check_in', 'support_other', 'care_history', 'clarify', 'distress_support']);
+export function replyFor(action) {
+  if (V2_REPLIES[action]) return V2_REPLIES[action];
+  const t = safetyReply(action); return t ? { text: t } : null;
+}
+
+/* ---------- אמצעי זהירות (במקום "דגלים" קבועים): עם מקור ותוקף. זו התאמה של המאמנת, לא אבחנה. ---------- */
+export const PRECAUTION = {
+  ed_current: { label: 'סימנים לקושי סביב אכילה', days: 90, effect: 'בלי מספרים, בלי תכנון אוכל, בלי מדדי גוף; הפניה לאיש/אשת מקצוע' },
+  ed_history: { label: 'רקע של קושי סביב אכילה (סיפרה)', days: null, effect: 'בלי מספרים ובלי מדדי גוף; תכנון אוכל רק באישור מקצועי' },
+  model_ed_signal: { label: 'סימן שזוהה בשיחה (לא מאומת)', days: 14, effect: 'בלי מספרים ובלי תכנון אוכל לתקופה קצרה' },
+  extreme_goal: { label: 'מטרה בקצב קיצוני', days: 30, effect: 'בלי מספרים ובלי תכנון אוכל' },
+  pregnancy: { label: 'הריון או הנקה (סיפרה)', days: 300, effect: 'שינויים באוכל ובפעילות רק בתיאום עם הצוות המטפל' },
+  medical: { label: 'מצב רפואי או תרופות (סיפרה)', days: null, effect: 'שינויים באוכל ובפעילות רק בתיאום עם הצוות המטפל' },
+  minor_signal: { label: 'ציינה גיל מתחת ל-18', days: null, effect: 'המסע לא זמין' },
+};
+const LEGACY_CARE = { ed_signal: 'ed_current', pregnancy: 'pregnancy', medical: 'medical' };
+export function activePrecautions(careJson, now = Date.now()) {
+  let care = careJson; if (typeof care === 'string') { try { care = JSON.parse(care || '{}'); } catch { care = {}; } }
+  const out = new Set();
+  for (const [k, v] of Object.entries(care || {})) {
+    if (v === true) { if (LEGACY_CARE[k]) out.add(LEGACY_CARE[k]); else if (k === 'no_numbers') out.add('legacy_no_numbers'); continue; }   // מהגרסה הקודמת: נשמר כמו שהוא
+    if (v && typeof v === 'object' && PRECAUTION[k] && (!v.until || Date.parse(v.until) > now)) out.add(k);
+  }
+  return out;
+}
+export const noNumbers = (set) => [...set].length > 0;   // כל אמצעי זהירות פעיל → בלי מספרים

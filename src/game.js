@@ -4,6 +4,9 @@
 import '../public/js/library.js';   // קובע globalThis.MilaLibrary (UMD; הקובץ משותף עם הדפדפן)
 const MilaLibrary = globalThis.MilaLibrary;
 import { coachDeleteStmts, coachExport } from './coach/engine.js';
+import { checkChallenge } from './coach/challenge-policy.js';
+export const DURATIONS = [1, 7, 14, 21, 30];
+import { activePrecautions } from './coach/safety.js';
 import { err, uid, nowISO, localDate, addDays, diffDays, isValidDate, windowOf, ROUND_DAYS, DAILY_CAP, MAX_EXCUSES, CORRECTION_MS, GRACE_HOUR, sha256hex, inviteCode, cleanName } from './util.js';
 
 const ACH = {
@@ -101,11 +104,21 @@ async function runBatch(env, stmts) {
 }
 
 /* ---------- מילים ---------- */
+/* מדיניות אתגרים — בשרת, לכל מקור (אישי, קבוצה, זוגי, יעד). אתגר מהספרייה: רק אם לא הוסר. ראו src/coach/challenge-policy.js */
+export async function policyGate(env, user, { title, rule, libraryId }, context) {
+  if (libraryId) { if (MilaLibrary.isRetired && MilaLibrary.isRetired(libraryId)) throw err('RETIRED', 'האתגר הזה כבר לא זמין לבחירה. יש בספרייה גרסה חיובית וגמישה יותר.', 409); }
+  let precautions = new Set();
+  try { const p = await first(env, `select care from coach_profiles where user_id = ?`, user.id); precautions = activePrecautions(p && p.care); } catch (e) { /* לפני 0010 */ }
+  const r = checkChallenge({ title, rule }, { context, precautions });
+  if (!r.allowed) throw err('CHALLENGE_POLICY', r.hint, 422, { reasons: r.reasons, verdict: r.verdict });
+  return r;
+}
 export async function createPersonalWord(env, user, b) {
   // אתגר מהספרייה: הכותרת, הכלל והאייקון נלקחים מהספרייה (מזהה יציב), לא מהלקוח
   let lib = null;
   if (b.libraryId) { lib = MilaLibrary.get(String(b.libraryId)); if (!lib) throw err('VALIDATION', 'האתגר לא נמצא בספרייה'); }
   const { title, rule } = validateWord(lib ? lib.title : b.title, lib ? lib.rule : b.rule);
+  await policyGate(env, user, { title, rule, libraryId: lib && lib.id }, b.__context || 'manual');
   const today = localDate(user.timezone);
   if (b.startDate != null && !isValidDate(b.startDate)) throw err('VALIDATION', 'תאריך ההתחלה לא תקין');
   const start = b.startDate || today;
@@ -124,7 +137,7 @@ export async function createPersonalWord(env, user, b) {
   const reward = String(b.reward || '').trim().slice(0, 80) || null;
   const rewardShared = reward && b.rewardShared === true ? 1 : 0;
   // אורך האתגר: 14 יום כברירת מחדל, או 21 יום אם נבחר (אתגר משלי)
-  const days = Number(b.days) === 21 ? 21 : ROUND_DAYS;
+  const days = DURATIONS.includes(Number(b.days)) ? Number(b.days) : ROUND_DAYS;   // פעולה חד-פעמית, ניסוי של שבוע, 14/21, או הרגל של חודש
   const cap = await capInfo(env, user.id, start, days);
   if (!cap.ok) throw err('CAP', 'כבר יש לך 3 אתגרים בימים האלה', 409, { cap });
   const did = uid(); const end = addDays(start, days - 1);
@@ -160,6 +173,7 @@ export async function proposeGroupWord(env, user, b) {
   if (!(await isMember(env, c.id, user.id))) throw err('FORBIDDEN', 'את לא חברה בקבוצה הזו', 403);
   if (c.who_can_propose === 'admins' && !(await isAdmin(env, c.id, user.id))) throw err('FORBIDDEN', 'בקבוצה הזו רק מנהלות פותחות אתגר משותף', 403);
   const { title, rule } = validateWord(b.title, b.rule);
+  await policyGate(env, user, { title, rule, libraryId: b.libraryId || null }, 'group');   // בקבוצה: רק ניסוח חיובי וגמיש
   const today = localDate(user.timezone);
   if (b.startDate != null && !isValidDate(b.startDate)) throw err('VALIDATION', 'תאריך ההתחלה לא תקין');
   const start = b.startDate || today;
@@ -230,7 +244,9 @@ function resolveStmts(env, o, d, outcome, reason, actorId, at, note) {
     S(env, `insert into resolution_history(id, obligation_id, from_state, to_state, reason, actor_id, created_at) select ?, id, ?, ?, ?, ?, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), o.status, statusOf(outcome), reason, actorId, at, o.id, at),
   ];
   if (outcome !== 'excused') stmts.push(S(env, `insert into virtual_ledger(id, obligation_id, user_id, definition_id, circle_id, transaction_type, amount, resolution_no, local_date, created_at) select ?, id, user_id, ?, ?, ?, 1, resolution_no, local_date, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), d.id, d.circle_id, ledgerType(outcome, d.circle_id), at, o.id, at));
-  if (d.circle_id && d.visibility !== 'private' && reason === 'self_report') stmts.push(S(env, `insert into social_events(id, circle_id, actor_id, type, payload) select ?, ?, ?, ?, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), d.circle_id, o.user_id, outcome === 'success' ? 'day_success' : outcome === 'miss' ? 'day_miss' : 'day_excused', JSON.stringify({ title: d.title, defId: d.id, date: o.local_date }), o.id, at));
+  // פספוס באתגר אוכל לא מתפרסם בקבוצה (בלי חשיפה פומבית סביב אכילה). הדיווח עצמו והספר נשמרים כרגיל.
+  const foodMiss = outcome === 'miss' && (String(d.library_id || '').startsWith('food_') || d.category === 'food');
+  if (d.circle_id && d.visibility !== 'private' && reason === 'self_report' && !foodMiss) stmts.push(S(env, `insert into social_events(id, circle_id, actor_id, type, payload) select ?, ?, ?, ?, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), d.circle_id, o.user_id, outcome === 'success' ? 'day_success' : outcome === 'miss' ? 'day_miss' : 'day_excused', JSON.stringify({ title: d.title, defId: d.id, date: o.local_date }), o.id, at));
   return stmts;
 }
 
@@ -678,6 +694,8 @@ export async function deleteAccount(env, user) {
       S(env, `update circle_posts set text = 'נמחק', meta = '{}', deleted_at = ? where author_id = ?`, nowISO(), user.id),
       S(env, `delete from circle_replies where author_id = ?`, user.id), S(env, `delete from circle_rsvps where user_id = ?`, user.id),
       S(env, `delete from buddies where a_id = ? or b_id = ?`, user.id, user.id)] : []),
+    // מרכז הסקירה: חשבון שנמחק לא נשאר סוקרת פעילה (ההחלטות שכבר נתנה נשארות לתיעוד, עם השם והתפקיד שלה)
+    ...(await first(env, `select 1 as x from sqlite_master where type = 'table' and name = 'reviewers'`) ? [S(env, `update reviewers set active = 0 where user_id = ?`, user.id)] : []),
     // שלב 3: מילה יומית, כוונה שבועית, ויעד משותף שהיא ניסחה (היעד נשאר לקבוצה, בלי הניסוח שלה)
     ...(await first(env, `select 1 as x from sqlite_master where type = 'table' and name = 'circle_rituals'`) ? [
       S(env, `delete from circle_rituals where user_id = ?`, user.id), S(env, `delete from circle_intentions where user_id = ?`, user.id),

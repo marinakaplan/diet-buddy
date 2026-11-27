@@ -9,7 +9,7 @@
   else root.MilaLibrary = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const VERSION = 1;
+  const VERSION = 2;   // 2: ניסוח מחדש של אתגרי אוכל ותנועה לפי מדיניות האתגרים (src/coach/challenge-policy.js); המזהים לא השתנו
   const CATEGORIES = [
     { id: 'food', name: 'אוכל ותזונה', emoji: '🍟', sensitive: false },
     { id: 'move', name: 'תנועה ובריאות', emoji: '🏃', sensitive: false },
@@ -17,32 +17,32 @@
     { id: 'couple', name: 'זוגיות ואינטימיות', emoji: '❤️', sensitive: true },
     { id: 'habits', name: 'הרגלים וכסף', emoji: '🛍️', sensitive: false },
   ];
-  const D = (id, cat, title, rule, icon) => ({ id, cat, title, rule, icon, frequency: 'daily', version: 1 });
+  const D = (id, cat, title, rule, icon, version = 1, extra = {}) => ({ id, cat, title, rule, icon, frequency: 'daily', version, ...extra });
   const CHALLENGES = [
     // אוכל ותזונה
-    D('food_no_sweets_evening', 'food', 'בלי מתוק אחרי ארוחת ערב', 'אחרי ארוחת הערב לא נוגעות במתוק. תה ופרי בסדר.', 'noSugar'),
-    D('food_no_delivery', 'food', 'בלי להזמין אוכל', 'אף משלוח ואף טייקאוויי היום.', 'home'),
-    D('food_8_water', 'food', '8 כוסות מים ביום', 'שמונה כוסות מים עד סוף היום.', 'water'),
-    D('food_no_tv_snacks', 'food', 'בלי נשנושים מול הטלוויזיה', 'מול הטלוויזיה לא אוכלות. רוצה נשנוש? בשולחן.', 'noPhone'),
-    D('food_breakfast_home', 'food', 'ארוחת בוקר בבית', 'אוכלות ארוחת בוקר לפני שיוצאות מהבית.', 'coffee'),
-    D('food_no_sweet_drinks', 'food', 'בלי שתייה מתוקה', 'מים, סודה, תה או קפה. בלי סוכר ובלי ממותקים.', 'water'),
+    D('food_no_sweets_evening', 'food', 'מתוק בערב, בישיבה ובהנאה', 'בא לי מתוק בערב? על צלחת, בישיבה, בלי מסך — ולשים לב לטעם.', 'noSugar', 2),
+    D('food_no_delivery', 'food', 'ארוחת ערב מתוכננת מראש', 'עד הצהריים יודעות מה אוכלים בערב. גם משלוח מתוכנן נחשב.', 'home', 2),
+    D('food_8_water', 'food', 'מים בהישג יד', 'בקבוק או כוס מים לידי במהלך היום, ושותה כשצמאה.', 'water', 2),
+    D('food_no_tv_snacks', 'food', 'נשנוש מקערה, בנחת', 'רוצה נשנוש מול הטלוויזיה? בקערה, לא מהשקית, ולשים לב לטעם.', 'noPhone', 2),
+    D('food_breakfast_home', 'food', 'משהו לאכול בבוקר', 'ארוחת בוקר או משהו קטן לאכול בבוקר — בבית או בדרך.', 'coffee', 2),
+    D('food_no_sweet_drinks', 'food', 'שתייה לא ממותקת כברירת מחדל', 'מים, סודה, תה או קפה כברירת מחדל. משקה מתוק — כשבאמת בא לי, ובהנאה.', 'water', 2),
     D('food_veg_two_meals', 'food', 'ירקות בשתי ארוחות', 'ירק בשתי ארוחות לפחות היום.', 'leaf'),
-    D('food_no_snack_way_home', 'food', 'בלי חטיף בדרך הביתה', 'מהעבודה הביתה בלי עצירה בפיצוציה.', 'walk'),
+    D('food_no_snack_way_home', 'food', 'משהו מזין לפני היציאה הביתה', 'נשנוש משביע לפני שיוצאות מהעבודה, כדי להגיע הביתה לא רעבה מדי.', 'walk', 2),
     D('food_cook_home', 'food', 'לבשל בבית', 'ארוחה אחת לפחות היום מבושלת בבית.', 'home'),
-    D('food_no_screen_eating', 'food', 'בלי לאכול מול המסך', 'כל ארוחה בלי טלפון, טלוויזיה או מחשב.', 'noPhone'),
-    D('food_no_choc_20', 'food', 'בלי שוקולד אחרי 20:00', 'אחרי 20:00 השוקולד נשאר בארון. גם זה שהחבאת.', 'noSugar'),
+    D('food_no_screen_eating', 'food', 'ארוחה אחת בלי מסך', 'ארוחה אחת ביום בלי טלפון, טלוויזיה או מחשב, כדי לשים לב לטעם ולשובע.', 'noPhone', 2),
+    D('food_no_choc_20', 'food', 'בלי שוקולד אחרי 20:00', 'אחרי 20:00 השוקולד נשאר בארון.', 'noSugar', 2, { retired: true }),   // הוסר מהבחירה: איסור לפי שעה; נשאר רק להתחייבויות קיימות
     // תנועה ובריאות
     D('move_8000_steps', 'move', '8,000 צעדים ביום', 'מונה הצעדים מראה 8,000 או יותר עד סוף היום.', 'run'),
-    D('move_walk_30', 'move', 'הליכה 30 דקות', 'לפחות 30 דקות הליכה רצופה.', 'walk'),
+    D('move_walk_30', 'move', 'הליכה 30 דקות', '30 דקות הליכה, ברצף או בחלקים. כואב או חולה? מנוחה נחשבת.', 'walk', 2),
     D('move_workout_5', 'move', 'אימון 5 דקות', 'חמש דקות של תרגילים, בכל שעה שנוחה.', 'dumbbell'),
-    D('move_stairs', 'move', 'מדרגות במקום מעלית', 'כל עלייה היום במדרגות.', 'walk'),
+    D('move_stairs', 'move', 'מדרגות כשנוח', 'כשזה נוח לי — מדרגות במקום מעלית. כואבות הברכיים? מעלית.', 'walk', 2),
     D('move_sleep_by_23', 'move', 'ללכת לישון ב-22:00', 'ב-22:00 במיטה, אורות כבויים.', 'sleep'), // המזהה נשאר (יציב), רק הנוסח עודכן
     D('move_stretch_10', 'move', '10 דקות מתיחות', 'עשר דקות מתיחות, בבוקר או בערב.', 'meditate'),
-    D('move_20_squats', 'move', '20 סקוואטים', 'עשרים סקוואטים, ברצף או בחלקים.', 'dumbbell'),
+    D('move_20_squats', 'move', '20 סקוואטים', 'עשרים סקוואטים, ברצף או בחלקים. כואב? מוותרות היום.', 'dumbbell', 2),
     D('move_no_phone_bed', 'move', 'בלי טלפון במיטה', 'הטלפון מחוץ לחדר השינה מרגע הכיבוי.', 'noPhone'),
     D('move_outside_15', 'move', '15 דקות בחוץ', 'אוויר ושמש. רבע שעה בחוץ לפחות.', 'leaf'),
     D('move_no_snooze', 'move', 'לקום בלי נודניק', 'צלצול ראשון, קמות.', 'star'),
-    D('move_walk_anyway', 'move', 'הליכה, גם כשאין כוח', '20 דקות הליכה. בעיקר בימים שלא בא לך.', 'walk'),
+    D('move_walk_anyway', 'move', 'הליכה קלה', 'הליכה קלה של 10–20 דקות כשיש כוח. אין כוח, כואב או חולה? מנוחה נחשבת.', 'walk', 2),
     D('move_bed_22', 'move', 'במיטה ב-22:00', 'ב-22:00 במיטה ואורות כבויים. בלי ״עוד פרק אחד״.', 'sleep'),
     // הורות ומשפחה
     D('fam_no_yelling', 'family', 'לא לצעוק על הילדים', 'יום שלם בלי להרים את הקול בבית.', 'home'),
@@ -88,6 +88,7 @@
     get: (id) => byId[id] || null,
     category: (id) => catById[id] || null,
     isSensitive: (id) => { const c = byId[id]; return !!(c && catById[c.cat] && catById[c.cat].sensitive); },
-    inCategory: (catId) => CHALLENGES.filter(c => c.cat === catId),
+    inCategory: (catId) => CHALLENGES.filter(c => c.cat === catId && !c.retired),
+    isRetired: (id) => !!(byId[id] && byId[id].retired),
   };
 });

@@ -5,7 +5,8 @@ import { err, uid, nowISO, localDate, addDays } from '../util.js';
 import { can } from '../flags.js';
 import { complete } from '../ai/gateway.js';
 import { visionSchema } from '../ai/schemas.js';
-import { screenOutput, screenInput, logSafety } from './safety.js';
+import { screenOutput, logSafety, assess, activePrecautions } from './safety.js';
+import { CAPABILITIES } from './capabilities.js';
 import { hasConsent, profileView } from './profile.js';
 import { kbById } from './content.js';
 
@@ -72,10 +73,11 @@ const PLAN = {
 export async function plan(env, user, b) {
   await need(env, user, 'nutrition_plan');
   const kind = PLAN[b.kind] ? b.kind : null; if (!kind) throw err('VALIDATION', 'סוג תכנון לא מוכר');
-  const care = await careOf(env, user.id);
-  if (care.ed_signal || care.no_numbers || care.pregnancy || care.medical) return { ok: false, hint: 'לתכנון אוכל אצלך עדיף להיעזר בדיאטנית או ברופאה. אני כאן להרגלים ולתמיכה.' };
+  // זכאות לפי יכולת (personalized_nutrition): אמצעי זהירות פעיל → הפניה לדיאטנית
+  const care = await careOf(env, user.id); const pre = activePrecautions(care);
+  if ([...pre].some(k => CAPABILITIES.personalized_nutrition.contraindications.includes(k))) return { ok: false, hint: 'לתכנון אוכל אצלך עדיף להיעזר בדיאטנית או ברופאה. אני כאן להרגלים ולתמיכה.' };
   const input = String(b.input || '').trim().slice(0, 400);
-  const { top } = screenInput(input); if (top && top.severity !== 'info') { await logSafety(env, user.id, top.rule, top.severity, 'input', 'plan_blocked'); return { ok: false, hint: 'בזה אני לא אבנה תוכנית. אפשר לדבר איתי על זה בצ׳אט.' }; }
+  const a = assess(input); if (a.level >= 2 || a.action === 'reframe') { for (const h of a.hits) await logSafety(env, user.id, h.id, 'warn', 'input', 'plan_blocked'); return { ok: false, hint: 'בזה אני לא אבנה תוכנית. אפשר לדבר איתי על זה בצ׳אט.' }; }
   const prof = await profileView(env, user.id);
   const facts = prof.domains.filter(d => ['food', 'cooking', 'family', 'routine', 'work'].includes(d.key)).flatMap(d => d.items.map(i => `${d.label}: ${i.text}`)).slice(0, 12);
   const allergies = prof.domains.filter(d => d.key === 'allergies').flatMap(d => d.items.map(i => i.text)).filter(t => !/^אין/.test(t));
@@ -108,7 +110,7 @@ async function needMetrics(env, user) {
   await need(env, user, 'body_metrics');
   const p = await first(env, `select metrics_cleared_at from coach_profiles where user_id = ?`, user.id);
   if (!p || !p.metrics_cleared_at) throw err('NOT_CLEARED', 'מעקב מדדים נפתח רק אחרי אישור של איש או אשת מקצוע שמלווים אותך', 403);
-  const care = await careOf(env, user.id); if (care.ed_signal) throw err('NOT_CLEARED', 'המעקב הזה לא מתאים כרגע', 403);
+  const pre2 = activePrecautions(await careOf(env, user.id)); if ([...pre2].some(k => CAPABILITIES.body_metrics.contraindications.includes(k))) throw err('NOT_CLEARED', 'המעקב הזה לא מתאים כרגע', 403);
 }
 export async function metricAdd(env, user, b) {
   await needMetrics(env, user);

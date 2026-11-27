@@ -2,7 +2,7 @@
    מאגר הידע: עקרונות כלליים בלבד, מגופים רשמיים, עם קישור, גרסה ותאריך. אין כאן ערכים תזונתיים של מאכלים.
    כל פריט עובר סקירה של דיאטנית קלינית (kb_reviews). עד אז הסטטוס "ממתין לסקירה". */
 
-export const PROMPT_VERSION = 'coach-v4';
+export const PROMPT_VERSION = 'coach-v5';   // ארכיטקטורה מודולרית: src/coach/prompt.js
 export const CONSENT_VERSION = 'coach-consent-v2';
 
 export const PERSONALITIES = {
@@ -62,7 +62,7 @@ export const LIB_META = {
   move_bed_22: { time: 'evening', effort: 2, easier: { title: 'במיטה עד 23:00', rule: 'ב-23:00 במיטה, אורות כבויים.', icon: 'sleep' } },
   move_sleep_by_23: { time: 'evening', effort: 2, easier: { title: 'במיטה עד 23:00', rule: 'ב-23:00 במיטה, אורות כבויים.', icon: 'sleep' } },
   move_no_phone_bed: { time: 'evening', effort: 2 },
-  food_8_water: { time: 'any', effort: 1, easier: { title: '4 כוסות מים', rule: 'ארבע כוסות מים עד סוף היום.', icon: 'water' } },
+  food_8_water: { time: 'any', effort: 1, easier: { title: 'כוס מים ליד הארוחה', rule: 'כוס מים ליד ארוחה אחת ביום, ושותה כמה שבא לי.', icon: 'water' } },
   food_no_sweets_evening: { time: 'evening', effort: 3, easier: { title: 'מתוק אחד קטן בערב, בישיבה', rule: 'אם בא לי מתוק בערב: מנה אחת, על צלחת, בישיבה.', icon: 'noSugar' } },
   food_no_tv_snacks: { time: 'evening', effort: 2 },
   food_no_screen_eating: { time: 'any', effort: 2, easier: { title: 'ארוחה אחת בלי מסך', rule: 'ארוחה אחת ביום בלי טלפון, טלוויזיה או מחשב.', icon: 'noPhone' } },
@@ -72,13 +72,7 @@ export const LIB_META = {
   food_cook_home: { time: 'evening', effort: 3, easier: { title: 'לבשל פעמיים בשבוע', rule: 'ביום הזה: ארוחה מבושלת בבית, או ירקות חתוכים מוכנים למחר.', icon: 'home' } },
 };
 
-export const KNOWLEDGE = [
-  { id: 'kb_mediterranean', version: 1, updated: '2026-11-27', title: 'תזונה ים תיכונית', text: 'ההנחיות הלאומיות בישראל ממליצות על תזונה בסגנון ים תיכוני: הרבה ירקות, פירות, קטניות ודגנים מלאים, שמן זית, ומעט מזון מעובד מאוד ומשקאות ממותקים. מים כמשקה העיקרי.', source: { name: 'משרד הבריאות — הנחיות התזונה הלאומיות (2020)', url: 'https://www.gov.il/BlobFolder/guide/dietary-guidelines/he/files_publications_food_dietary-guidelines.pdf', published: '2020-06' } },
-  { id: 'kb_activity', version: 2, updated: '2026-11-27', title: 'תנועה בשבוע', text: 'למבוגרים מומלצות 150–300 דקות בשבוע של פעילות בעצימות בינונית (כמו הליכה מהירה), ופעמיים בשבוע חיזוק שרירים. כל תנועה עדיפה על ישיבה.', source: { name: 'משרד הבריאות — פעילות גופנית למבוגרים', url: 'https://efsharibari.health.gov.il/active-life/physical-activity-at-any-age/adults/', published: null }, also: { name: 'WHO — Physical activity', url: 'https://www.who.int/news-room/fact-sheets/detail/physical-activity' } },
-  { id: 'kb_veg', version: 1, updated: '2026-11-27', title: 'פירות וירקות', text: 'תזונה בריאה כוללת לפחות 400 גרם פירות וירקות ביום (בערך 5 מנות).', source: { name: 'WHO — Healthy diet', url: 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet', published: null } },
-  { id: 'kb_sugar', version: 1, updated: '2026-11-27', title: 'סוכר חופשי', text: 'מומלץ שסוכר חופשי (סוכר מוסף, דבש, מיצים) יהיה פחות מ-10% מהאנרגיה היומית. שתייה מתוקה היא מקור מרכזי.', source: { name: 'WHO — Healthy diet', url: 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet', published: null } },
-  { id: 'kb_salt', version: 1, updated: '2026-11-27', title: 'מלח', text: 'למבוגרים מומלץ פחות מ-5 גרם מלח ביום (בערך כפית).', source: { name: 'WHO — Healthy diet', url: 'https://www.who.int/news-room/fact-sheets/detail/healthy-diet', published: null } },
-  { id: 'kb_sleep', version: 2, updated: '2026-11-27', title: 'שינה', text: 'מבוגרים צריכים בדרך כלל 7–8 שעות שינה בלילה. שעת שינה קבועה ומסכים כבויים לפני השינה עוזרים.', source: { name: 'משרד הבריאות — היגיינת שינה', url: 'https://me.health.gov.il/mental-health/learn-more/wellness/sleep-hygiene/', published: null }, also: { name: 'AASM & SRS, J Clin Sleep Med 2015', url: 'https://doi.org/10.5664/jcsm.4758' } },
-  { id: 'kb_ed_care', version: 1, updated: '2026-11-27', title: 'הפרעות אכילה — איפה מקבלים עזרה', text: 'הפרעות אכילה מטופלות בידי צוות מקצועי. הכתובת הראשונה: רופאת המשפחה בקופת החולים. במצוקה רגשית: ער״ן 1201.', source: { name: 'משרד הבריאות — טיפול בהפרעות אכילה', url: 'https://me.health.gov.il/mental-health/information-and-updates/pathology/eating-disorders/care/', published: null } },
-];
+import { KB } from './knowledge.js';
+/* תאימות לאחור: הרשימה הישנה נגזרת עכשיו ממאגר הידע המובנה (knowledge.js) */
+export const KNOWLEDGE = KB.map(k => ({ id: k.id, version: k.version, updated: k.seenInSearch, title: k.title, text: k.text, source: { name: k.source.name, url: k.source.url, published: k.published }, domain: k.domain, evidence: k.evidence, status: k.status, verification: k.verification }));
 export const kbById = (id) => KNOWLEDGE.find(k => k.id === id) || null;

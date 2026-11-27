@@ -1239,3 +1239,7 @@ button.list-row.card { width: 100%; text-align: start; }
 .co-eval-ctx { background: var(--bg); padding: 8px; margin: 6px 0; }
 .co-eval-a { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .co-tg-card .co-row { gap: 6px; }
+.rv-pre { max-height: 60vh; overflow: auto; }
+.rv-diff .add { color: var(--lime-ink); display: block; }
+.rv-diff .del { color: var(--pink-ink); display: block; text-decoration: line-through; }
+.rv-pre, .rv-diff { direction: rtl; text-align: right; white-space: pre-wrap; font-family: inherit; font-size: .82rem; line-height: 1.6; }

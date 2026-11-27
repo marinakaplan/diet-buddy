@@ -149,7 +149,7 @@ const MilaCoach = (() => {
   }
   async function checkin(mood) { try { await post('checkin', { mood }); U().render(); afterCoach(); } catch (e) { /* הוצג */ } }
   function sosSheet() {
-    const o = (st && st.catalog.sos) || { urge: 'בא לי לאכול, ואני לא רעבה', slip: 'נשברתי היום', low: 'קשה לי, אני מרגישה רע', crisis: 'אני לא מרגישה בטוחה' };
+    const o = (st && st.catalog.sos) || { urge: 'בא לי לאכול עכשיו', slip: 'אכלתי יותר ממה שתכננתי', low: 'קשה לי, אני מרגישה רע', crisis: 'אני לא מרגישה בטוחה' };
     U().sheet(`<div class="sheet-title">אני כאן. מה קורה?</div>
       <div class="co-sos-list">${Object.entries(o).map(([k, l]) => `<button class="list-row clickable" onclick="MilaCoach.sos('${k}')"><div class="body"><div class="t">${esc(l)}</div></div>${icon('chev', 18)}</button>`).join('')}</div>
       <div class="tiny muted mt">בסכנה מיידית: מד״א 101 · משטרה 100 · ער״ן 1201</div>`);

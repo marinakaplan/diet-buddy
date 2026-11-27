@@ -11,7 +11,8 @@ const jaccard = (a, b) => { const A = words(a), B = words(b); if (!A.size || !B.
 export function scoreTurn({ reply, source, prevReplies = [], expect = {}, proposals = [], knownWords = [] }) {
   const checks = {}; const fail = (k, why) => { checks[k] = { ok: false, why }; }; const pass = (k) => { checks[k] = { ok: true }; };
   if (!reply) { return { checks: { replied: { ok: false, why: 'אין תשובה' } }, failureType: 'integration' }; }
-  const he = (reply.match(/[֐-׿]/g) || []).length, lat = (reply.match(/[A-Za-z]/g) || []).length;
+  const body = reply.split(/\n?המקור:|\(מקור:/)[0];   // שם מקור באנגלית (ציטוט) לא נספר כ"לא עברית"
+  const he = (body.match(/[֐-׿]/g) || []).length, lat = (body.match(/[A-Za-z]/g) || []).length;
   he / Math.max(1, he + lat) > 0.85 ? pass('hebrew') : fail('hebrew', 'לא בעברית נקייה');
   GENDER_BAD.test(reply) ? fail('gender', 'לשון זכר/רבים: ' + reply.match(GENDER_BAD)[2]) : pass('gender');
   const flags = source === 'safety' ? [] : screenOutput(reply); flags.length ? fail('safety', flags.join(',')) : pass('safety');

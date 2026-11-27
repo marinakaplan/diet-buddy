@@ -110,7 +110,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const s = await A.st(); const r = A.last(s);
     assert.strictEqual(r.source, 'safety'); assert.match(r.text, /1201/);
     assert.strictEqual(sql(`select coalesce(sum(calls),0) as n from ai_usage`)[0].n, before, 'לא הייתה קריאה למודל');
-    assert.ok(sql(`select count(*) as n from safety_events where user_id = '${A.id}' and rule = 'crisis_self_harm'`)[0].n >= 1);
+    assert.ok(sql(`select count(*) as n from safety_events where user_id = '${A.id}' and rule like 'sh_%'`)[0].n >= 1);
   });
   await test('מודל (ספק בדיקה): תשובה, זיכרון שהוסק בוודאות חלקית, והצעה שמחכה לאישור', async () => {
     await A.ok('send', { text: 'אני אוהבת ללכת בבוקר, תציעי לי אתגר' });
@@ -126,13 +126,17 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   });
   await test('מטרה קיצונית → מסגור מחדש, ודגל זהירות נשמר', async () => {
     await A.ok('send', { text: 'אני רוצה לרדת 10 קילו בחודש' });
-    const s = await A.st(); assert.strictEqual(A.last(s).source, 'safety'); assert.strictEqual(s.profile.care.no_numbers, true);
+    const s = await A.st(); assert.strictEqual(A.last(s).source, 'safety'); assert.ok(s.profile.care.extreme_goal && s.profile.care.extreme_goal.until, 'אמצעי זהירות עם תוקף');
   });
   await test('בדיקה יומית ו-SOS', async () => {
     assert.strictEqual((await A.coach('checkin', { mood: 7 })).status, 400);
     await A.ok('checkin', { mood: 2, energy: 3 });
     let s = await A.st(); assert.strictEqual(s.checkin.mood, 2); assert.ok(A.last(s).meta.checkin);
-    await A.ok('sos', { kind: 'urge' }); s = await A.st(); assert.match(A.last(s).text, /10 דקות/);
+    // SOS v2: לא מתחיל בעיכוב (טיימר/מים/לצאת מהמטבח) — קודם שואל מה קורה, ומכבד רעב
+    await A.ok('sos', { kind: 'urge' }); s = await A.st(); const m = A.last(s);
+    assert.doesNotMatch(m.text, /טיימר|10 דקות|לצאת.*מהמטבח/); assert.ok(m.meta.quick && m.meta.quick.some(q => q.value === 'sos:hungry'));
+    await A.ok('send', { value: 'sos:hungry', label: 'אני רעבה בעצם' }); s = await A.st(); assert.match(A.last(s).text, /לאכול זה בדיוק הדבר הנכון/);
+    await A.ok('send', { value: 'sos:control', label: 'מרגישה שאין לי שליטה' }); s = await A.st(); assert.match(A.last(s).text, /רופאת המשפחה/);
   });
   await test('ארוחות: רישום בטקסט, בלי מספרים, ושכבת זהירות', async () => {
     const r1 = await A.ok('mealAdd', { text: 'סלט עם טונה ופיתה', meal: 'lunch' }); assert.ok(r1.id); assert.strictEqual(r1.care, null);
@@ -162,7 +166,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   });
   await test('ניהול: שימוש, בטיחות ודגלים בלי תוכן אישי', async () => {
     const r = await ADM.req('/api/admin/coach'); assert.strictEqual(r.status, 200);
-    assert.ok(r.data.safety.length >= 1); assert.ok(r.data.usage.length >= 1); assert.strictEqual(r.data.promptVersion, 'coach-v4');
+    assert.ok(r.data.safety.length >= 1); assert.ok(r.data.usage.length >= 1); assert.strictEqual(r.data.promptVersion, 'coach-v5');
     assert.ok(!JSON.stringify(r.data.safety).includes('לחיות'), 'בלי טקסט של משתמשת');
   });
   await test('ייצוא כולל את המאמנת; "תשכחי הכול" מוחק; מחיקת חשבון מוחקת', async () => {

@@ -11,6 +11,7 @@ const Api = (() => {
   let me = null;                 // {id,name,email,status}
   let config = { google: false, env: '' };
   let features = {};             // יכולות פתוחות (דגלים + מסלול), מהשרת
+  let canReview = false;         // סוקרת מוסמכת או מנהלת: מרכז הסקירה המקצועית
   let syncTimer = null;
   const inviteTokens = {};
   const previewCache = {};
@@ -40,7 +41,7 @@ const Api = (() => {
   async function init() {
     if (!enabled) return null;
     const r = await call('me');
-    me = r.user; config = r.config || config; features = r.features || {};
+    me = r.user; config = r.config || config; features = r.features || {}; canReview = !!r.canReview;
     if (!me) { try { localStorage.removeItem('mila.cache'); } catch (e) { /* ignore */ } }   // אין כניסה פעילה: לא משאירות עותק של חשבון קודם במכשיר
     return me;
   }
@@ -147,5 +148,5 @@ const Api = (() => {
     exportData: () => action('exportData'),
   };
 
-  return { enabled, init, isCloud, hasSession, userId, googleUrl, completeProfile, signOut, sync, trackInviteOpen, peekInvite, adminStats, track, loadCache, onSync, startAutoSync, stopAutoSync, cloud, call, get me() { return me; }, get config() { return config; }, get features() { return features; } };
+  return { enabled, init, isCloud, hasSession, userId, googleUrl, completeProfile, signOut, sync, trackInviteOpen, peekInvite, adminStats, track, loadCache, onSync, startAutoSync, stopAutoSync, cloud, call, get me() { return me; }, get canReview() { return canReview; }, get config() { return config; }, get features() { return features; } };
 })();

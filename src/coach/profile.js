@@ -27,10 +27,25 @@ export async function setConsent(env, user, b) {
   const kind = String(b.kind || ''); if (!CONSENT_KINDS[kind]) throw err('VALIDATION', 'הסכמה לא מוכרת');
   const granted = b.granted === true;
   await S(env, `insert into consents(user_id, kind, version, granted, at) values (?,?,?,?,?) on conflict(user_id, kind) do update set granted = excluded.granted, version = excluded.version, at = excluded.at`, user.id, kind, CONSENT_VERSION, granted ? 1 : 0, nowISO()).run();
-  if (kind === 'health_info' && !granted) await S(env, `delete from coach_memory where user_id = ? and category = 'health_note'`, user.id).run();
+  if (kind === 'health_info' && !granted) return { ok: true, revoked: await revokeHealth(env, user) };
   return { ok: true };
 }
 
+/* ביטול הסכמה למידע בריאותי — מה קורה בפועל, בכל מקום (מתועד ב-docs/review/PRIVACY-DATA-MAP.md):
+   נמחק מיד: הערות בריאות בזיכרון; אמצעי זהירות שמקורם בהערות הבריאות או ביומן הארוחות; מדדי גוף; זיכרון שהמאמנת הסיקה בתחום "מה הכי קשה" עם מילים רפואיות.
+   נשאר: אמצעי זהירות שמקורם בזיהוי סכנה בשיחה (הפרעת אכילה, מטרה קיצונית) — עד שתוקפם פג, כי הם הגנה עליה ולא שימוש במידע. ההחלטה הזו דורשת סקירה משפטית וקלינית.
+   נשאר: הודעות שיחה שבהן כתבה על בריאות — אי אפשר לסנן אותן בוודאות; אפשר למחוק את כל השיחה ("תשכחי הכול"). נשאר בגיבויים עד 30 יום. */
+export async function revokeHealth(env, user) {
+  const out = {};
+  out.healthNotes = (await S(env, `delete from coach_memory where user_id = ? and category = 'health_note'`, user.id).run()).meta.changes || 0;
+  try { out.metrics = (await S(env, `delete from body_metrics where user_id = ?`, user.id).run()).meta.changes || 0; } catch (e) { out.metrics = 0; }
+  const p = await first(env, `select care from coach_profiles where user_id = ?`, user.id);
+  if (p) { let care = {}; try { care = JSON.parse(p.care || '{}'); } catch { care = {}; } let n = 0;
+    for (const [k, v] of Object.entries(care)) if ((v && typeof v === 'object' && /^(health_note|meal_log)/.test(v.source || '')) || ['pregnancy', 'medical', 'no_numbers'].includes(k) && v === true) { delete care[k]; n++; }
+    await S(env, `update coach_profiles set care = ? where user_id = ?`, JSON.stringify(care), user.id).run(); out.precautions = n; }
+  out.kept = ['safety_precautions_until_expiry', 'chat_messages', 'backups_30d'];
+  return out;
+}
 /* הפרופיל לפי תחומים */
 export async function profileView(env, userId) {
   const mem = await all(env, `select id, category, content, source, certainty, updated_at from coach_memory where user_id = ? and status = 'active' order by updated_at desc limit 200`, userId);

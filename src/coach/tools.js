@@ -9,6 +9,7 @@ import { err, uid, nowISO, localDate, addDays } from '../util.js';
 import { can } from '../flags.js';
 import * as game from '../game.js';
 import { avoidSet, avoid, itemKey, recommend } from './strategy.js';
+import { checkChallenge } from './challenge-policy.js';
 
 const MilaLibrary = globalThis.MilaLibrary;
 const HM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -23,9 +24,9 @@ export const reasonOf = (v) => { const r = str(v, 200); return r && r.length >= 
 export const TOOLS = {
   create_challenge: {
     feature: 'coach',
-    describe: 'להציע אתגר יומי חדש ל-14 או 21 יום. args: {libraryId} מתוך הספרייה, או {title, rule, days, icon}.',
+    describe: 'להציע התחייבות: פעולה חד-פעמית (days:1), ניסוי של שבוע (7), 14 או 21 יום, או הרגל של חודש (30). args: {libraryId} מתוך הספרייה, או {title, rule, days, icon}. ניסוח חיובי וגמיש בלבד.',
     validate(a) {
-      const days = Number(a.days) === 21 ? 21 : 14; const reason = reasonOf(a.reason);
+      const days = [1, 7, 14, 21, 30].includes(Number(a.days)) ? Number(a.days) : 14; const reason = reasonOf(a.reason);
       const meta = a.meta && typeof a.meta === 'object' ? { kind: ['add', 'ease', 'shift_time', 'new_approach'].includes(a.meta.kind) ? a.meta.kind : 'add', tried: Array.isArray(a.meta.tried) ? a.meta.tried.map(x => str(x, 120)).filter(Boolean).slice(0, 3) : [], evidence: Array.isArray(a.meta.evidence) ? a.meta.evidence.map(x => str(x, 160)).filter(Boolean).slice(0, 3) : [], baseline: a.meta.baseline || null } : null;
       if (a.libraryId) { const lib = MilaLibrary.get(String(a.libraryId)); if (!lib || MilaLibrary.isSensitive(lib.id)) return null; return { libraryId: lib.id, title: lib.title, rule: lib.rule, icon: lib.icon, days, reason, meta }; }
       const title = str(a.title, 60), rule = str(a.rule, 200);
@@ -121,6 +122,8 @@ export async function propose(env, user, tool, args, messageId) {
   if (t.resolve) { a = await t.resolve(env, user, a); if (!a) return null; }   // בדיקה מול הנתונים שלה (למשל: האתגר קיים ועוד לא דווח)
   // לא מציעות שוב אתגר שנדחה בחודש האחרון או שלא עבד שלוש פעמים
   if (tool === 'create_challenge' && (await avoidSet(env, user.id)).has(itemKey(a))) return null;
+  // מדיניות אתגרים: הצעה של המאמנת חייבת להיות חיובית וגמישה (caution לא מותר כאן), ולא אתגר שהוסר
+  if (tool === 'create_challenge') { if (a.libraryId && MilaLibrary.isRetired(a.libraryId)) return null; if (!checkChallenge({ title: a.title, rule: a.rule }, { context: 'ai' }).allowed) return null; }
   // בלי נימוק אמיתי — הנימוק מגיע מהמנוע (למה דווקא זה, לפי מה שידוע עליה), לא מומצא
   if (tool === 'create_challenge' && !a.reason) { const rec = await recommend(env, user, { limit: 8 }).catch(() => ({ items: [] })); const m = (rec.items || []).find(i => i.libraryId && i.libraryId === a.libraryId); a.reason = m ? m.reason : 'צעד קטן שמתאים למיקוד שבחרת'; }
   // אירוע בעבר או רחוק מדי (מודלים טועים בתאריכים) — לא מציעות

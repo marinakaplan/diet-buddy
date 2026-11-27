@@ -314,10 +314,10 @@ const App = (() => {
   /* הבטחות מתחלפות במסך הפתיחה: יומיומיות, בגוף ראשון */
   const PROMISES = [
     'יאללה, מהיום אני לא נוגעת בטלפון כשאני עם הילדים.',
-    'יאללה, מהיום אני לא מזמינה משלוחים.',
+    'יאללה, מהיום אני מתכננת את ארוחת הערב מראש.',
     'יאללה, מהיום אני הולכת לישון ב-22:00.',
     'יאללה, מהיום 8,000 צעדים ביום.',
-    'יאללה, מהיום בלי מתוק אחרי ארוחת ערב.',
+    'יאללה, מהיום אני אוכלת ארוחה אחת ביום בלי מסך.',
     'יאללה, מהיום אני לא צועקת על הילדים.',
   ];
   SCREENS.welcome = () => {
@@ -743,12 +743,12 @@ const App = (() => {
     wiz.step = 2; wiz.startDate = Mila.today();
     const circles = Mila.myCircles();
     if (wiz.circleId && !circles.some(c => c.id === wiz.circleId)) wiz.circleId = null;
-    const wd = wiz.days === 21 ? 21 : 14;
+    const wd = [7, 14, 21, 30].includes(wiz.days) ? wiz.days : 14;
     const cap = Mila.capCheck(Mila.me().id, wiz.startDate, wd);
     return `${header}${steps}
       <div class="step-title">מוכנה?</div><div class="step-sub">${wd} יום, מהיום. כל ערב מסמנת אם עמדת באתגר.</div>
       <div class="card"><div style="display:flex;gap:12px;align-items:center">${wordTile({ title: wiz.title, icon: wiz.icon }, 'lg')}<div><div class="bold" style="font-size:1.15rem">${esc(wiz.title)}</div><div class="small muted">${esc(wiz.rule)}</div></div></div></div>
-      <div class="field"><label>לכמה זמן?</label><div class="chips"><button class="chip select ${wd === 14 ? 'on' : ''}" onclick="App.wizSet('days', 14); App.refresh()">14 יום</button><button class="chip select ${wd === 21 ? 'on' : ''}" onclick="App.wizSet('days', 21); App.refresh()">21 יום</button></div></div>
+      <div class="field"><label>לכמה זמן?</label><div class="chips">${[[7, 'שבוע לנסות'], [14, '14 יום'], [21, '21 יום'], [30, 'חודש']].map(([d, l]) => `<button class="chip select ${wd === d ? 'on' : ''}" onclick="App.wizSet('days', ${d}); App.refresh()">${l}</button>`).join('')}</div></div>
       ${circles.length ? `<div class="field"><label>מי רואה?</label><div class="chips"><button class="chip select ${!wiz.private ? 'on' : ''}" onclick="App.wizSet('private', false); App.refresh()">${icon('users', 14)} החברות שלי</button><button class="chip select ${wiz.private ? 'on' : ''}" onclick="App.wizSet('private', true); App.refresh()">${icon('lock', 14)} רק אני</button></div></div>` : ''}
       <div class="field"><label for="w-reward">אם אצליח, אני…</label><input class="input" id="w-reward" maxlength="80" placeholder="למשל: קונה לעצמי משהו נחמד" value="${esc(wiz.reward || '')}" oninput="App.wizSet('reward', this.value)"><div class="hint">לא חובה.</div></div>
       ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 אתגרים, וזה המקסימום. כשאחד מהם נגמר אפשר להתחיל את זה. שמרנו לך את הניסוח.</span></div>` : ''}
@@ -775,7 +775,7 @@ const App = (() => {
   function wizCancel() { Mila.getState().drafts.word = { ...wiz }; Mila.save(); wiz = null; back(); if (Mila.getState().drafts.word && Mila.getState().drafts.word.title) toast('שמרנו טיוטה.'); }
   const wizCommit = once(async () => {
     try {
-      const { def, commitment } = await Store().createPersonalWord({ title: wiz.title, rule: wiz.rule, icon: wiz.icon, startDate: wiz.startDate, circleId: wiz.circleId, private: !!wiz.private, days: wiz.days === 21 ? 21 : 14, reward: wiz.reward || '' });
+      const { def, commitment } = await Store().createPersonalWord({ title: wiz.title, rule: wiz.rule, icon: wiz.icon, startDate: wiz.startDate, circleId: wiz.circleId, private: !!wiz.private, days: [7, 14, 21, 30].includes(wiz.days) ? wiz.days : 14, reward: wiz.reward || '' });
       wiz = null; pick = null;
       stack = [{ name: 'today', params: {} }];
       go('word', { id: commitment.id, fresh: true });
@@ -1279,11 +1279,11 @@ const App = (() => {
   /* הודעות מוכנות להזמנה. הטון: חברה שמבקשת עזרה לעמוד במילה שלה, בביטחון. לא ״תראי אם אני נכשלת״. */
   const HELP_ME = 'בואי תעזרי לי לעמוד במילה שלי.';
   const INVITE_BY_LIBRARY = {
-    food_no_delivery: { follow: [`14 ימים בלי להזמין אוכל. ${HELP_ME}`], same: ['14 ימים בלי להזמין אוכל. אני בפנים. את באה?'] },
+    food_no_delivery: { follow: [`14 ימים של ארוחת ערב מתוכננת מראש. ${HELP_ME}`], same: ['14 ימים של ארוחת ערב מתוכננת מראש. אני בפנים. את באה?'] },
     move_8000_steps: { follow: [`8,000 צעדים ביום, 14 ימים. ${HELP_ME}`], same: ['8,000 צעדים ביום. בואי נראה מי זזה יותר.', 'אנחנו הולכות על זה? תרתי משמע.'] },
     move_no_phone_bed: { follow: [`14 לילות בלי טלפון במיטה. ${HELP_ME}`], same: ['הטלפון ישן בסלון. אני במיטה. 14 ימים. נראה אותך.'] },
     hab_no_impulse_buy: { follow: [`14 ימים בלי לקנות שטויות. ${HELP_ME}`], same: ['14 ימים בלי לקנות שטויות. אני בפנים. את באה?', 'בלי קניות אימפולסיביות. שתינו יודעות שאנחנו צריכות את זה.'] },
-    food_no_sweets_evening: { follow: [`בלי מתוק אחרי ארוחת ערב, 14 ימים. ${HELP_ME}`], same: ['בלי מתוק אחרי ארוחת ערב, 14 ימים. אני בפנים. את באה?'] },
+    food_no_sweets_evening: { follow: [`14 ימים של מתוק בערב בישיבה ובהנאה. ${HELP_ME}`], same: ['14 ימים: מתוק בערב, בישיבה ובהנאה. אני בפנים. את באה?'] },
   };
   function inviteMessages(kind, w, libraryId, group, days = 14) {
     const out = inviteMessages14(kind, w, libraryId, group);
@@ -1316,7 +1316,7 @@ const App = (() => {
     const circles = Mila.myCircles();
     let wordTitle = opts.wordTitle || '', libraryId = opts.libraryId || null, circleId = opts.circleId || null, commitmentId = opts.commitmentId || null;
     let days = 14;
-    if (commitmentId) { const k = Mila.commitment(commitmentId); const d = k && Mila.wordDef(k.defId); if (k) days = Mila.diffDays(k.startDate, k.endDate) + 1 === 21 ? 21 : 14; if (d) { wordTitle = d.title; libraryId = d.libraryId || null; circleId = circleId || d.circleId || null; } }
+    if (commitmentId) { const k = Mila.commitment(commitmentId); const d = k && Mila.wordDef(k.defId); if (k) days = Mila.diffDays(k.startDate, k.endDate) + 1; if (d) { wordTitle = d.title; libraryId = d.libraryId || null; circleId = circleId || d.circleId || null; } }
     if (!circleId && circles.length === 1) circleId = circles[0].id;
     return { created: !!opts.created, group: !commitmentId, days, step: 1, kind: opts.kind || (opts.created ? 'compete' : null), circleId, commitmentId, wordTitle, libraryId, newCircle: `${Mila.me().name} והחברות`, message: null, idx: 0, token: null, busy: false };
   }
@@ -1802,6 +1802,7 @@ const App = (() => {
     const blocked = Mila.blockedUsers();
     const tog = (k, t, m) => `<div class="toggle-row"><div><div class="t">${t}</div><div class="m">${m}</div></div><button class="switch ${s[k] ? 'on' : ''}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}" onclick="App.setSetting('${k}', ${!s[k]})"></button></div>`;
     return `${topbar({ title: 'הגדרות' })}
+      ${isCloud() && Api.canReview && typeof MilaReview !== 'undefined' ? `<div class="card tight clickable" onclick="App.go('review')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lav">${icon('shield', 20)}</span><div class="body"><div class="bold">מרכז הסקירה המקצועית</div><div class="tiny muted">ידע, מדיניות, אתגרים, SOS ותרחישי בטיחות — לאישור לפי גרסה</div></div></div></div>` : ''}
       ${isCloud() && Api.me && Api.me.isAdmin ? `<div class="card tight clickable admin-entry" onclick="App.go('admin')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lime">${icon('chart', 22)}</span><div style="flex:1"><div class="bold">אנליטיקה</div><div class="small muted">צמיחה, הזמנות, שימור, אתגרים וקבוצות</div></div>${icon('chev', 20)}</div></div>` : ''}
       <div class="card tight clickable treat-entry" onclick="App.go('treat')"><div style="display:flex;align-items:center;gap:12px">${heartArt(44)}<div style="flex:1"><div class="bold">רוצה לפרגן? 💛</div><div class="small muted">עוזרת לנבחרת לטוס לתחרות בפורטוגל</div></div>${icon('chev', 20)}</div></div>
       ${phoneCard()}

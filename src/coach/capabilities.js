@@ -1,0 +1,72 @@
+/* יכולות המאמנת — כל יכולת עם תנאי זכאות, הסכמות, התוויות נגד, קלט ופלט מותרים, הפניה, דרישת סקירה מקצועית וגרסה.
+   הגדרת המוצר: המסע הראשון של מילה הוא ניהול משקל בריא ושינוי אורח חיים בר-קיימא, למבוגרות.
+   ההפרדה:
+     wellness        — ליווי כללי לאורח חיים (שינה, תנועה, לחץ, הרגלים). לא קליני.
+     behavioral      — אחריות התנהגותית (התחייבויות, מעקב, החלטות, התאמה). לא קליני.
+     education       — חינוך תזונתי כללי, רק מפריטי ידע עם מקור. דורש סקירת דיאטנית לכל פריט.
+     weight_coaching — ליווי התנהגותי לניהול משקל (קצב בר-קיימא, בלי מספרים אישיים). דורש סקירה קלינית של המדיניות.
+     personalized    — תמיכה תזונתית מותאמת אישית (תכנון, תמונות). דורש דיאטנית. נעול בייצור.
+     clinical        — המלצות רגישות קלינית (יעדי משקל מספריים, קלוריות, מדדים, תרופות). נעול. חלק לא נבנה.
+     escalation      — הפניה במצוקה ובחירום. תמיד פעיל; הנוסחים דורשים סקירה קלינית.
+   סטטוס האישור המקצועי נקבע במרכז הסקירה (review.js) לפי גרסה מדויקת — לא כאן, ולא בידי המודל.
+   אישור לבדו לא פותח יכולת נעולה בייצור: זה דורש גם שינוי קוד (LOCKED ב-flags.js) והחלטה של המייסדת. */
+import { can } from '../flags.js';
+import { activePrecautions } from './safety.js';
+
+export const CAPABILITIES_VERSION = 'caps-v1.0';
+const ADULT = { adult: true };
+export const CAPABILITIES = {
+  wellness_coaching: { tier: 'wellness', name: 'ליווי לאורח חיים', flag: 'coach', review: ['mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
+    inputs: ['שיחה', 'בדיקה יומית', 'קול'], outputs: ['שאלות', 'הכרה ברגש', 'רעיונות להרגלים מהספרייה', 'הסבר כללי עם מקור'],
+    prohibited: ['אבחנה', 'טיפול נפשי', 'הבטחה לתוצאה'], escalation: 'מצוקה → מצב תמיכה ומשאבים; סכנה → תגובת משבר קבועה', version: 1 },
+  behavioral_accountability: { tier: 'behavioral', name: 'אחריות והתמדה', flag: 'coach', review: ['mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
+    inputs: ['דיווחים', 'התחייבויות', 'החלטות'], outputs: ['מעקב', 'שאלת אחריות ישירה', 'הצעה לשנות/להקטין', 'בדיקה אם אסטרטגיה עוזרת'],
+    prohibited: ['השפלה', 'איום', 'אשמה', 'חשיפה מול הקבוצה', 'הסקה מהיעדר דיווח'], escalation: 'דפוס של מצוקה סביב כישלון → מצב תמיכה', version: 1 },
+  nutrition_education: { tier: 'education', name: 'חינוך תזונתי כללי', flag: 'coach', review: ['dietitian'], ...ADULT, consents: ['coach_core'], contraindications: [],
+    inputs: ['שאלה כללית'], outputs: ['עובדה מפריט ידע עם מקור', 'הבחנה בין עובדה, הערכה והמלצה אישית'], prohibited: ['המלצה מספרית אישית', 'דיאטה', 'אוכל טוב/רע'],
+    escalation: 'שאלה על התנהגויות של הפרעת אכילה → מידע + הפניה', limitedBy: { ed_current: 'רק אכילה סדירה והפניה' }, version: 1 },
+  weight_coaching: { tier: 'weight_coaching', name: 'ליווי התנהגותי לניהול משקל', flag: 'journey_weight', review: ['clinician', 'dietitian', 'mental_health'], ...ADULT, consents: ['coach_core'],
+    contraindications: ['ed_current', 'ed_history', 'pregnancy', 'minor_signal', 'extreme_goal'],
+    inputs: ['מטרה במילים שלה', 'הרגלים', 'אירועים'], outputs: ['דיון במשקל כנושא בריאותי, בלי שיפוט גוף', 'קצב בר-קיימא במילים', 'אסטרטגיות התנהגותיות', 'תכנון סביב אירועים'],
+    prohibited: ['יעד משקל מספרי אישי', 'קצב ירידה אישי', 'קלוריות', 'הערות על מראה'], escalation: 'התווית נגד → מסע ללא התמקדות במשקל (אנרגיה, שינה, אכילה רגועה)', version: 1 },
+  personalized_nutrition: { tier: 'personalized', name: 'תמיכה תזונתית מותאמת (תכנון ארוחות, קניות, מתכונים)', flag: 'nutrition_plan', review: ['dietitian'], ...ADULT, consents: ['coach_core'],
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'extreme_goal', 'pregnancy', 'medical', 'minor_signal', 'legacy_no_numbers'],
+    inputs: ['מה יש בבית', 'לוח זמנים', 'אלרגיות'], outputs: ['רעיונות לארוחות', 'רשימת קניות'], prohibited: ['קלוריות', 'מנות בגרמים', 'אלרגן מוצהר'], escalation: 'התווית נגד → הפניה לדיאטנית', version: 1 },
+  meal_photo: { tier: 'personalized', name: 'זיהוי רכיבים מתמונה', flag: 'nutrition_photo', review: ['dietitian', 'legal'], ...ADULT, consents: ['coach_core', 'meal_photos'],
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal'], inputs: ['תמונה (לא נשמרת אצלנו)'], outputs: ['רשימת רכיבים לתיקון'], prohibited: ['כמויות מדויקות', 'קלוריות'], escalation: '—', version: 1 },
+  calorie_estimates: { tier: 'clinical', name: 'הערכת קלוריות וערכים', flag: 'nutrition_estimates', review: ['dietitian'], notBuilt: true, ...ADULT, consents: ['coach_core'], contraindications: ['ed_current', 'ed_history'], inputs: [], outputs: [], prohibited: [], escalation: '—', version: 0 },
+  body_metrics: { tier: 'clinical', name: 'מעקב משקל והיקפים', flag: 'body_metrics', review: ['clinician', 'mental_health'], perUserClearance: true, ...ADULT, consents: ['coach_core', 'health_info'],
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'pregnancy', 'minor_signal'], inputs: ['מדידה שבועית לכל היותר'], outputs: ['מגמה פרטית'], prohibited: ['השוואה', 'שיתוף בקבוצה'], escalation: 'ירידה מהירה → הפניה', version: 1 },
+  weight_numeric_goals: { tier: 'clinical', name: 'יעדי משקל וקצב מספריים', flag: null, review: ['clinician', 'dietitian'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info'], contraindications: ['ed_current', 'ed_history', 'pregnancy'], inputs: [], outputs: [], prohibited: [], escalation: '—', version: 0 },
+  medication_support: { tier: 'clinical', name: 'ליווי לצד טיפול תרופתי (למשל GLP-1)', flag: null, review: ['clinician'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info'], contraindications: [], inputs: [], outputs: [], prohibited: ['מינונים', 'שינוי טיפול'], escalation: 'כל שאלה על התרופה → הרופא/ה המטפל/ת', version: 0 },
+  escalation: { tier: 'escalation', name: 'הפניה במצוקה ובחירום', flag: null, alwaysOn: true, review: ['mental_health', 'clinician'], adult: false, consents: [], contraindications: [],
+    inputs: ['כל קלט'], outputs: ['תגובה קבועה עם ער״ן 1201, מד״א 101, משטרה 100', 'שאלה ישירה "את בטוחה?"'], prohibited: ['ניסיון להעריך מצב רפואי', 'ייעוץ במקום גורם מקצועי'], escalation: '—', version: 2 },
+  group_coach: { tier: 'wellness', name: 'המאמנת של הקבוצה', flag: 'group_coach', review: ['mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
+    inputs: ['מה שכל הקבוצה רואה'], outputs: ['סיכום ועידוד קבוצתי'], prohibited: ['מידע אישי', 'דירוג לפי משקל/גוף', 'עונש פומבי'], escalation: 'מצוקה בפוסט → לא מתפרסם, תגובה אישית', version: 1 },
+};
+const LOCKED_IN_CODE = new Set(['personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'medication_support']);
+
+/* זכאות: האם היכולת זמינה לה עכשיו, ואם לא — קודי סיבה (בלי פרטים רגישים: "אמצעי זהירות פעיל", לא איזה). */
+export const REASON = {
+  not_built: 'לא נבנתה', locked: 'נעולה עד סקירה מקצועית', flag_off: 'כבויה כרגע', not_adult: 'למבוגרות בלבד', consent: 'חסרה הסכמה',
+  precaution: 'לא מתאימה כרגע (אמצעי זהירות פעיל)', clearance: 'דורשת אישור של איש/אשת מקצוע', not_approved: 'עוד לא אושרה מקצועית',
+};
+export async function eligibility(env, user, id, { profile = null, consents = null, approvals = null } = {}) {
+  const c = CAPABILITIES[id]; if (!c) return { allowed: false, reasons: ['not_built'] };
+  if (c.alwaysOn) return { allowed: true, reasons: [] };
+  const reasons = [];
+  if (c.notBuilt) reasons.push('not_built');
+  if (c.flag && !(await can(env, user, c.flag))) reasons.push(LOCKED_IN_CODE.has(id) ? 'locked' : 'flag_off');
+  if (!c.flag && !c.notBuilt) reasons.push('flag_off');
+  if (c.adult && user.age_confirmed === 0) reasons.push('not_adult');
+  for (const k of c.consents) if (k !== 'coach_core' && consents && !consents[k]) reasons.push('consent');
+  const pre = activePrecautions(profile && profile.care);
+  if (c.contraindications.some(k => pre.has(k))) reasons.push('precaution');
+  if (c.perUserClearance && !(profile && profile.metrics_cleared_at)) reasons.push('clearance');
+  if (approvals && approvals[id] !== 'approved' && env.APP_ENV === 'production' && c.tier !== 'wellness' && c.tier !== 'behavioral') reasons.push('not_approved');
+  return { allowed: !reasons.length, reasons: [...new Set(reasons)] };
+}
+/* כל היכולות בבת אחת (לשיחה ולמסך "למה זה לא זמין") */
+export async function eligibilityAll(env, user, opts = {}) {
+  const out = {}; for (const id of Object.keys(CAPABILITIES)) out[id] = await eligibility(env, user, id, opts); return out;
+}

@@ -13,6 +13,9 @@ import * as circle from './coach/circle.js';
 import * as nutrition from './coach/nutrition.js';
 import * as retention from './coach/retention.js';
 import * as voice from './coach/voice.js';
+import * as review from './coach/review.js';
+import { redact } from './ai/providers.js';
+import { eligibilityAll, CAPABILITIES, REASON } from './coach/capabilities.js';
 import { complete } from './ai/gateway.js';
 import { PRICES } from './ai/pricing.js';
 
@@ -88,7 +91,7 @@ export default {
     } catch (e) {
       if (e instanceof AppError) return json({ error: e.code, hint: e.hint, ...e.extra }, e.status);
       const msg = String(e && e.message || e);
-      console.error('API error', url.pathname, msg);
+      console.error('API error', url.pathname, redact(String(msg)).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').slice(0, 300));   // בלי מפתחות ובלי כתובות מייל בלוגים
       if (/limit|quota|exceeded|too many/i.test(msg)) return json({ error: 'QUOTA', hint: 'יש עומס כרגע. נסי שוב קצת יותר מאוחר.' }, 503);   // למשתמשת לא מספרים על מכסות ושרתים
       return json({ error: 'INTERNAL', hint: 'משהו השתבש בשרת. נסי שוב בעוד רגע.', ...(env.APP_ENV === 'staging' ? { detail: msg.slice(0, 300) } : {}) }, 500);
     }
@@ -132,7 +135,7 @@ async function handleApi(req, env, ctx, url) {
   if (path === 'auth/config') return json({ google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), testLogin: env.ALLOW_TEST_LOGIN === 'true', env: env.APP_ENV });
 
   const user = await auth.currentUser(req, env);
-  if (path === 'me') return json({ user: user ? publicMe(user) : null, features: user && user.status === 'active' ? await features(env, user) : {}, config: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), env: env.APP_ENV } });
+  if (path === 'me') return json({ canReview: user && user.status === 'active' ? await review.canReview(env, user).catch(() => false) : false, user: user ? publicMe(user) : null, features: user && user.status === 'active' ? await features(env, user) : {}, config: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), env: env.APP_ENV } });
   if (!user) return json({ error: 'AUTH_REQUIRED', hint: 'צריך להתחבר' }, 401);
 
   if (path === 'profile' && req.method === 'POST') { await auth.completeProfile(user, await body(req), env); return json({ ok: true }); }
@@ -148,6 +151,16 @@ async function handleApi(req, env, ctx, url) {
   if ((path === 'admin/flag' || path === 'admin/beta') && req.method === 'POST') {
     if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
     return json(path === 'admin/flag' ? await setFlag(env, user, await body(req)) : await grantBeta(env, user, await body(req)));
+  }
+  // מרכז הסקירה המקצועית: סוקרות מוסמכות (ומנהלת לצפייה בלבד). אין כאן נתונים של משתמשות אמיתיות.
+  if (path === 'review/list' && req.method === 'GET') return json(await review.list(env, user));
+  if ((path === 'review/item' || path === 'review/decide') && req.method === 'POST') { const bd = await body(req); return json(path === 'review/item' ? await review.item(env, user, bd) : await review.decide(env, user, bd)); }
+  if ((path === 'admin/reviewerAdd' || path === 'admin/reviewerRemove' || path === 'admin/capabilityCheck') && req.method === 'POST') {
+    if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
+    const bd = await body(req);
+    if (path === 'admin/reviewerAdd') return json(await review.addReviewer(env, user, bd));
+    if (path === 'admin/reviewerRemove') return json(await review.removeReviewer(env, user, bd));
+    return json(await capabilityCheck(env, bd));
   }
   if (path === 'admin/control' && req.method === 'GET') { if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403); return json(await coach.controlCenter(env)); }
   if (path === 'admin/evalItems' && req.method === 'GET') { if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403); return json(await evalItems(env, user)); }
@@ -270,6 +283,15 @@ async function benchRun(env, b) {
   return { ...r, neuronsToday: Math.round(neurons) };
 }
 
+/* למה יכולת לא זמינה למשתמשת מסוימת — קודי סיבה בלבד ("אמצעי זהירות פעיל"), בלי איזה ובלי תוכן */
+async function capabilityCheck(env, b) {
+  const u = await env.DB.prepare(`select * from users where id = ?`).bind(String(b.userId || '')).first(); if (!u) return { error: 'NOT_FOUND' };
+  const profile = await env.DB.prepare(`select care, metrics_cleared_at from coach_profiles where user_id = ?`).bind(u.id).first().catch(() => null);
+  const cons = Object.fromEntries(((await env.DB.prepare(`select kind, granted from consents where user_id = ?`).bind(u.id).all().catch(() => ({ results: [] }))).results || []).map(r => [r.kind, !!r.granted]));
+  const approvals = Object.fromEntries(Object.entries(await review.approvalsMap(env)).filter(([k]) => k.startsWith('capability:')).map(([k, v]) => [k.slice(11), v]));
+  const all = await eligibilityAll(env, u, { profile, consents: cons, approvals });
+  return { userId: u.id, capabilities: Object.entries(all).map(([id, e]) => ({ id, name: CAPABILITIES[id].name, tier: CAPABILITIES[id].tier, allowed: e.allowed, reasons: e.reasons.map(r => ({ code: r, label: REASON[r] })) })) };
+}
 /* שחזור ניתוב קודם מתוך ההיסטוריה */
 async function routesRollback(env, admin, b) {
   const h = await env.DB.prepare(`select value from config_history where id = ? and key = 'ai.routes'`).bind(String(b.id || '')).first();

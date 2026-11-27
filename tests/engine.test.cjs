@@ -272,7 +272,7 @@ test('ספרייה: אתגר מהספרייה נשמר עם מזהה יציב, �
   for (const cat of Mila.LIBRARY.CATEGORIES) assert.ok(Mila.LIBRARY.inCategory(cat.id).length >= 10, cat.name);
   for (const id of ['fam_no_phone_kids', 'food_no_choc_20', 'hab_no_insta_bed', 'move_walk_anyway', 'move_bed_22', 'hab_zero_cart']) assert.ok(Mila.LIBRARY.get(id), id + ' (אונבורדינג)');
   const { def, commitment } = Mila.createPersonalWord({ libraryId: 'food_8_water', title: 'משהו אחר', rule: 'x', reward: ' ספר חדש ' });
-  assert.strictEqual(def.libraryId, 'food_8_water'); assert.strictEqual(def.title, '8 כוסות מים ביום'); assert.strictEqual(def.category, 'food');
+  assert.strictEqual(def.libraryId, 'food_8_water'); assert.strictEqual(def.title, 'מים בהישג יד'); assert.strictEqual(def.category, 'food');
   assert.strictEqual(commitment.reward, 'ספר חדש'); assert.strictEqual(commitment.rewardShared, false);
   assert.throws(() => Mila.createPersonalWord({ libraryId: 'nope' }), /לא נמצא/);
   checkInvariants();

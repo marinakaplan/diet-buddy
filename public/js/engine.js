@@ -390,7 +390,7 @@ const Mila = (() => {
     return { shared };
   }
   function createPersonalWord({ title, rule, icon = 'leaf', startDate = today(), circleId = null, libraryId = null, reward = '', rewardShared = false, shareSensitive = false, private: onlyMe = false, days = RULES.ROUND_DAYS }) {
-    days = Number(days) === 21 ? 21 : RULES.ROUND_DAYS;   // 14 יום כברירת מחדל, או 21
+    days = [1, 7, 14, 21, 30].includes(Number(days)) ? Number(days) : RULES.ROUND_DAYS;   // 14 כברירת מחדל; גם פעולה חד-פעמית (1), ניסוי (7), 21, או חודש (30)
     let lib = null, category = null, sensitive = false;
     if (libraryId) {
       lib = LIB.get(libraryId);
@@ -705,7 +705,7 @@ const Mila = (() => {
     const excused = obs.filter(o => o.outcome === 'excused').length;
     const resolved = success + miss;
     const c = state.commitments[commitmentId];
-    const length = diffDays(c.startDate, c.endDate) + 1;   // 14 או 21
+    const length = diffDays(c.startDate, c.endDate) + 1;   // 1, 7, 14, 21 או 30
     const dayIndex = Math.min(Math.max(diffDays(c.startDate, today()) + 1, 0), length);
     return { length, success, miss, excused, resolved, rate: resolved ? success / resolved : null, total: obs.length, dayIndex, remaining: obs.filter(o => !o.outcome).length, ...streak(commitmentId) };
   }
