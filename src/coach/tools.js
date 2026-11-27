@@ -100,6 +100,8 @@ export async function propose(env, user, tool, args, messageId) {
   const a = t.validate(args && typeof args === 'object' ? args : {}); if (!a) return null;
   // לא מציעות שוב אתגר שנדחה בחודש האחרון או שלא עבד שלוש פעמים
   if (tool === 'create_challenge' && (await avoidSet(env, user.id)).has(itemKey(a))) return null;
+  // אירוע בעבר או רחוק מדי (מודלים טועים בתאריכים) — לא מציעות
+  if (tool === 'add_plan') { const t = localDate(user.timezone); if (a.date < t || a.date > addDays(t, 60)) return null; }
   // הצעה פתוחה אחת לכל כלי: הצעה חדשה מחליפה את הקודמת שלא נענתה
   await env.DB.prepare(`update coach_actions set status = 'expired', decided_at = ? where user_id = ? and tool = ? and status = 'proposed'`).bind(nowISO(), user.id, tool).run();
   const id = uid();

@@ -574,6 +574,7 @@ const App = (() => {
         </div>
       </div>
       <div class="greeting"><div><div class="hello">${greet}, ${esc((u.name || '').split(' ')[0])} ${icon(hour >= 17 || hour < 5 ? 'moon' : 'sun', 22)}</div><div class="sub">${fresh ? 'בואי נתחיל.' : todaySubtitle(cards)}</div>${main ? `<div class="stats-line"><span>יום <b>${main.st.dayIndex}</b></span><span><b>${bank.earnedCurrentRound}</b> ${bank.earnedCurrentRound === 1 ? 'נקודה' : 'נקודות'}</span>${bestStreak >= 2 ? `<span><b>${bestStreak}</b> ימים ברצף</span>` : ''}</div>` : ''}</div></div>
+      ${typeof MilaCoach !== 'undefined' ? MilaCoach.todaySlot() : ''}
       ${installCard()}
       ${Mila.getState().meta.demo ? `<div class="demo-banner"><span>זו דוגמה עם חברות מומצאות.</span><button class="btn dark sm" onclick="App.exitDemo()">יציאה מהדוגמה</button></div>` : ''}
 

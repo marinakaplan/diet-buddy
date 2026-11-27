@@ -1,8 +1,11 @@
 /* ============================================================
-   מילה — המאמנת האישית (coach.js)
-   מסכים: המאמנת (שיחה), המסע, מה המאמנת יודעת עליי, הגדרות המאמנת, ולשונית "מאמנת" בניהול.
-   מופיע רק למי שהיכולת coach פתוחה אצלה (דגל + מסלול, נבדק בשרת). כל השאר רואות את האפליקציה כמו היום.
-   כל פעולה נאכפת בשרת; כאן רק תצוגה.
+   מילה — המאמנת האישית (coach.js), שלב 2
+   - כרטיס המאמנת בראש "היום": הפעולה הכי רלוונטית עכשיו (בוקר / אמצע יום / ערב / חזרה).
+   - המאמנת: שיחה, SOS, בדיקה יומית, הצעות עם "למה עכשיו", החוזה, בירור אחרי פספוסים.
+   - המסע: החוזה שלי, התוכנית השבוע, השבוע שלי (תובנות), האסטרטגיה, מה המאמנת יודעת עליי, יומן אוכל, מקורות.
+   - הקבוצה: "ביחד" — פיד הצלחות, בקשות תמיכה, תיאום, שאלות למאמנת, שותפת מחויבות, התחייבות זוגית.
+   - הגדרות המאמנת והסכמות, ולשונית "מאמנת" בניהול.
+   מופיע רק למי שהיכולת פתוחה אצלה (נבדק בשרת). כל השאר רואות את האפליקציה כמו היום. כל פעולה נאכפת בשרת.
    ============================================================ */
 const MilaCoach = (() => {
   'use strict';
@@ -10,20 +13,24 @@ const MilaCoach = (() => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nl = (s) => esc(s).replace(/\n/g, '<br>');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-  const CAT = { goal: 'מטרה', motivation: 'מה מניע אותי', barrier: 'מה מפריע', routine: 'שגרה', preference: 'מה אני אוהבת', constraint: 'מגבלה', health_note: 'בריאות', context: 'עוד עליי' };
   const SRC = { user_said: 'אמרת', onboarding: 'מההיכרות', coach_inferred: 'המאמנת הבינה', user_edited: 'ערכת' };
   const CERT = { confirmed: '', likely: 'כנראה', uncertain: 'לא בטוח' };
   const MEAL = { breakfast: 'בוקר', lunch: 'צהריים', dinner: 'ערב', snack: 'נשנוש', other: 'אחר' };
+  const PLAN_KIND = { family_meal: 'ארוחה משפחתית', restaurant: 'מסעדה', event: 'אירוע', travel: 'נסיעה', hard_day: 'יום עמוס', other: 'אחר' };
+  const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
   const FACES = [[1, 'oops', 'קשה'], [2, 'sleepy', 'לא משהו'], [3, 'wink', 'בסדר'], [4, 'smile', 'טוב'], [5, 'happy', 'מעולה']];
+  const POST_KIND = { win: ['הצלחה קטנה', 'מה הצלחת היום? גם קטן נחשב'], support: ['צריכה חיזוק', 'מה קשה לך עכשיו?'], plan: ['בואו ניפגש', 'מה, מתי ואיפה?'], question: ['שאלה למאמנת', 'מה תרצי לשאול את המאמנת של הקבוצה?'] };
 
-  let st = null, loading = false, loadErr = null, sending = false, start = { adult: false, consent: false }, review = null, memEdit = null, meal = { meal: null, input: 'text' };
-  let admin = null, adminLoading = false;
-  const gc = {};   // סיכומי קבוצה לפי מזהה
+  let st = null, loading = false, loadErr = null, sending = false, start = { adult: false, consent: false, health_info: false, meal_photos: false, ai_external: false };
+  let review = null, memEdit = null, meal = { meal: null, input: 'text', items: null, photoMeal: null }, saved = null, planRes = null, today = null, todayAt = 0, todayLoading = false;
+  let admin = null, adminLoading = false, contractEdit = false, addFor = null;
+  const feeds = {}; const feedAt = {}; const composer = {}; let replyOpen = null;
 
   const on = () => !!(Api.isCloud() && Api.features && Api.features.coach);
+  const F = (k) => !!(Api.features && Api.features[k]);
   function boot() { document.body.classList.toggle('coach-on', on()); }
   const cur = () => (U().current() || {}).name;
-  const mine = ['coach', 'journey', 'coachSettings', 'coachMemory'];
+  const mine = ['coach', 'journey', 'coachSettings', 'coachMemory', 'coachStrategy', 'coachMeals', 'coachContract'];
   async function load({ quiet = false } = {}) {
     if (loading) return; loading = true; loadErr = null;
     try { st = await Api.call('coach/state'); }
@@ -32,43 +39,68 @@ const MilaCoach = (() => {
     if (!quiet && mine.includes(cur()) && !U().sheetOpen()) U().render({ keepSheet: true });
   }
   async function post(name, body) {
-    try { const r = await Api.call('coach/' + name, { method: 'POST', body: body || {} }); await load({ quiet: true }); return r; }
+    try { const r = await Api.call('coach/' + name, { method: 'POST', body: body || {} }); await load({ quiet: true }); todayAt = 0; return r; }
     catch (e) { U().fail(e); throw e; }
   }
   const needLoad = () => { if (!st && !loading && !loadErr) setTimeout(() => load(), 0); return !st; };
-  const loadingHtml = (title) => `${U().topbar({ title, back: false })}<div class="empty" style="padding-top:30vh"><div class="muted small">${loadErr ? esc(loadErr) : 'טוען…'}</div>${loadErr ? '<button class="btn soft mt" onclick="MilaCoach.reload()">לנסות שוב</button>' : ''}</div>`;
+  const loadingHtml = (title, back = false) => `${U().topbar({ title, back })}<div class="empty" style="padding-top:30vh"><div class="muted small">${loadErr ? esc(loadErr) : 'טוען…'}</div>${loadErr ? '<button class="btn soft mt" onclick="MilaCoach.reload()">לנסות שוב</button>' : ''}</div>`;
   function reload() { loadErr = null; st = null; load(); }
+  const fmt = (d) => (window.Mila && Mila.fmtDate ? Mila.fmtDate(d) : d);
+  const row = (onclick, tile, title, sub) => `<button class="list-row clickable card" onclick="${onclick}">${tile}<div class="body"><div class="t">${title}</div>${sub ? `<div class="m">${sub}</div>` : ''}</div>${icon('chev', 18)}</button>`;
+
+  /* ---------- כרטיס המאמנת ב"היום" ---------- */
+  function todaySlot() {
+    if (!on()) return '';
+    if (Date.now() - todayAt > 120000 && !todayLoading) { todayLoading = true; Api.call('coach/today').then(r => { today = r; }).catch(() => {}).finally(() => { todayLoading = false; todayAt = Date.now(); if (cur() === 'today' && !U().sheetOpen()) U().render({ keepSheet: true }); }); }
+    const t = today; if (!t || !t.enabled) return '';
+    const acts = (t.actions || []).map(a => a.kind === 'checkin' ? `<div class="co-faces">${FACES.map(([v, f, l]) => `<button aria-label="${l}" onclick="MilaCoach.todayCheckin(${v})">${moodFace(f, 32)}<span>${l}</span></button>`).join('')}</div>`
+      : a.kind === 'sos' ? `<button class="btn soft xs" onclick="MilaCoach.sosSheet()">${esc(a.label)}</button>`
+      : `<button class="btn ${a.kind === 'open_coach' ? 'dark' : 'soft'} xs" onclick="App.tab('coach')">${esc(a.label)}</button>`).join('');
+    return `<div class="co-today ${t.phase}" role="region" aria-label="המאמנת">
+      <div class="co-today-h"><span class="co-av">${icon('sparkle', 18)}</span><span class="tiny muted">המאמנת${t.unread ? ` · ${t.unread === 1 ? 'הודעה חדשה' : t.unread + ' הודעות חדשות'}` : ''}</span></div>
+      <div class="t">${esc(t.title)}</div>${t.text ? `<div class="m">${nl(t.text)}</div>` : ''}
+      ${t.pending ? `<button class="co-pending" onclick="App.tab('coach')">${t.pending === 1 ? 'הצעה אחת מחכה לך' : `${t.pending} הצעות מחכות לך`}</button>` : ''}
+      <div class="co-today-a">${acts}</div></div>`;
+  }
+  async function todayCheckin(mood) { try { await post('checkin', { mood }); U().tab('coach'); } catch (e) { /* הוצג */ } }
 
   /* ---------- המאמנת: שיחה ---------- */
   function intro() {
+    const ck = (k, label) => `<button class="co-check ${start[k] ? 'on' : ''}" role="checkbox" aria-checked="${start[k]}" onclick="MilaCoach.startSet('${k}')"><span class="box">${start[k] ? icon('check', 14) : ''}</span>${label}</button>`;
     return `${U().topbar({ title: 'המאמנת', back: false })}
       <div class="card co-intro">
         <div class="co-hi">${icon('sparkle', 26)}</div>
-        <div class="t">מאמנת אישית להרגלים</div>
-        <p class="m">אני עוזרת לך לבחור צעדים קטנים, בודקת איתך כל יום, ומציעה אתגרים שמתאימים לך. כל אתגר נכנס רק אחרי שתאשרי.</p>
+        <div class="t">מאמנת אישית, שזוכרת ולא מוותרת</div>
+        <p class="m">אני לומדת אותך בהדרגה, בונה איתך תוכנית, בודקת איתך כל יום ומשנה כיוון כשמשהו לא עובד. כל פעולה קורית רק אחרי שתאשרי.</p>
         <ul class="co-list">
           <li>אני לא רופאה ולא דיאטנית. אין אצלי ספירת קלוריות ואין שקילה.</li>
-          <li>מה שתספרי לי נשמר רק אצלך. אפשר לראות, לערוך ולמחוק הכול בכל רגע.</li>
-          <li>החברות בקבוצות לא רואות את השיחה שלנו.</li>
+          <li>מה שתספרי לי נשמר רק אצלך. אפשר לראות, לתקן ולמחוק הכול בכל רגע.</li>
+          <li>החברות בקבוצות לא רואות את השיחה שלנו, את מה שאכלת או מידע בריאותי.</li>
           <li>אם יהיה לך קשה באמת, אפנה אותך לעזרה אנושית (ער״ן 1201).</li>
         </ul>
-        <button class="co-check ${start.adult ? 'on' : ''}" role="checkbox" aria-checked="${start.adult}" onclick="MilaCoach.startSet('adult')"><span class="box">${start.adult ? icon('check', 14) : ''}</span>אני בת 18 ומעלה</button>
-        <button class="co-check ${start.consent ? 'on' : ''}" role="checkbox" aria-checked="${start.consent}" onclick="MilaCoach.startSet('consent')"><span class="box">${start.consent ? icon('check', 14) : ''}</span>קראתי, ואני מסכימה שהמאמנת תשמור את מה שאספר לה</button>
+        ${ck('adult', 'אני בת 18 ומעלה')}
+        ${ck('consent', 'קראתי, ואני מסכימה שהמאמנת תשמור את מה שאספר לה')}
+        <details class="co-more"><summary>אפשרויות נוספות (לא חובה)</summary>
+          ${ck('health_info', st.catalog.consents.health_info)}
+          ${F('nutrition_photo') ? ck('meal_photos', st.catalog.consents.meal_photos) : ''}
+          ${F('ai_external') ? ck('ai_external', st.catalog.consents.ai_external) : ''}
+        </details>
         <button class="btn primary block mt" ${start.adult && start.consent ? '' : 'disabled'} onclick="MilaCoach.begin()">מתחילות</button>
+        <div class="tiny muted mt"><a href="/privacy">מדיניות הפרטיות</a></div>
       </div>`;
   }
   function startSet(k) { start[k] = !start[k]; U().render(); }
-  async function begin() { try { await post('start', { adult: start.adult, consent: start.consent }); U().render(); } catch (e) { /* הודעה כבר הוצגה */ } }
+  async function begin() { try { await post('start', { ...start }); U().render(); } catch (e) { /* הוצג */ } }
 
   function bubble(m) {
     const crisis = (m.meta && (m.meta.rule === 'crisis_self_harm' || m.meta.sos === 'crisis'));
     const emergency = m.meta && m.meta.rule === 'medical_emergency';
-    return `<div class="co-msg ${m.role === 'user' ? 'me' : 'her'} ${m.source === 'safety' ? 'safe' : ''}"><div class="co-b">${nl(m.text)}</div>
+    return `<div class="co-msg ${m.role === 'user' ? 'me' : 'her'} ${m.source === 'safety' ? 'safe' : ''} ${m.meta && m.meta.contract ? 'contract' : ''}"><div class="co-b">${nl(m.text)}</div>
       ${crisis ? `<div class="co-help"><a class="btn soft xs" href="tel:1201">${icon('call', 14)} ער״ן 1201</a><a class="btn soft xs" href="https://sahar.org.il" target="_blank" rel="noopener">סה״ר בצ׳אט</a></div>` : ''}
       ${emergency ? `<div class="co-help"><a class="btn soft xs" href="tel:101">${icon('call', 14)} מד״א 101</a></div>` : ''}</div>`;
   }
   function actionCard(a) {
-    if (a.status === 'proposed') return `<div class="co-act"><div class="t">${esc(a.label)}</div>${a.detail ? `<div class="m">${esc(a.detail)}</div>` : ''}<div class="btn-row"><button class="btn soft" onclick="MilaCoach.decide('${a.id}', false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.decide('${a.id}', true)">כן, יאללה</button></div></div>`;
+    if (a.status === 'proposed') return `<div class="co-act"><div class="t">${esc(a.label)}</div>${a.detail ? `<div class="m">${esc(a.detail)}</div>` : ''}${a.why ? `<div class="co-why"><b>למה עכשיו:</b> ${esc(a.why)}</div>` : ''}<div class="btn-row"><button class="btn soft" onclick="MilaCoach.decide('${a.id}', false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.decide('${a.id}', true)">כן, יאללה</button></div></div>`;
     if (a.status === 'executed') return `<div class="co-act done">${icon('check', 16)} ${esc(a.label)}</div>`;
     if (a.status === 'failed') return `<div class="co-act done">${esc((a.result && a.result.hint) || 'זה לא הצליח')}</div>`;
     return '';
@@ -78,7 +110,6 @@ const MilaCoach = (() => {
     const msgs = st.messages; const last = msgs[msgs.length - 1];
     const quick = last && last.role === 'coach' && last.meta && last.meta.quick ? last.meta.quick : null;
     const lastAt = last && last.at ? last.at : '';
-    // הצעה פתוחה תמיד למטה; הצעה שאושרה או נכשלה רק אם לא נכתב משהו אחריה (אחרת היא כבר חלק מהעבר)
     const cards = st.actions.filter(a => a.status === 'proposed' || ((a.status === 'executed' || a.status === 'failed') && (a.decidedAt || '') >= lastAt)).reverse();
     const checkin = p.status === 'active' && !st.checkin;
     return `${U().topbar({ title: 'המאמנת', subtitle: pers, back: false, end: `<button class="icon-btn" aria-label="הגדרות המאמנת" onclick="App.ui.go('coachSettings')">${icon('settings', 20)}</button>` })}
@@ -102,28 +133,27 @@ const MilaCoach = (() => {
     if (!st.enabled) return `${U().topbar({ title: 'המאמנת', back: false })}${U().emptyState({ title: 'המאמנת עוד לא פתוחה אצלך' })}`;
     return st.profile ? chat() : intro();
   }
-  function afterCoach() { const t = document.getElementById('co-thread'); if (t) window.scrollTo({ top: document.body.scrollHeight }); }
+  function afterCoach() { if (document.getElementById('co-thread')) window.scrollTo({ top: document.body.scrollHeight }); }
   function grow(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; }
   async function sendRaw(body) {
     if (sending) return; sending = true;
     st.messages.push({ id: 'tmp', role: 'user', text: body.text || body.label || '', meta: {} }); U().render(); afterCoach();
     try { await Api.call('coach/send', { method: 'POST', body }); } catch (e) { U().fail(e); }
-    sending = false; await load({ quiet: true }); U().render(); afterCoach();
+    sending = false; todayAt = 0; await load({ quiet: true }); U().render(); afterCoach();
   }
   function send() { const el = document.getElementById('co-in'); const text = (el && el.value || '').trim(); if (!text) return; sendRaw({ text }); }
   function quick(i) { const m = st.messages[st.messages.length - 1]; const q = m && m.meta && m.meta.quick && m.meta.quick[i]; if (q) sendRaw({ value: q.value, label: q.label }); }
   async function decide(id, accept) {
-    try { const r = await post('decide', { actionId: id, accept }); if (accept && r.action && r.action.status === 'executed') { U().toast('נוסף. הוא מחכה לך בהיום.', 'lime'); if (Api.isCloud()) Api.sync().catch(() => {}); } U().render(); afterCoach(); } catch (e) { /* הוצג */ }
+    try { const r = await post('decide', { actionId: id, accept }); if (accept && r.action && r.action.status === 'executed') { U().toast('נוסף.', 'lime'); if (Api.isCloud()) Api.sync().catch(() => {}); } U().render(); afterCoach(); } catch (e) { /* הוצג */ }
   }
   async function checkin(mood) { try { await post('checkin', { mood }); U().render(); afterCoach(); } catch (e) { /* הוצג */ } }
   function sosSheet() {
-    const o = st.catalog.sos;
+    const o = (st && st.catalog.sos) || { urge: 'בא לי לאכול, ואני לא רעבה', slip: 'נשברתי היום', low: 'קשה לי, אני מרגישה רע', crisis: 'אני לא מרגישה בטוחה' };
     U().sheet(`<div class="sheet-title">אני כאן. מה קורה?</div>
       <div class="co-sos-list">${Object.entries(o).map(([k, l]) => `<button class="list-row clickable" onclick="MilaCoach.sos('${k}')"><div class="body"><div class="t">${esc(l)}</div></div>${icon('chev', 18)}</button>`).join('')}</div>
       <div class="tiny muted mt">בסכנה מיידית: מד״א 101 · משטרה 100 · ער״ן 1201</div>`);
   }
   async function sos(kind) { U().closeSheet(true); if (cur() !== 'coach') U().tab('coach'); try { await post('sos', { kind }); U().render(); afterCoach(); } catch (e) { /* הוצג */ } }
-
   /* הכתבה בקול: הדפדפן הופך דיבור לטקסט (אין שליחה של הקלטה לשרת שלנו) */
   function listen(inputId, after) {
     if (!SR) return; const r = new SR(); r.lang = 'he-IL'; r.interimResults = false; r.maxAlternatives = 1;
@@ -134,144 +164,342 @@ const MilaCoach = (() => {
   }
 
   /* ---------- המסע ---------- */
+  function contractCard(compact) {
+    const c = st.contract;
+    if (!c) return row(`App.ui.go('coachContract')`, `<span class="tile sm lav">${icon('pencil', 18)}</span>`, 'החוזה שלי עם עצמי', 'למה עכשיו, מה חשוב לי, ומה אני מתחייבת');
+    return `<div class="card co-contract" onclick="App.ui.go('coachContract')" role="button">
+      <div class="co-rb"><span class="bold small">החוזה שלי</span>${c.signed_at ? `<span class="tiny muted">${icon('check', 12)} חתום</span>` : '<span class="chip lav">עוד לא חתום</span>'}</div>
+      ${c.why ? `<div class="co-q">"${esc(c.why)}"</div>` : ''}${!compact && c.matters ? `<div class="small muted">מה חשוב לי: ${esc(c.matters)}</div>` : ''}${!compact && c.promise ? `<div class="small">${esc(c.promise)}</div>` : ''}</div>`;
+  }
+  function weekBlock() {
+    const s = st.strategy || {}; const a = (s.actions || [])[0];
+    return `<div class="section-title">התוכנית שלי השבוע</div><div class="card">
+      ${s.focus ? `<div class="small muted">מיקוד: ${esc(s.focus.label)}</div>` : ''}
+      ${s.week && s.week.focus ? `<div class="bold">${esc(s.week.focus)}</div>` : ''}
+      ${(s.habits || []).length ? `<div class="co-habits">${s.habits.map(h => `<span class="chip">${esc(h.title)}${h.week ? ` · ${esc(h.week)}` : ''}</span>`).join('')}</div>` : ''}
+      ${a ? `<div class="co-next"><div class="small"><b>הצעד הבא:</b> ${esc(a.title)}</div><div class="tiny muted">${esc(a.why)}</div><button class="btn soft xs mt" onclick="MilaCoach.takeAction('${esc(a.libraryId)}')">רוצה את זה</button></div>` : ''}
+      ${(st.plans || []).length ? `<div class="co-plans">${st.plans.map(p => `<div class="co-rb small"><span>${esc(fmt(p.local_date))}${p.time ? ' ' + esc(p.time) : ''} · ${esc(p.title)}</span><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.planDelete('${p.id}')">${icon('x', 14)}</button></div>`).join('')}</div>` : ''}
+      <button class="btn text xs mt" onclick="MilaCoach.planSheet()">${icon('plus', 14)} יש לי אירוע השבוע</button>
+    </div>`;
+  }
+  function weeklyBlock() {
+    if (!review) return row('MilaCoach.weekly()', `<span class="tile sm lav">${icon('chart', 18)}</span>`, 'השבוע שלי', 'מה למדתי עלייך, מה עזר, ובמה להתמקד');
+    if (!review.enough) return `<div class="card co-review">${nl(review.text)}</div>`;
+    const sec = review.sections || {}; const L = st.catalog.weeklySections;
+    return `<div class="card co-review">${Object.entries(L).map(([k, label]) => { const v = sec[k]; const arr = Array.isArray(v) ? v : v ? [v] : []; return arr.length ? `<div class="co-sec"><div class="bold small">${esc(label)}</div>${arr.map(x => `<div class="small">• ${esc(x.text)}</div>`).join('')}</div>` : ''; }).join('')}
+      <div class="tiny muted mt">כל תובנה כאן נשענת על הדיווחים, הבדיקות והשיחות שלך מהשבוע.</div></div>`;
+  }
   function screenJourney() {
     if (!on()) return `${U().topbar({ title: 'המסע', back: false })}${U().emptyState({ title: 'המסע עוד לא פתוח אצלך' })}`;
     if (needLoad()) return loadingHtml('המסע');
-    const f = st.features; const j = st.journey; const cat = st.catalog.journeys.healthy_weight;
-    if (!st.profile) return `${U().topbar({ title: 'המסע', back: false })}${U().emptyState({ mood: 'wink', title: 'מתחילות אצל המאמנת', text: 'כמה שאלות קצרות, ואז המסע שלך יופיע כאן.', actions: `<button class="btn primary" onclick="App.tab('coach')">למאמנת</button>` })}`;
-    const journey = !f.journey_weight ? '' : j ? `<div class="card">
-        <div class="co-rb"><div><div class="bold">${esc(j.name)}</div><div class="tiny muted">מיקוד: ${esc(cat.focus[j.focus] || '')}</div></div><span class="tile sm lime">${icon('sprout', 20)}</span></div>
-        <div class="chips mt">${Object.entries(cat.focus).map(([k, l]) => `<button class="chip select ${k === j.focus ? 'on' : ''}" onclick="MilaCoach.focus('${k}')">${esc(l)}</button>`).join('')}</div>
-      </div>` : `<div class="card"><div class="bold">${esc(cat.name)}</div><p class="small muted">${esc(cat.intro)}</p><div class="chips mt">${Object.entries(cat.focus).map(([k, l]) => `<button class="chip select" onclick="MilaCoach.focus('${k}')">${esc(l)}</button>`).join('')}</div></div>`;
-    const rv = review ? `<div class="card co-review">${nl(review.text)}</div>` : `<button class="list-row clickable card" onclick="MilaCoach.weekly()"><span class="tile sm lav">${icon('chart', 18)}</span><div class="body"><div class="t">השבוע שלי</div><div class="m">מה עבד, מה פחות, ומה כדאי לשנות</div></div>${icon('chev', 18)}</button>`;
-    const meals = f.nutrition_log ? mealsBlock() : '';
-    return `${U().topbar({ title: 'המסע', back: false })}
-      ${journey}
-      <div class="section-title">השבוע</div>${rv}
-      ${meals}
-      <div class="section-title">מה המאמנת יודעת עליי</div>
-      <button class="list-row clickable card" onclick="App.ui.go('coachMemory')"><span class="tile sm mint">${icon('eye', 18)}</span><div class="body"><div class="t">${st.memory.length ? `${st.memory.length} דברים` : 'עוד כלום'}</div><div class="m">אפשר לראות, לתקן ולמחוק</div></div>${icon('chev', 18)}</button>
-      <details class="co-kb card"><summary>על מה זה מבוסס</summary>${st.catalog.knowledge.map(k => `<div class="co-kb-i"><div class="bold small">${esc(k.title)}</div><div class="small">${esc(k.text)}</div><a class="tiny" href="${esc(k.source.url)}" target="_blank" rel="noopener">${esc(k.source.name)}</a></div>`).join('')}<div class="tiny muted mt">מידע כללי ממקורות ציבוריים. הוא לא מחליף ייעוץ אישי של רופאה או דיאטנית.</div></details>`;
+    if (!st.profile || st.profile.status === 'onboarding') return `${U().topbar({ title: 'המסע', back: false })}${U().emptyState({ mood: 'wink', title: 'מתחילות אצל המאמנת', text: 'כמה שאלות קצרות, ואז המסע שלך יופיע כאן.', actions: `<button class="btn primary" onclick="App.tab('coach')">למאמנת</button>` })}`;
+    const pv = st.profileView || { coverage: 0 };
+    return `${U().topbar({ title: 'המסע', subtitle: st.journey ? st.journey.name : '', back: false })}
+      ${contractCard(true)}
+      ${weekBlock()}
+      <div class="section-title">השבוע שלי</div>${weeklyBlock()}
+      <div class="section-title">עוד</div>
+      ${row(`App.ui.go('coachStrategy')`, `<span class="tile sm lime">${icon('target', 18)}</span>`, 'האסטרטגיה שלי', st.strategy && st.strategy.version ? `גרסה ${st.strategy.version}` : '')}
+      ${row(`App.ui.go('coachMemory')`, `<span class="tile sm mint">${icon('eye', 18)}</span>`, 'מה המאמנת יודעת עליי', `מכירה אותך ב-${pv.coverage}% · אפשר לתקן ולמחוק`)}
+      ${F('nutrition_log') ? row(`App.ui.go('coachMeals')`, `<span class="tile sm peach">${icon('coffee', 18)}</span>`, 'יומן אוכל', 'בלי מספרים. רק לראות דפוסים') : ''}
+      <details class="co-kb card"><summary>על מה זה מבוסס</summary>${st.catalog.knowledge.map(k => `<div class="co-kb-i"><div class="bold small">${esc(k.title)}</div><div class="small">${esc(k.text)}</div><a class="tiny" href="${esc(k.source.url)}" target="_blank" rel="noopener">${esc(k.source.name)}</a><div class="tiny muted">גרסה ${k.version} · עודכן ${esc(k.updated)}</div></div>`).join('')}<div class="tiny muted mt">מידע כללי ממקורות רשמיים. הוא לא מחליף ייעוץ אישי של רופאה או דיאטנית.</div></details>`;
   }
-  async function focus(k) { try { await post('journeyStart', { key: 'healthy_weight', focus: k }); U().render(); } catch (e) { /* הוצג */ } }
   async function weekly() { try { review = await Api.call('coach/weekly', { method: 'POST', body: {} }); U().render(); } catch (e) { U().fail(e); } }
+  async function takeAction(libraryId) { try { await Api.call('action/createPersonalWord', { method: 'POST', body: { libraryId } }); U().toast('נוסף. הוא מחכה לך בהיום.', 'lime'); if (Api.isCloud()) await Api.sync().catch(() => {}); await post('strategy'); U().render(); } catch (e) { U().fail(e); } }
+  function planSheet() {
+    const t = new Date(); const opt = Array.from({ length: 8 }, (_, i) => { const d = new Date(t.getTime() + i * 86400000); const v = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(d); return `<option value="${v}">${i === 0 ? 'היום' : i === 1 ? 'מחר' : DAYS[d.getDay()]} · ${v.slice(8)}.${v.slice(5, 7)}</option>`; }).join('');
+    U().sheet(`<div class="sheet-title">אירוע שכדאי להתכונן אליו</div><div class="sheet-sub">אזכיר לך מראש, ונחשוב יחד איך להגיע אליו.</div>
+      <div class="field"><label>מה?</label><input id="co-plan-t" class="input" maxlength="80" placeholder="למשל: ארוחת שישי אצל אמא"></div>
+      <div class="field"><label>סוג</label><select id="co-plan-k" class="input">${Object.entries(PLAN_KIND).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div class="input-row co-row"><select id="co-plan-d" class="input">${opt}</select><input id="co-plan-h" class="input ltr" type="time"></div>
+      <div class="btn-row mt"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="MilaCoach.planSave()">שמירה</button></div>`);
+  }
+  async function planSave() { const v = (id) => (document.getElementById(id) || {}).value || ''; try { await post('planAdd', { title: v('co-plan-t'), kind: v('co-plan-k'), date: v('co-plan-d'), time: v('co-plan-h') || null }); U().closeSheet(true); U().render(); U().toast('נרשם'); } catch (e) { /* הוצג */ } }
+  async function planDelete(id) { try { await post('planDelete', { id }); U().render(); } catch (e) { /* הוצג */ } }
 
-  function mealsBlock() {
-    const today = st.today; const list = st.meals.filter(m => m.date === today);
-    return `<div class="section-title">מה אכלתי היום <small class="muted">בלי מספרים</small></div>
+  /* ---------- החוזה ---------- */
+  function screenContract() {
+    if (needLoad()) return loadingHtml('החוזה שלי', true);
+    const c = st.contract || {}; const f = (id, label, val, hint) => `<div class="field"><label>${label}</label><textarea id="${id}" class="input" rows="2" maxlength="300">${esc(val || '')}</textarea>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+    return `${U().topbar({ title: 'החוזה שלי' })}
+      <p class="small muted">החוזה הזה הוא שלך, במילים שלך. המאמנת תזכיר לך אותו רק כשזה עוזר — אף פעם לא כדי להאשים.</p>
       <div class="card">
-        <div class="chips mb">${Object.entries(MEAL).map(([k, l]) => `<button class="chip select ${meal.meal === k ? 'on' : ''}" onclick="MilaCoach.mealPick('${k}')">${l}</button>`).join('')}</div>
-        <div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>
-        ${list.length ? `<div class="mt">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}</div></div><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
+        ${f('co-c-why', 'למה עכשיו', c.why)}${f('co-c-matters', 'מה הכי חשוב לי בחיים', c.matters)}${f('co-c-promise', 'ההתחייבות שלי', c.promise)}
+        ${f('co-c-hard', 'מה אני רוצה להגיד לעצמי ביום קשה', c.hard_day, 'למשל: "גם צעד קטן הוא צעד"')}
+        <div class="btn-row"><button class="btn soft" onclick="MilaCoach.contractSave(false)">שמירה</button><button class="btn primary" onclick="MilaCoach.contractSave(true)">${c.signed_at ? 'שמירה' : 'שמירה וחתימה'}</button></div>
+        ${c.signed_at ? `<div class="tiny muted mt">נחתם ב-${esc(fmt(c.signed_at.slice(0, 10)))}${c.version > 1 ? ` · גרסה ${c.version}` : ''}</div>` : ''}
       </div>`;
   }
-  function mealPick(k) { meal.meal = meal.meal === k ? null : k; U().render(); }
-  function mealVoice() { meal.input = 'voice'; }
-  async function mealAdd() {
-    const el = document.getElementById('co-meal'); const text = (el && el.value || '').trim(); if (!text) return;
-    try { const r = await post('mealAdd', { text, meal: meal.meal, input: meal.input }); meal = { meal: null, input: 'text' }; U().render(); if (r.care) U().sheet(`<div class="sheet-title">תודה שכתבת</div><div class="sheet-sub">${nl(r.care)}</div><button class="btn soft block" onclick="App.closeSheet()">סגירה</button>`); else U().toast('נרשם'); } catch (e) { /* הוצג */ }
-  }
-  async function mealDelete(id) { try { await post('mealDelete', { id }); U().render(); } catch (e) { /* הוצג */ } }
+  async function contractSave(sign) { const v = (id) => (document.getElementById(id) || {}).value || ''; try { await post('contract', { why: v('co-c-why'), matters: v('co-c-matters'), promise: v('co-c-promise'), hardDay: v('co-c-hard'), sign: !!sign }); U().toast('נשמר'); U().back('journey'); } catch (e) { /* הוצג */ } }
 
-  /* ---------- מה המאמנת יודעת עליי ---------- */
-  function screenMemory() {
-    if (needLoad()) return loadingHtml('מה המאמנת יודעת');
-    const groups = {}; for (const m of st.memory) (groups[m.category] = groups[m.category] || []).push(m);
-    return `${U().topbar({ title: 'מה המאמנת יודעת עליי' })}
-      <p class="small muted">כל מה שהמאמנת זוכרת. רק את רואה את זה. אפשר לתקן או למחוק כל שורה.</p>
-      ${st.memory.length ? Object.entries(groups).map(([c, items]) => `<div class="section-title">${CAT[c] || c}</div><div class="card tight">${items.map(m => memEdit === m.id
-        ? `<div class="co-mem-edit"><textarea id="co-mem" class="input" rows="2" maxlength="300">${esc(m.text)}</textarea><div class="btn-row"><button class="btn soft" onclick="MilaCoach.memCancel()">ביטול</button><button class="btn primary" onclick="MilaCoach.memSave('${m.id}')">שמירה</button></div></div>`
-        : `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${SRC[m.source] || ''}${CERT[m.certainty] ? ' · ' + CERT[m.certainty] : ''}</div></div>
-          ${m.certainty !== 'confirmed' ? `<button class="btn text xs" onclick="MilaCoach.memConfirm('${m.id}')">נכון</button>` : ''}
-          <button class="icon-btn" aria-label="עריכה" onclick="MilaCoach.memEditOpen('${m.id}')">${icon('edit', 16)}</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.memDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>`).join('')
-      : U().emptyState({ title: 'עוד לא שמרתי כלום', text: 'כשתספרי לי משהו חשוב, הוא יופיע כאן.', card: true })}
-      <div class="section-title">להוסיף משהו שחשוב שאדע</div>
-      <div class="card"><div class="input-row co-row"><input id="co-mem-new" class="input" maxlength="300" placeholder="למשל: אני עובדת במשמרות"><button class="btn primary" onclick="MilaCoach.memAdd()">הוספה</button></div></div>`;
+  /* ---------- האסטרטגיה ---------- */
+  function screenStrategy() {
+    if (needLoad()) return loadingHtml('האסטרטגיה שלי', true);
+    const s = st.strategy || {}; const list = (title, arr) => arr && arr.length ? `<div class="section-title">${title}</div><div class="card">${arr.map(x => `<div class="small co-li">${esc(typeof x === 'string' ? x : x.title)}</div>`).join('')}</div>` : '';
+    const focus = st.catalog.journeys.healthy_weight.focus;
+    return `${U().topbar({ title: 'האסטרטגיה שלי', subtitle: s.version ? `גרסה ${s.version}` : '' })}
+      <div class="card">${s.goal ? `<div class="small muted">המטרה</div><div class="bold">${esc(s.goal)}</div>` : '<div class="small muted">עוד לא הגדרנו מטרה. ספרי למאמנת למה את כאן.</div>'}
+        <div class="small muted mt">המיקוד</div><div class="chips">${Object.entries(focus).map(([k, l]) => `<button class="chip select ${s.focus && s.focus.key === k ? 'on' : ''}" onclick="MilaCoach.focus('${k}')">${esc(l)}</button>`).join('')}</div></div>
+      ${s.starting && s.starting.notes && s.starting.notes.length ? list('נקודת הפתיחה', s.starting.notes) : ''}
+      ${list('ההרגלים שלי עכשיו', (s.habits || []).map(h => `${h.title}${h.week ? ` · השבוע ${h.week}` : ''}`))}
+      ${list('מה מפריע לי', s.barriers)}
+      ${(s.actions || []).length ? `<div class="section-title">מה מומלץ עכשיו, ולמה</div><div class="card">${s.actions.map(a => `<div class="co-li"><div class="small bold">${esc(a.title)}</div><div class="tiny muted">${esc(a.why)}</div><button class="btn soft xs" onclick="MilaCoach.takeAction('${esc(a.libraryId)}')">רוצה את זה</button></div>`).join('')}</div>` : ''}
+      ${list('מה ניסיתי', s.attempts)}
+      ${list('תובנות', s.insights)}
+      ${(st.strategyLog || []).length ? `<details class="card co-kb"><summary>מה השתנה</summary>${st.strategyLog.map(l => `<div class="small co-li">גרסה ${l.version}: ${esc(l.change)} <span class="tiny muted">${esc(fmt(l.created_at.slice(0, 10)))}</span></div>`).join('')}</details>` : ''}
+      ${!s.enough ? '<div class="tiny muted mt">עוד מעט נתונים. האסטרטגיה תתחדד ככל שתדווחי.</div>' : ''}`;
   }
+  async function focus(k) { try { await post('journeyStart', { key: 'healthy_weight', focus: k }); U().render(); } catch (e) { /* הוצג */ } }
+
+  /* ---------- מה המאמנת יודעת עליי (פרופיל לפי תחומים) ---------- */
+  function screenMemory() {
+    if (needLoad()) return loadingHtml('מה המאמנת יודעת', true);
+    const pv = st.profileView; const D = st.catalog.domains;
+    const doms = pv.domains.filter(d => d.key !== 'health_note' || st.consents.health_info);
+    return `${U().topbar({ title: 'מה המאמנת יודעת עליי' })}
+      <p class="small muted">כל מה שהמאמנת זוכרת, לפי נושאים. רק את רואה את זה. אפשר לתקן, לאשר או למחוק כל שורה.</p>
+      <div class="co-cov"><div style="width:${pv.coverage}%"></div></div><div class="tiny muted mb">מכירה אותך ב-${pv.coverage}%. אין צורך למלא הכול — אני לומדת בהדרגה.</div>
+      ${doms.map(d => `<div class="section-title">${esc(d.label)} <small class="muted" onclick="MilaCoach.addOpen('${d.key}')" style="cursor:pointer">+ להוסיף</small></div>
+        ${addFor === d.key ? `<div class="card"><div class="input-row co-row"><input id="co-mem-new" class="input" maxlength="300" placeholder="${esc((D[d.key] || '') + '…')}"><button class="btn primary" onclick="MilaCoach.memAdd('${d.key}')">הוספה</button></div></div>` : ''}
+        ${d.items.length ? `<div class="card tight">${d.items.map(m => memEdit === m.id
+          ? `<div class="co-mem-edit"><textarea id="co-mem" class="input" rows="2" maxlength="300">${esc(m.text)}</textarea><div class="btn-row"><button class="btn soft" onclick="MilaCoach.memCancel()">ביטול</button><button class="btn primary" onclick="MilaCoach.memSave('${m.id}')">שמירה</button></div></div>`
+          : `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${SRC[m.source] || ''}${CERT[m.certainty] ? ' · ' + CERT[m.certainty] : ''}</div></div>
+            ${m.certainty !== 'confirmed' ? `<button class="btn text xs" onclick="MilaCoach.memConfirm('${m.id}')">נכון</button>` : ''}
+            <button class="icon-btn" aria-label="עריכה" onclick="MilaCoach.memEditOpen('${m.id}')">${icon('edit', 16)}</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.memDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : addFor === d.key ? '' : '<div class="tiny muted co-empty-dom">עוד לא סיפרת</div>'}`).join('')}`;
+  }
+  function addOpen(k) { addFor = addFor === k ? null : k; U().render(); }
   function memEditOpen(id) { memEdit = id; U().render(); }
   function memCancel() { memEdit = null; U().render(); }
   async function memSave(id) { const v = (document.getElementById('co-mem') || {}).value || ''; try { await post('memoryEdit', { id, text: v }); memEdit = null; U().render(); } catch (e) { /* הוצג */ } }
   async function memConfirm(id) { try { await post('memoryConfirm', { id }); U().render(); } catch (e) { /* הוצג */ } }
   function memDelete(id) { U().confirmSheet({ title: 'למחוק את זה?', sub: 'המאמנת לא תזכור את זה יותר.', okText: 'מחיקה', okClass: 'pink', onOk: async () => { await post('memoryDelete', { id }); U().closeSheet(true); U().render(); } }); }
-  async function memAdd() { const el = document.getElementById('co-mem-new'); const v = (el && el.value || '').trim(); if (!v) return; try { await post('memoryAdd', { text: v, category: 'context' }); U().render(); } catch (e) { /* הוצג */ } }
+  async function memAdd(cat) { const el = document.getElementById('co-mem-new'); const v = (el && el.value || '').trim(); if (!v) return; try { await post('memoryAdd', { text: v, category: cat }); addFor = null; U().render(); } catch (e) { /* הוצג */ } }
+
+  /* ---------- יומן אוכל ---------- */
+  function screenMeals() {
+    if (needLoad()) return loadingHtml('יומן אוכל', true);
+    if (!saved) { saved = { items: [] }; Api.call('coach/savedList', { method: 'POST', body: {} }).then(r => { saved = r; if (cur() === 'coachMeals') U().render(); }).catch(() => {}); }
+    const today = st.today; const list = st.meals.filter(m => m.date === today);
+    const days = [...new Set(st.meals.map(m => m.date))].filter(d => d !== today).slice(0, 6);
+    return `${U().topbar({ title: 'יומן אוכל', subtitle: 'בלי מספרים, בלי ציונים' })}
+      <div class="card">
+        <div class="chips mb">${Object.entries(MEAL).map(([k, l]) => `<button class="chip select ${meal.meal === k ? 'on' : ''}" onclick="MilaCoach.mealPick('${k}')">${l}</button>`).join('')}</div>
+        ${meal.items ? `<div class="small muted mb">זה מה שזיהיתי. אפשר להוריד או להוסיף:</div><div class="chips mb">${meal.items.map((x, i) => `<button class="chip select on" onclick="MilaCoach.itemDel(${i})">${esc(x)} ${icon('x', 12)}</button>`).join('')}</div>
+          <div class="input-row co-row"><input id="co-item" class="input" maxlength="40" placeholder="עוד משהו?"><button class="btn soft" onclick="MilaCoach.itemAdd()">${icon('plus', 16)}</button></div>
+          <div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.itemsCancel()">ביטול</button><button class="btn primary" onclick="MilaCoach.itemsSave()">רישום</button></div>`
+        : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום">${icon('eye', 20)}<input type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
+        ${saved && saved.items.length ? `<div class="small muted mt">ארוחות שמורות</div><div class="chips">${saved.items.map(s => `<button class="chip select" onclick="MilaCoach.savedUse('${s.id}')">${esc(s.name)}</button>`).join('')}</div>` : ''}
+      </div>
+      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}</div></div><button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
+      ${days.length ? `<details class="card co-kb"><summary>הימים הקודמים</summary>${days.map(d => `<div class="small bold mt">${esc(fmt(d))}</div>${st.meals.filter(m => m.date === d).map(m => `<div class="small">• ${MEAL[m.meal] || ''}: ${esc(m.text)}</div>`).join('')}`).join('')}</details>` : ''}
+      ${F('nutrition_plan') ? `<div class="section-title">תכנון <small class="muted">בדיקה פנימית</small></div><div class="card"><div class="chips">${[['week', 'ארוחות לשבוע'], ['shopping', 'רשימת קניות'], ['pantry', 'מה יש בבית'], ['event', 'אירוע או מסעדה'], ['recipe', 'מתכון']].map(([k, l]) => `<button class="chip select" onclick="MilaCoach.planOpen('${k}')">${l}</button>`).join('')}</div>${planRes ? `<div class="mt small">${planView(planRes)}</div>` : ''}</div>` : ''}
+      <div class="tiny muted mt">היומן הוא בשבילך: לראות מתי ואיך את אוכלת. אין כאן קלוריות, אין אוכל "טוב" או "רע", ואף אחת בקבוצה לא רואה אותו.</div>`;
+  }
+  function planView(r) {
+    if (!r.ok) return esc(r.hint || '');
+    const d = r.data || {};
+    if (d.days) return d.days.map(x => `<div>• <b>${esc(x.day)}</b>: ${esc(x.idea)}</div>`).join('') + (d.notes || []).map(n => `<div class="tiny muted">${esc(n)}</div>`).join('');
+    if (d.groups) return d.groups.map(g => `<div><b>${esc(g.name)}</b>: ${esc((g.items || []).join(', '))}</div>`).join('');
+    if (d.ideas) return d.ideas.map(x => `<div>• <b>${esc(x.title)}</b> — ${esc(x.how)}</div>`).join('');
+    if (d.before) return ['before', 'during', 'after'].map(k => (d[k] || []).length ? `<div><b>${{ before: 'לפני', during: 'בזמן', after: 'אחרי' }[k]}</b>: ${esc(d[k].join(' · '))}</div>` : '').join('');
+    if (d.title) return `<div class="bold">${esc(d.title)}</div><div>${esc((d.ingredients || []).join(', '))}</div>${(d.steps || []).map((x, i) => `<div>${i + 1}. ${esc(x)}</div>`).join('')}`;
+    return esc(JSON.stringify(d).slice(0, 300));
+  }
+  function planOpen(kind) {
+    U().sheet(`<div class="sheet-title">${{ week: 'ארוחות לשבוע', shopping: 'רשימת קניות', pantry: 'מה יש בבית', event: 'אירוע או מסעדה', recipe: 'מתכון' }[kind]}</div>
+      <div class="field"><textarea id="co-plan-in" class="input" rows="3" maxlength="400" placeholder="${kind === 'pantry' ? 'מה יש לך במקרר ובארון?' : kind === 'event' ? 'איזה אירוע? מה בדרך כלל קורה שם?' : kind === 'recipe' ? 'מה בא לך להכין?' : 'משהו שחשוב לקחת בחשבון?'}"></textarea></div>
+      <div class="btn-row"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="MilaCoach.planRun('${kind}')">בואי נבנה</button></div>`);
+  }
+  async function planRun(kind) { const input = (document.getElementById('co-plan-in') || {}).value || ''; U().closeSheet(true); U().toast('חושבת…'); try { planRes = await Api.call('coach/plan', { method: 'POST', body: { kind, input } }); U().render(); } catch (e) { U().fail(e); } }
+  function mealPick(k) { meal.meal = meal.meal === k ? null : k; U().render(); }
+  function mealVoice() { meal.input = 'voice'; }
+  async function mealAdd() {
+    const el = document.getElementById('co-meal'); const text = (el && el.value || '').trim(); if (!text) return;
+    try { const r = await post('mealAdd', { text, meal: meal.meal, input: meal.input }); meal = { meal: null, input: 'text', items: null }; U().render(); if (r.care) U().sheet(`<div class="sheet-title">תודה שכתבת</div><div class="sheet-sub">${nl(r.care)}</div><button class="btn soft block" onclick="App.closeSheet()">סגירה</button>`); else U().toast('נרשם'); } catch (e) { /* הוצג */ }
+  }
+  async function mealDelete(id) { try { await post('mealDelete', { id }); U().render(); } catch (e) { /* הוצג */ } }
+  async function savedUse(id) { try { await post('savedUse', { id, meal: meal.meal }); U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
+  function saveMeal(id) { const m = st.meals.find(x => x.id === id); if (!m) return; U().sheet(`<div class="sheet-title">לשמור את הארוחה</div><div class="field"><label>שם קצר</label><input id="co-sv-n" class="input" maxlength="60" value="${esc(MEAL[m.meal] || '')} רגיל"></div><div class="small muted mb">${esc(m.text)}</div><div class="btn-row"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="MilaCoach.saveMealDo('${id}')">שמירה</button></div>`); }
+  async function saveMealDo(id) { const m = st.meals.find(x => x.id === id); const name = (document.getElementById('co-sv-n') || {}).value || ''; try { await Api.call('coach/savedAdd', { method: 'POST', body: { name, description: m.text, meal: m.meal } }); saved = null; U().closeSheet(true); U().toast('נשמר'); U().render(); } catch (e) { U().fail(e); } }
+  /* תמונה: מוקטנת בדפדפן, נשלחת לזיהוי רכיבים, ולא נשמרת */
+  function photo(input) {
+    const f = input.files && input.files[0]; if (!f) return;
+    const img = new Image(); const url = URL.createObjectURL(f);
+    img.onload = async () => {
+      const k = Math.min(1, 768 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      const b64 = c.toDataURL('image/jpeg', 0.8).split(',')[1]; U().toast('מסתכלת…');
+      try { const r = await Api.call('coach/mealPhoto', { method: 'POST', body: { mime: 'image/jpeg', b64 } }); if (!r.ok) { U().toast(r.hint || 'לא הצלחתי'); return; } meal.items = r.items; meal.meal = meal.meal || r.meal; U().render(); } catch (e) { U().fail(e); }
+    };
+    img.src = url;
+  }
+  function itemDel(i) { meal.items.splice(i, 1); U().render(); }
+  function itemAdd() { const v = ((document.getElementById('co-item') || {}).value || '').trim(); if (v) { meal.items.push(v.slice(0, 40)); U().render(); } }
+  function itemsCancel() { meal.items = null; U().render(); }
+  async function itemsSave() { try { await post('mealFromItems', { items: meal.items, meal: meal.meal, fromPhoto: true }); meal = { meal: null, input: 'text', items: null }; U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
 
   /* ---------- הגדרות המאמנת ---------- */
   function screenSettings() {
-    if (needLoad()) return loadingHtml('הגדרות המאמנת');
+    if (needLoad()) return loadingHtml('הגדרות המאמנת', true);
     const p = st.profile; if (!p) return `${U().topbar({ title: 'הגדרות המאמנת' })}${U().emptyState({ title: 'עוד לא התחלנו' })}`;
-    const P = st.catalog.personalities;
+    const P = st.catalog.personalities; const K = st.catalog.proactiveKinds; const C = st.catalog.consents;
+    const tog = (on, label, fn, sub = '') => `<div class="toggle-row"><div><div class="t">${label}</div>${sub ? `<div class="m">${sub}</div>` : ''}</div><button class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" onclick="${fn}"></button></div>`;
     return `${U().topbar({ title: 'הגדרות המאמנת' })}
       <div class="section-title">איך לדבר איתך</div>
       <div class="card tight">${Object.entries(P).map(([k, v]) => `<button class="list-row clickable" onclick="MilaCoach.pref({personality:'${k}'})"><div class="body"><div class="t">${esc(v.name)}</div><div class="m">${esc(v.desc)}</div></div>${p.personality === k ? icon('check', 18) : ''}</button>`).join('')}</div>
-      <div class="section-title">הודעות ממני</div>
+      <div class="section-title">מתי לפנות אלייך</div>
       <div class="card">
-        <div class="field"><label>שעת בדיקה בבוקר</label><input class="input ltr" type="time" value="${esc(p.checkinTime)}" onchange="MilaCoach.pref({checkinTime:this.value})"></div>
+        ${Object.entries(K).map(([k, l]) => tog(p.proactive[k], l, `MilaCoach.pref({proactive:{${k}:${!p.proactive[k]}}})`, k === 'morning' ? `ב-${esc(p.checkinTime)}` : k === 'evening' ? `ב-${esc(p.eveningTime)}` : k === 'weekly' ? `ביום ${DAYS[p.weeklyDay]}` : k === 'midday' ? 'ב-13:00, רק אם משהו פתוח' : k === 'return' ? 'אחרי 3 ימים בלי כניסה' : 'יום לפני ובבוקר של האירוע')).join('')}
+        <div class="field mt"><label>שעת פתיחת יום</label><input class="input ltr" type="time" value="${esc(p.checkinTime)}" onchange="MilaCoach.pref({checkinTime:this.value})"></div>
+        <div class="field"><label>שעת סיכום ערב</label><input class="input ltr" type="time" value="${esc(p.eveningTime)}" onchange="MilaCoach.pref({eveningTime:this.value})"></div>
+        <div class="field"><label>יום השיחה השבועית</label><select class="input" onchange="MilaCoach.pref({weeklyDay:Number(this.value)})">${DAYS.map((d, i) => `<option value="${i}" ${p.weeklyDay === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
         <div class="field"><label>שעות שקטות</label><div class="input-row"><input class="input ltr" type="time" value="${esc(p.quietStart)}" onchange="MilaCoach.pref({quietStart:this.value})"><input class="input ltr" type="time" value="${esc(p.quietEnd)}" onchange="MilaCoach.pref({quietEnd:this.value})"></div></div>
-        <div class="field"><label>כמה הודעות ביום, לכל היותר</label><div class="seg">${[0, 1, 2, 3].map(n => `<button class="${p.maxPerDay === n ? 'on' : ''}" onclick="MilaCoach.pref({maxPerDay:${n}})">${n === 0 ? 'בלי' : n}</button>`).join('')}</div></div>
-        ${p.pausedUntil ? `<div class="co-rb"><span class="small">בהפסקה עד ${esc(Mila.fmtDate(p.pausedUntil))}</span><button class="btn soft xs" onclick="MilaCoach.pref({resume:true})">לחזור</button></div>`
+        <div class="field"><label>כמה פניות ביום, לכל היותר</label><div class="seg">${[0, 1, 2, 3].map(n => `<button class="${p.maxPerDay === n ? 'on' : ''}" onclick="MilaCoach.pref({maxPerDay:${n}})">${n === 0 ? 'בלי' : n}</button>`).join('')}</div></div>
+        ${p.pausedUntil ? `<div class="co-rb"><span class="small">בהפסקה עד ${esc(fmt(p.pausedUntil))}</span><button class="btn soft xs" onclick="MilaCoach.pref({resume:true})">לחזור</button></div>`
           : `<div class="field"><label>הפסקה</label><div class="seg">${[1, 3, 7].map(n => `<button onclick="MilaCoach.pref({pauseDays:${n}})">${n === 1 ? 'יום' : n + ' ימים'}</button>`).join('')}</div></div>`}
-        <div class="tiny muted">ההודעות מגיעות כהתראה, רק אם ההתראות פעילות במכשיר.</div>
+        <div class="tiny muted">הפניות מגיעות כהתראה (אם ההתראות פעילות) ומחכות לך גם כאן. כשאת לא עונה כמה פעמים, אני מאטה לבד.</div>
+      </div>
+      <div class="section-title">הסכמות</div>
+      <div class="card">
+        ${tog(st.consents.health_info, C.health_info, `MilaCoach.consent('health_info', ${!st.consents.health_info})`, st.consents.health_info ? 'ביטול ימחק את מה שנשמר בנושא הבריאות' : '')}
+        ${F('nutrition_photo') ? tog(st.consents.meal_photos, C.meal_photos, `MilaCoach.consent('meal_photos', ${!st.consents.meal_photos})`) : ''}
+        ${F('ai_external') ? tog(st.consents.ai_external, C.ai_external, `MilaCoach.consent('ai_external', ${!st.consents.ai_external})`) : ''}
       </div>
       <div class="section-title">פרטיות</div>
       <div class="card tight">
         <button class="list-row clickable" onclick="App.ui.go('coachMemory')"><div class="body"><div class="t">מה המאמנת יודעת עליי</div></div>${icon('chev', 18)}</button>
-        <button class="list-row clickable" onclick="MilaCoach.forget()"><div class="body"><div class="t" style="color:var(--pink-ink)">למחוק את כל מה שהמאמנת שמרה</div><div class="m">שיחות, זיכרון, בדיקות וארוחות. האתגרים והנקודות נשארים.</div></div></button>
+        <button class="list-row clickable" onclick="MilaCoach.forget()"><div class="body"><div class="t" style="color:var(--pink-ink)">למחוק את כל מה שהמאמנת שמרה</div><div class="m">שיחות, פרופיל, חוזה, אסטרטגיה, בדיקות וארוחות. האתגרים, הנקודות והקבוצות נשארים.</div></div></button>
       </div>
-      ${st.planExpires ? `<div class="tiny muted mt">את בבטא עד ${esc(Mila.fmtDate(st.planExpires.slice(0, 10)))}.</div>` : ''}`;
+      ${st.planExpires ? `<div class="tiny muted mt">את בבטא עד ${esc(fmt(st.planExpires.slice(0, 10)))}.</div>` : ''}`;
   }
   async function pref(patch) { try { await post('prefs', patch); U().render(); U().toast('נשמר'); } catch (e) { /* הוצג */ } }
-  function forget() { U().confirmSheet({ title: 'למחוק הכול?', sub: 'המאמנת תשכח את כל מה שסיפרת לה, ונתחיל מההתחלה. אי אפשר לבטל.', okText: 'למחוק הכול', okClass: 'danger', onOk: async () => { await post('forgetAll'); U().closeSheet(true); review = null; U().tab('coach'); } }); }
+  function consent(kind, granted) {
+    const go = async () => { try { await post('consent', { kind, granted }); U().closeSheet(true); U().render(); } catch (e) { /* הוצג */ } };
+    if (kind === 'health_info' && !granted) U().confirmSheet({ title: 'לבטל ולמחוק?', sub: 'מה שסיפרת על בריאות יימחק, והמאמנת לא תשאל על זה יותר.', okText: 'לבטל ולמחוק', okClass: 'pink', onOk: go }); else go();
+  }
+  function forget() { U().confirmSheet({ title: 'למחוק הכול?', sub: 'המאמנת תשכח את כל מה שסיפרת לה, ונתחיל מההתחלה. אי אפשר לבטל.', okText: 'למחוק הכול', okClass: 'danger', onOk: async () => { await post('forgetAll'); U().closeSheet(true); review = null; st = null; U().tab('coach'); } }); }
 
-  /* ---------- המאמנת של הקבוצה (בתוך מסך קבוצה) ---------- */
-  function circleCard(cid) {
-    if (!on() || !Api.features.group_coach) return '';
-    const s = gc[cid];
-    if (!s) { setTimeout(() => loadCircle(cid), 0); return `<div class="card co-gc" id="co-gc"><div class="tiny muted">המאמנת של הקבוצה…</div></div>`; }
-    return `<div class="card co-gc" id="co-gc"><div class="co-rb"><span class="bold small">${icon('sparkle', 16)} המאמנת של הקבוצה</span></div><div class="small">${esc(s.text)}</div></div>`;
+  /* ---------- הקבוצה: "ביחד" ---------- */
+  function loadFeed(cid) {
+    if (feedAt[cid] === -1) return; feedAt[cid] = -1;
+    Api.call('coach/circleFeed', { method: 'POST', body: { circleId: cid } }).then(r => { feeds[cid] = r; }).catch(() => { feeds[cid] = { error: true }; }).finally(() => { feedAt[cid] = Date.now(); const c = U().current(); if (c.name === 'circle' && c.params.id === cid && !U().sheetOpen()) U().render({ keepSheet: true }); });
   }
-  async function loadCircle(cid) {
-    if (gc[cid] === 0) return; gc[cid] = 0;
-    try { gc[cid] = await Api.call('coach/circleSummary', { method: 'POST', body: { circleId: cid } }); } catch (e) { gc[cid] = { text: 'לא הצלחתי לסכם כרגע.' }; }
-    const el = document.getElementById('co-gc'); if (el && U().current().name === 'circle' && U().current().params.id === cid) el.outerHTML = circleCard(cid);
+  const refreshFeed = (cid) => { feedAt[cid] = 0; loadFeed(cid); };
+  function together(cid) {
+    if (!on() || !F('circle_plus')) return '';
+    if (!feeds[cid] || (feedAt[cid] > 0 && Date.now() - feedAt[cid] > 60000)) loadFeed(cid);
+    const f = feeds[cid]; if (!f) return `<div class="section-title">ביחד</div><div class="card"><div class="tiny muted">טוען…</div></div>`;
+    if (f.error) return '';
+    const meId = (Api.me || {}).id; const k = composer[cid];
+    const buddy = f.buddies[0];
+    const members = Object.values(Mila.getState().memberships).filter(m => m.circleId === cid && !m.leftAt && m.userId !== meId).map(m => Mila.getState().users[m.userId]).filter(Boolean);
+    return `<div class="section-title">ביחד</div>
+      <div class="card co-compose-c">
+        ${k ? `<div class="small bold">${esc(POST_KIND[k][0])}</div><textarea id="co-post" class="input" rows="2" maxlength="400" placeholder="${esc(POST_KIND[k][1])}"></textarea>${k === 'plan' ? `<input id="co-post-when" class="input mt" maxlength="40" placeholder="מתי? למשל: שלישי 19:00">` : ''}<div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.compose('${cid}', null)">ביטול</button><button class="btn primary" onclick="MilaCoach.postSend('${cid}')">שליחה</button></div>`
+          : `<div class="chips">${Object.entries(POST_KIND).filter(([x]) => x !== 'question' || f.groupCoach).map(([x, [l]]) => `<button class="chip select" onclick="MilaCoach.compose('${cid}', '${x}')">${esc(l)}</button>`).join('')}</div>`}
+      </div>
+      ${buddy ? buddyCard(cid, buddy) : members.length ? `<button class="btn text xs" onclick="MilaCoach.buddySheet('${cid}')">${icon('users', 14)} שותפת מחויבות</button>` : ''}
+      ${f.posts.length ? f.posts.map(p => postView(cid, p)).join('') : '<div class="tiny muted co-empty-dom">עוד שקט כאן. הצלחה קטנה היא התחלה טובה.</div>'}`;
   }
+  function postView(cid, p) {
+    const tag = { win: ['הצלחה', 'lime'], support: ['צריכה חיזוק', 'pink'], plan: ['בואו ניפגש', 'sky'], question: ['שאלה למאמנת', 'lav'], coach: ['המאמנת של הקבוצה', 'lav'] }[p.kind] || ['', ''];
+    const meId = (Api.me || {}).id; const myR = (p.rsvps || []).find(r => r.userId === meId);
+    return `<div class="card co-post ${p.coach ? 'coach' : ''}">
+      <div class="co-rb"><span class="small bold">${p.coach ? `${icon('sparkle', 14)} ` : ''}${esc(p.author)}</span><span class="chip ${tag[1]}">${tag[0]}</span></div>
+      <div class="small">${nl(p.text)}</div>
+      ${p.meta && p.meta.when ? `<div class="tiny muted">${icon('calendar', 12)} ${esc(p.meta.when)}</div>` : ''}
+      ${p.kind === 'plan' ? `<div class="co-rb mt"><span class="tiny muted">${(p.rsvps || []).filter(r => r.status === 'in').map(r => esc(r.name)).join(', ') || 'עוד אף אחת'}</span><button class="btn ${myR && myR.status === 'in' ? 'dark' : 'soft'} xs" onclick="MilaCoach.rsvp('${cid}','${p.id}','${myR && myR.status === 'in' ? 'out' : 'in'}')">${myR && myR.status === 'in' ? 'אני באה ✓' : 'אני באה'}</button></div>` : ''}
+      ${p.coach && p.meta && p.meta.suggest ? `<button class="btn ${p.meta.defId ? 'soft' : 'primary'} xs mt" onclick="MilaCoach.join('${cid}','${p.id}')">אני בפנים: ${esc(p.meta.suggest.title)}</button>` : ''}
+      ${(p.replies || []).map(r => `<div class="co-reply ${r.coach ? 'coach' : ''}"><b>${esc(r.author)}:</b> ${esc(r.text)}</div>`).join('')}
+      ${!p.coach && replyOpen === p.id ? `<div class="input-row co-row mt"><input id="co-r-${p.id}" class="input" maxlength="300" placeholder="${p.kind === 'support' ? 'מילה טובה…' : 'תגובה…'}"><button class="btn soft" onclick="MilaCoach.reply('${cid}','${p.id}')">${icon('send', 16)}</button></div>` : ''}
+      <div class="co-post-a">${!p.coach && replyOpen !== p.id ? `<button class="btn text xs" onclick="MilaCoach.replyOpen('${p.id}')">${p.kind === 'support' ? 'מילה טובה' : 'להגיב'}</button>` : ''}${p.mine ? `<button class="btn text xs" onclick="MilaCoach.postDelete('${cid}','${p.id}')">מחיקה</button>` : ''}</div>
+    </div>`;
+  }
+  function buddyCard(cid, b) {
+    if (b.status === 'pending') return `<div class="card co-buddy"><div class="small">${b.iAsked ? `ביקשת מ${esc(b.partner)} להיות השותפה שלך. מחכות לתשובה.` : `<b>${esc(b.partner)}</b> מבקשת שתהיי השותפה שלה: אתן רואות זו את זו, ומחזיקות זו את זו.`}</div>${!b.iAsked ? `<div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.buddyRespond('${cid}','${b.id}',false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.buddyRespond('${cid}','${b.id}',true)">כן</button></div>` : ''}</div>`;
+    const pend = b.pairs.find(p => p.status === 'proposed');
+    return `<div class="card co-buddy"><div class="co-rb"><span class="small"><b>השותפה שלך:</b> ${esc(b.partner)}</span><button class="btn text xs" onclick="MilaCoach.buddyEnd('${cid}','${b.id}')">לסיים</button></div>
+      ${b.pairs.filter(p => p.status === 'active').map(p => `<div class="tiny muted">אתגר משותף לשתיכן: ${esc(p.title)}</div>`).join('')}
+      ${pend ? (pend.mine ? `<div class="tiny muted">הצעת לשתיכן: ${esc(pend.title)}. מחכות לה.</div>` : `<div class="small mt">${esc(b.partner)} מציעה לשתיכן: <b>${esc(pend.title)}</b></div><div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.pairRespond('${cid}','${pend.id}',false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.pairRespond('${cid}','${pend.id}',true)">אני בפנים</button></div>`)
+        : `<button class="btn soft xs mt" onclick="MilaCoach.pairSheet('${cid}','${b.id}')">להציע אתגר לשתינו</button>`}</div>`;
+  }
+  function openReply(id) { replyOpen = id; U().render({ keepSheet: true }); const el = document.getElementById('co-r-' + id); if (el) el.focus(); }
+  function compose(cid, k) { composer[cid] = k; U().render({ keepSheet: true }); }
+  async function cpost(cid, name, body, ok) { try { const r = await Api.call('coach/' + name, { method: 'POST', body }); if (r && r.safety) { U().sheet(`<div class="sheet-title">אני כאן איתך</div><div class="sheet-sub">${nl(r.safety)}</div><button class="btn soft block" onclick="App.closeSheet()">סגירה</button>`); return; } if (ok) U().toast(ok); refreshFeed(cid); } catch (e) { U().fail(e); } }
+  async function postSend(cid) { const t = (document.getElementById('co-post') || {}).value || ''; const when = (document.getElementById('co-post-when') || {}).value || ''; if (!t.trim()) return; const k = composer[cid]; composer[cid] = null; await cpost(cid, 'circlePost', { circleId: cid, kind: k, text: t, when }, k === 'support' ? 'החברות קיבלו את זה' : 'נשלח'); }
+  async function reply(cid, postId) { const el = document.getElementById('co-r-' + postId); const t = (el && el.value || '').trim(); if (!t) return; replyOpen = null; await cpost(cid, 'circleReply', { postId, text: t }); }
+  const rsvp = (cid, postId, status) => cpost(cid, 'circleRsvp', { postId, status });
+  const postDelete = (cid, postId) => cpost(cid, 'circleDelete', { postId });
+  async function join(cid, postId) { await cpost(cid, 'circleJoin', { postId }, 'את בפנים'); if (Api.isCloud()) Api.sync().catch(() => {}); }
+  function buddySheet(cid) {
+    const meId = (Api.me || {}).id; const S = Mila.getState();
+    const members = Object.values(S.memberships).filter(m => m.circleId === cid && !m.leftAt && m.userId !== meId).map(m => S.users[m.userId]).filter(Boolean);
+    U().sheet(`<div class="sheet-title">שותפת מחויבות</div><div class="sheet-sub">שתיכן מסכימות, ורק אז זה מתחיל. אתן רואות את ההתקדמות זו של זו ומחזיקות זו את זו. אפשר לסיים בכל רגע.</div>
+      ${members.map(u => `<button class="list-row clickable" onclick="MilaCoach.buddyAsk('${cid}','${u.id}')"><div class="body"><div class="t">${esc(u.name)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
+  }
+  async function buddyAsk(cid, userId) { U().closeSheet(true); await cpost(cid, 'buddyRequest', { circleId: cid, userId }, 'הבקשה נשלחה'); }
+  const buddyRespond = (cid, id, accept) => cpost(cid, 'buddyRespond', { id, accept }, accept ? 'מעכשיו אתן שותפות' : '');
+  const buddyEnd = (cid, id) => U().confirmSheet({ title: 'לסיים את השותפות?', sub: 'אפשר תמיד להתחיל שוב.', okText: 'לסיים', okClass: 'pink', onOk: async () => { U().closeSheet(true); await cpost(cid, 'buddyEnd', { id }); } });
+  function pairSheet(cid, buddyId) {
+    const opts = ['move_walk_30', 'food_8_water', 'move_outside_15', 'move_stretch_10', 'move_bed_22', 'food_veg_two_meals'].map(id => window.MilaLibrary && MilaLibrary.get(id)).filter(Boolean);
+    U().sheet(`<div class="sheet-title">אתגר לשתיכן</div><div class="sheet-sub">כל אחת עושה ומדווחת בעצמה, ושתיכן רואות.</div>${opts.map(l => `<button class="list-row clickable" onclick="MilaCoach.pairAsk('${cid}','${buddyId}','${l.id}')"><div class="body"><div class="t">${esc(l.title)}</div><div class="m">${esc(l.rule)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
+  }
+  async function pairAsk(cid, buddyId, libraryId) { U().closeSheet(true); await cpost(cid, 'pairPropose', { buddyId, libraryId }, 'ההצעה נשלחה'); }
+  async function pairRespond(cid, id, accept) { try { const r = await Api.call('coach/pairRespond', { method: 'POST', body: { id, accept } }); if (r.hint) U().toast(r.hint); else if (accept) U().toast('אתן בפנים', 'lime'); refreshFeed(cid); if (Api.isCloud()) Api.sync().catch(() => {}); } catch (e) { U().fail(e); } }
 
   /* ---------- ניהול ---------- */
   const MODE = { off: 'כבוי', admins: 'רק אני', beta: 'בטא', all: 'כולן' };
-  const FLAG_HE = { coach: 'המאמנת', coach_ai: 'מודל שפה', journey_weight: 'מסע משקל ואורח חיים', proactive: 'הודעות יזומות', nutrition_log: 'רישום ארוחות', nutrition_estimates: 'הערכת קלוריות', nutrition_photo: 'ארוחה מתמונה', group_coach: 'המאמנת של הקבוצה', ai_kill: 'מתג חירום למודל' };
-  const LOCKED = ['nutrition_estimates', 'nutrition_photo'];
+  const FLAG_HE = { coach: 'המאמנת', coach_ai: 'מודל שפה', journey_weight: 'מסע משקל ואורח חיים', proactive: 'פניות יזומות', nutrition_log: 'יומן אוכל', group_coach: 'המאמנת של הקבוצה', circle_plus: 'מעגל: פיד, שותפות, התחייבות זוגית', ai_external: 'ספקי מודל חיצוניים', nutrition_photo: 'ארוחה מתמונה', nutrition_plan: 'תכנון אוכל', body_metrics: 'מדדי גוף', nutrition_estimates: 'הערכת קלוריות' };
+  const LOCKED = ['nutrition_photo', 'nutrition_plan', 'body_metrics', 'nutrition_estimates'];
   async function adminLoad() { if (adminLoading) return; adminLoading = true; try { admin = await Api.call('admin/coach'); } catch (e) { admin = { error: e.userMessage || 'שגיאה' }; } adminLoading = false; if (cur() === 'admin') U().render(); }
   function adminBody() {
     if (!admin) { adminLoad(); return '<div class="empty"><div class="muted small">טוענות…</div></div>'; }
     if (admin.error) return `<div class="card empty"><div class="t">${esc(admin.error)}</div></div>`;
     const fm = Object.fromEntries((admin.flags || []).map(f => [f.key, f.mode]));
     const beta = new Set((admin.beta || []).map(b => b.user_id));
-    const c = admin.counts || {};
-    const killed = (fm.ai_kill || 'off') !== 'off';
+    const c = admin.counts || {}; const killed = (fm.ai_kill || 'off') !== 'off';
+    const row2 = (u) => `<div class="list-row"><div class="body"><div class="t">${esc(u.name)}</div>${beta.has(u.id) ? `<div class="m">עד ${esc(((admin.beta.find(b => b.user_id === u.id) || {}).expires_at || '').slice(0, 10))}</div>` : ''}</div><button class="switch ${beta.has(u.id) ? 'on' : ''}" role="switch" aria-checked="${beta.has(u.id)}" aria-label="בטא ל${esc(u.name)}" onclick="MilaCoach.adBeta('${u.id}', ${!beta.has(u.id)})"></button></div>`;
+    const inB = (admin.users || []).filter(u => beta.has(u.id)), rest = (admin.users || []).filter(u => !beta.has(u.id));
+    const q = admin.quality || [];
     return `<div class="card ${killed ? 'co-kill-on' : ''}"><div class="co-rb"><div><div class="bold">מתג חירום למודל</div><div class="tiny muted">${killed ? 'המודל חסום. המאמנת עונה בכללים קבועים.' : 'המודל פעיל (למי שהיכולת פתוחה אצלה).'}</div></div><button class="btn ${killed ? 'soft' : 'danger'} xs" onclick="MilaCoach.adFlag('ai_kill','${killed ? 'off' : 'all'}')">${killed ? 'לשחרר' : 'לעצור הכול'}</button></div></div>
       <div class="section-title">דגלים</div>
-      <div class="card tight">${Object.keys(FLAG_HE).filter(k => k !== 'ai_kill').map(k => `<div class="co-flag"><div class="t small">${FLAG_HE[k]}${LOCKED.includes(k) ? ' <span class="tiny muted">(דורש בדיקה מקצועית)</span>' : ''}</div><div class="seg">${Object.entries(MODE).map(([m, l]) => `<button class="${(fm[k] || 'off') === m ? 'on' : ''}" ${LOCKED.includes(k) && m !== 'off' ? 'disabled' : ''} onclick="MilaCoach.adFlag('${k}','${m}')">${l}</button>`).join('')}</div></div>`).join('')}</div>
-      <div class="section-title">בטא (30 יום, כל היכולות)</div>
-      ${(() => { const row = (u) => `<div class="list-row"><div class="body"><div class="t">${esc(u.name)}</div>${beta.has(u.id) ? `<div class="m">עד ${esc(((admin.beta.find(b => b.user_id === u.id) || {}).expires_at || '').slice(0, 10))}</div>` : ''}</div><button class="switch ${beta.has(u.id) ? 'on' : ''}" role="switch" aria-checked="${beta.has(u.id)}" aria-label="בטא ל${esc(u.name)}" onclick="MilaCoach.adBeta('${u.id}', ${!beta.has(u.id)})"></button></div>`;
-        const inB = (admin.users || []).filter(u => beta.has(u.id)), rest = (admin.users || []).filter(u => !beta.has(u.id));
-        return `<div class="card tight co-beta">${inB.length ? inB.map(row).join('') : '<div class="small muted" style="padding:12px">עוד אין אף אחת בבטא.</div>'}</div>
-        <details class="card co-kb"><summary>להוסיף לבטא (${rest.length})</summary>${rest.map(row).join('')}</details>`; })()}
+      <div class="card tight">${Object.keys(FLAG_HE).map(k => `<div class="co-flag"><div class="t small">${FLAG_HE[k]}${LOCKED.includes(k) ? ' <span class="tiny muted">(נעול עד בדיקה מקצועית; כאן רק לבדיקה פנימית)</span>' : ''}</div><div class="seg">${Object.entries(MODE).map(([m, l]) => `<button class="${(fm[k] || 'off') === m ? 'on' : ''}" ${LOCKED.includes(k) && !['off', 'admins'].includes(m) ? 'disabled' : ''} onclick="MilaCoach.adFlag('${k}','${m}')">${l}</button>`).join('')}</div></div>`).join('')}</div>
+      <div class="section-title">בטא (30 יום, כל היכולות שאינן נעולות)</div>
+      <div class="card tight co-beta">${inB.length ? inB.map(row2).join('') : '<div class="small muted" style="padding:12px">עוד אין אף אחת בבטא.</div>'}</div>
+      <details class="card co-kb"><summary>להוסיף לבטא (${rest.length})</summary>${rest.map(row2).join('')}</details>
       <div class="section-title">שימוש</div>
-      <div class="ad-grid"><div class="ad-kpi"><div class="v">${c.active || 0}</div><div class="l">פעילות עם מאמנת</div></div><div class="ad-kpi"><div class="v">${c.messages || 0}</div><div class="l">הודעות ב-14 יום</div></div><div class="ad-kpi"><div class="v">${c.executed || 0}</div><div class="l">הצעות שאושרו</div></div><div class="ad-kpi"><div class="v">${c.meals || 0}</div><div class="l">ארוחות שנרשמו</div></div></div>
-      <div class="section-title">מודל שפה (14 יום) <small class="muted">גרסת הנחיות ${esc(admin.promptVersion)}</small></div>
-      <div class="card tight">${(admin.usage || []).length ? `<table class="ad-tbl"><thead><tr><th>יום</th><th>קריאות</th><th>טוקנים</th><th>שגיאות</th><th>נחסמו</th></tr></thead><tbody>${admin.usage.map(u => `<tr><td>${esc(u.day)}</td><td>${u.calls}</td><td>${u.in_tokens + u.out_tokens}</td><td>${u.errors}</td><td>${u.blocked}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">עוד לא היו קריאות.</div>'}</div>
+      <div class="ad-grid">${[['active', 'פעילות עם מאמנת'], ['messages', 'הודעות ב-14 יום'], ['proactive', 'פניות יזומות'], ['executed', 'הצעות שאושרו'], ['contracts', 'חוזים חתומים'], ['posts', 'פוסטים בקבוצות'], ['buddies', 'שותפויות'], ['meals', 'ארוחות שנרשמו']].map(([k, l]) => `<div class="ad-kpi"><div class="v">${c[k] || 0}</div><div class="l">${l}</div></div>`).join('')}</div>
+      <div class="section-title">איכות המודל (14 יום) <small class="muted">גרסת הנחיות ${esc(admin.promptVersion)}</small></div>
+      <div class="card tight">${q.length ? `<div class="ad-tbl-wrap"><table class="ad-tbl"><thead><tr><th>משימה</th><th>מודל</th><th>קריאות</th><th>הצלחה</th><th>JSON</th><th>נפילה</th><th>ממוצע</th></tr></thead><tbody>${q.map(r => `<tr><td>${esc(r.task)}</td><td>${esc(String(r.model).split('/').pop())}</td><td>${r.calls}</td><td>${Math.round(100 * r.ok / r.calls)}%</td><td>${Math.round(100 * r.json_ok / r.calls)}%</td><td>${r.fallbacks}</td><td>${r.avg_ms ? (r.avg_ms / 1000).toFixed(1) + 'ש׳' : '-'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="small muted">עוד לא היו קריאות.</div>'}</div>
+      <div class="section-title">עלויות (14 יום)</div>
+      <div class="card tight">${(admin.usage || []).length ? `<div class="ad-tbl-wrap"><table class="ad-tbl"><thead><tr><th>יום</th><th>מודל</th><th>קריאות</th><th>טוקנים</th><th>שגיאות</th><th>נחסמו</th></tr></thead><tbody>${admin.usage.map(u => `<tr><td>${esc(u.day)}</td><td>${esc(String(u.model).split('/').pop())}</td><td>${u.calls}</td><td>${u.in_tokens + u.out_tokens}</td><td>${u.errors}</td><td>${u.blocked}</td></tr>`).join('')}</tbody></table></div>` : '<div class="small muted">אין.</div>'}</div>
       <div class="section-title">בטיחות (14 יום) <small class="muted">רק איזה כלל הופעל, בלי תוכן</small></div>
-      <div class="card tight">${(admin.safety || []).length ? `<table class="ad-tbl"><thead><tr><th>יום</th><th>כלל</th><th>חומרה</th><th>שלב</th><th>כמה</th></tr></thead><tbody>${admin.safety.map(s => `<tr><td>${esc(s.day)}</td><td>${esc(s.rule)}</td><td>${esc(s.severity)}</td><td>${esc(s.stage)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table>` : '<div class="small muted">אין אירועים.</div>'}</div>`;
+      <div class="card tight">${(admin.safety || []).length ? `<div class="ad-tbl-wrap"><table class="ad-tbl"><thead><tr><th>יום</th><th>כלל</th><th>חומרה</th><th>שלב</th><th>כמה</th></tr></thead><tbody>${admin.safety.map(s => `<tr><td>${esc(s.day)}</td><td>${esc(s.rule)}</td><td>${esc(s.severity)}</td><td>${esc(s.stage)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>` : '<div class="small muted">אין אירועים.</div>'}</div>
+      <div class="section-title">סקירה מקצועית של מאגר הידע</div>
+      <div class="card tight">${(admin.knowledge || []).map(k => { const r = (admin.kbReviews || []).find(x => x.kb_id === k.id && x.kb_version === k.version); return `<div class="list-row"><div class="body"><div class="t">${esc(k.title)} <span class="tiny muted">v${k.version}</span></div><div class="m">${r ? `${{ approved: 'אושר', changes: 'דורש שינויים', rejected: 'נדחה' }[r.decision]} · ${esc(r.reviewer)}, ${esc(r.role)}` : 'ממתין לסקירה'}</div></div><button class="btn soft xs" onclick="MilaCoach.kbSheet('${k.id}')">לרשום סקירה</button></div>`; }).join('')}</div>
+      <div class="section-title">אישור מקצועי למדדי גוף</div>
+      <div class="card tight">${(admin.metricsCleared || []).map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.display_name)}</div><div class="m">${esc(m.metrics_cleared_by)} · ${esc(String(m.metrics_cleared_at).slice(0, 10))}</div></div><button class="btn text xs" onclick="MilaCoach.adClear('${m.user_id}', false)">לבטל</button></div>`).join('') || '<div class="small muted" style="padding:12px">אף משתמשת לא קיבלה אישור.</div>'}</div>`;
   }
   async function adFlag(key, mode) { try { await Api.call('admin/flag', { method: 'POST', body: { key, mode } }); admin = null; U().render(); } catch (e) { U().fail(e); } }
   async function adBeta(userId, on) { try { await Api.call('admin/beta', { method: 'POST', body: { userId, on } }); admin = null; U().render(); } catch (e) { U().fail(e); } }
+  async function adClear(userId, on) { try { await Api.call('admin/metricsClear', { method: 'POST', body: { userId, on } }); admin = null; U().render(); } catch (e) { U().fail(e); } }
+  function kbSheet(id) {
+    U().sheet(`<div class="sheet-title">סקירה מקצועית</div><div class="field"><label>שם המסקרת</label><input id="kb-r" class="input" maxlength="80"></div><div class="field"><label>תפקיד</label><input id="kb-role" class="input" maxlength="60" placeholder="דיאטנית קלינית"></div>
+      <div class="field"><label>החלטה</label><select id="kb-d" class="input"><option value="approved">אושר</option><option value="changes">דורש שינויים</option><option value="rejected">נדחה</option></select></div><div class="field"><label>הערות</label><textarea id="kb-n" class="input" rows="2"></textarea></div>
+      <div class="btn-row"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="MilaCoach.kbSave('${id}')">שמירה</button></div>`);
+  }
+  async function kbSave(id) { const v = (x) => (document.getElementById(x) || {}).value || ''; try { const r = await Api.call('admin/kbReview', { method: 'POST', body: { kbId: id, reviewer: v('kb-r'), role: v('kb-role'), decision: v('kb-d'), notes: v('kb-n') } }); if (!r.ok) { U().toast(r.hint); return; } U().closeSheet(true); admin = null; U().render(); } catch (e) { U().fail(e); } }
 
   /* ---------- רישום המסכים ---------- */
   function register() {
     const S = App.ui.SCREENS, P = App.ui.POST;
     S.coach = screenCoach; P.coach = afterCoach;
-    S.journey = screenJourney; S.coachMemory = screenMemory; S.coachSettings = screenSettings;
-    const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? circleCard(params.id) : '');
+    S.journey = screenJourney; S.coachMemory = screenMemory; S.coachSettings = screenSettings; S.coachStrategy = screenStrategy; S.coachMeals = screenMeals; S.coachContract = screenContract;
+    const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { on, boot, reload, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, focus, weekly, mealPick, mealVoice, mealAdd, mealDelete, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, pref, forget, adminBody, adFlag, adBeta };
+  return { on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+    addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
+    pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
+    adminBody, adFlag, adBeta, adClear, kbSheet, kbSave };
 })();

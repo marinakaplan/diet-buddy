@@ -1180,3 +1180,32 @@ body.co-chat #a11y-btn { bottom: calc(var(--nav-h) + 84px + env(safe-area-inset-
 .co-row .icon-btn { flex: 0 0 auto; }
 .co-rb { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 button.list-row.card { width: 100%; text-align: start; }
+/* ---------- המאמנת, שלב 2 ---------- */
+.co-today { background: var(--card); border: 1px solid var(--line); padding: 14px; margin: 4px 0 14px; }
+.co-today.return { border-color: var(--lav); }
+.co-today-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.co-av { width: 28px; height: 28px; display: grid; place-items: center; background: var(--lime-soft); color: var(--lime-ink); }
+.co-today .t { font-weight: 700; font-size: 1.02rem; }
+.co-today .m { color: var(--ink-2); font-size: .88rem; margin-top: 4px; line-height: 1.55; }
+.co-today-a { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.co-today-a .co-faces { width: 100%; }
+.co-pending { display: block; margin-top: 8px; font-size: .8rem; color: var(--lav-ink); text-decoration: underline; }
+.co-more { margin: 4px 0; } .co-more summary { cursor: pointer; font-size: .85rem; color: var(--ink-2); padding: 6px 0; }
+.co-why { font-size: .8rem; color: var(--ink-2); background: #F7F5F6; padding: 8px 10px; margin: 0 0 10px; }
+.co-msg.contract .co-b { border-color: var(--lav); }
+.co-contract { cursor: pointer; }
+.co-q { font-size: .95rem; margin: 6px 0; line-height: 1.5; }
+.co-habits { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.co-next { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.co-plans { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
+.co-li { padding: 6px 0; border-bottom: 1px solid var(--line); } .co-li:last-child { border-bottom: 0; }
+.co-sec { margin-bottom: 10px; } .co-sec .bold { margin-bottom: 2px; }
+.co-cov { height: 4px; background: #F0ECEE; margin: 6px 0 4px; } .co-cov div { height: 100%; background: var(--lime-deep); }
+.co-empty-dom { padding: 2px 2px 8px; }
+.co-post { margin-bottom: 10px; } .co-post.coach { border-color: var(--lav); }
+.co-post .small { margin-top: 6px; line-height: 1.55; }
+.co-reply { font-size: .84rem; color: var(--ink-2); border-inline-start: 2px solid var(--line-2); padding: 4px 8px; margin-top: 6px; }
+.co-reply.coach { border-color: var(--lav); }
+.co-buddy { margin-bottom: 10px; }
+.co-compose-c textarea { margin-top: 6px; resize: none; }
+.co-post-a { display: flex; gap: 12px; margin-top: 4px; }

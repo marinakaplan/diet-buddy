@@ -26,7 +26,9 @@ const ADAPTERS = {
     if (image) input.image = [...Uint8Array.from(atob(image.b64), c => c.charCodeAt(0))];   // מודלי ראייה של Workers AI מקבלים מערך בתים
     if (json && /llama-3\.3-70b/.test(model)) input.response_format = { type: 'json_object' };
     const r = await env.AI.run(model, input, { signal });
-    const text = typeof r.response === 'string' ? r.response : r.response ? JSON.stringify(r.response) : (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '';
+    const text = typeof r.response === 'string' ? r.response : r.response ? JSON.stringify(r.response)
+      : (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content)
+      || (Array.isArray(r.output) ? r.output.filter(o => o.type === 'message').flatMap(o => o.content || []).map(c => c.text || '').join('') : '') || '';   // gpt-oss: פורמט Responses
     return { text, usage: { in: (r.usage || {}).prompt_tokens || 0, out: (r.usage || {}).completion_tokens || 0 } };
   },
   async openai({ model, system, messages, maxTokens, image, json, env, signal }) {
