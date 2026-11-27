@@ -7,6 +7,8 @@ import { myState } from './state.js';
 import { serveStatic } from './static.js';
 import { adminStats, track } from './admin.js';
 import * as push from './push.js';
+import * as coach from './coach/engine.js';
+import { features, setFlag, grantBeta } from './flags.js';
 
 const ACTIONS = {
   createPersonalWord: game.createPersonalWord, shareToCircle: game.shareToCircle, proposeGroupWord: game.proposeGroupWord, adoptGroupWord: game.adoptGroupWord, cancelProposal: game.cancelProposal,
@@ -16,6 +18,13 @@ const ACTIONS = {
   encourage: game.encourage, sendEncouragement: game.sendEncouragement, poke: game.poke, block: game.block, unblock: game.unblock, reportAbuse: game.reportAbuse,
   markNotificationsRead: game.markNotificationsRead, markSummarySeen: game.markSummarySeen, updateSettings: game.updateSettings, rename: game.rename, setBirthDate: game.setBirthDate,
   deleteAccount: game.deleteAccount, exportData: game.exportData,
+};
+/* המאמנת: כל פעולה בודקת בעצמה שהיכולת פתוחה למשתמשת (flags.can) */
+const COACH = {
+  start: coach.start, send: coach.send, checkin: coach.checkin, sos: coach.sos, prefs: coach.prefs, decide: coach.decide,
+  memoryEdit: coach.memoryEdit, memoryConfirm: coach.memoryConfirm, memoryDelete: coach.memoryDelete, memoryAdd: coach.memoryAdd, forgetAll: coach.forgetAll,
+  journeyStart: coach.journeyStart, journeyLeave: coach.journeyLeave, mealAdd: coach.mealAdd, mealDelete: coach.mealDelete,
+  weekly: coach.weeklyReview, circleSummary: coach.circleSummary,
 };
 
 /* מונה שורות D1 לכל בקשה (שורות שנקראו/נכתבו). מוחזר בכותרות x-d1-read / x-d1-write,
@@ -50,9 +59,11 @@ export default {
   /* Cron (כל 5 דקות): סגירת ימים שלא דווחו אצל כולן, תזכורות דיווח, ופעם ביום ניקוי נתונים ישנים */
   async scheduled(event, env, ctx) {
     const at = new Date(event.scheduledTime || Date.now());
+    env = { ...env };   // מטמון לכל ריצה (דגלים וכו׳) לא נשמר בין ריצות
     ctx.waitUntil((async () => {
       try { const r = await game.settleAll(env); if (r.closed) console.log('settled', r.closed); } catch (e) { console.error('settle', e.message); }
       try { const r = await push.runReminders(env); if (r.due) console.log('reminders', JSON.stringify(r)); } catch (e) { console.error('reminders', e.message); }
+      try { const r = await coach.runProactive(env, at); if (r.sent) console.log('coach proactive', JSON.stringify(r)); } catch (e) { console.error('coach proactive', e.message); }
       if (at.getUTCHours() === 1 && at.getUTCMinutes() < 5) { try { await game.cleanup(env); } catch (e) { console.error('cleanup', e.message); } }
     })());
   },
@@ -106,7 +117,7 @@ async function handleApi(req, env, ctx, url) {
   if (path === 'auth/config') return json({ google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), testLogin: env.ALLOW_TEST_LOGIN === 'true', env: env.APP_ENV });
 
   const user = await auth.currentUser(req, env);
-  if (path === 'me') return json({ user: user ? publicMe(user) : null, config: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), env: env.APP_ENV } });
+  if (path === 'me') return json({ user: user ? publicMe(user) : null, features: user && user.status === 'active' ? await features(env, user) : {}, config: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), env: env.APP_ENV } });
   if (!user) return json({ error: 'AUTH_REQUIRED', hint: 'צריך להתחבר' }, 401);
 
   if (path === 'profile' && req.method === 'POST') { await auth.completeProfile(user, await body(req), env); return json({ ok: true }); }
@@ -118,6 +129,12 @@ async function handleApi(req, env, ctx, url) {
     if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
     return json(await adminStats(env, url.searchParams.get('days')));
   }
+  if (path === 'admin/coach' && req.method === 'GET') { if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403); return json(await coach.adminCoach(env)); }
+  if ((path === 'admin/flag' || path === 'admin/beta') && req.method === 'POST') {
+    if (!user.is_admin) return json({ error: 'FORBIDDEN', hint: 'רק מנהלת המערכת' }, 403);
+    return json(path === 'admin/flag' ? await setFlag(env, user, await body(req)) : await grantBeta(env, user, await body(req)));
+  }
+  if (path === 'coach/state' && req.method === 'GET') return json(await coach.coachState(env, user));
   if (req.method === 'POST' && await limited(env, 'RL_USER', user.id, 120)) return tooMany();
   if (path === 'push/subscribe' && req.method === 'POST') return json(await push.subscribe(env, user, await body(req)));
   if (path === 'push/unsubscribe' && req.method === 'POST') return json(await push.unsubscribe(env, user, await body(req)));
@@ -127,6 +144,12 @@ async function handleApi(req, env, ctx, url) {
     const state = await myState(env, user);
     ctx.waitUntil(touch(env, user));
     return json(state);
+  }
+  if (path.startsWith('coach/') && req.method === 'POST') {
+    const fn = COACH[path.slice('coach/'.length)];
+    if (!fn) return json({ error: 'NOT_FOUND', hint: 'פעולה לא מוכרת' }, 404);
+    const result = await fn(env, user, await body(req));
+    return json(result === undefined ? { ok: true } : result);
   }
   if (path.startsWith('action/') && req.method === 'POST') {
     const name = path.slice('action/'.length);

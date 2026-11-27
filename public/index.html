@@ -42,7 +42,9 @@
 
     <nav id="nav" class="hidden" aria-label="ניווט ראשי">
       <button data-tab="today" onclick="App.tab('today')"><span class="ic" id="nav-ic-today"></span>היום</button>
+      <button data-tab="coach" class="coach-only" onclick="App.tab('coach')"><span class="ic" id="nav-ic-coach"></span>המאמנת</button>
       <button data-tab="circles" onclick="App.tab('circles')"><span class="ic" id="nav-ic-circles"></span>קבוצות</button>
+      <button data-tab="journey" class="coach-only" onclick="App.tab('journey')"><span class="ic" id="nav-ic-journey"></span>המסע</button>
       <button data-tab="me" onclick="App.tab('me')"><span class="ic" id="nav-ic-me"></span>אני</button>
     </nav>
   </div>
@@ -60,5 +62,6 @@
   <script src="js/api.js?v=25"></script>
   <script src="js/install.js?v=25"></script>
   <script src="js/app.js?v=25"></script>
+  <script src="js/coach.js?v=25"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
    תקרת 3 ביום נבדקת כאן ונאכפת שוב בטריגר בתוך אותו batch. */
 import '../public/js/library.js';   // קובע globalThis.MilaLibrary (UMD; הקובץ משותף עם הדפדפן)
 const MilaLibrary = globalThis.MilaLibrary;
+import { coachDeleteStmts, coachExport } from './coach/engine.js';
 import { err, uid, nowISO, localDate, addDays, diffDays, isValidDate, windowOf, ROUND_DAYS, DAILY_CAP, MAX_EXCUSES, CORRECTION_MS, GRACE_HOUR, sha256hex, inviteCode, cleanName } from './util.js';
 
 const ACH = {
@@ -670,13 +671,17 @@ export async function deleteAccount(env, user) {
     S(env, `delete from push_subscriptions where user_id = ?`, user.id),
     S(env, `delete from encouragements where user_id = ?`, user.id),
     S(env, `delete from user_days where user_id = ?`, user.id),
+    // המאמנת: כל מה שנשמר (שיחות, זיכרון, בדיקות, ארוחות, מסע, מסלול). רק אם הטבלאות קיימות (מיגרציה 0010)
+    ...(await first(env, `select 1 as x from sqlite_master where type = 'table' and name = 'coach_profiles'`) ? [...coachDeleteStmts(env, user.id), S(env, `delete from entitlements where user_id = ?`, user.id)] : []),
   ]);
 }
 export async function exportData(env, user) {
   const [commitments, obligations, ledger, achievements] = await Promise.all([
     all(env, `select * from word_commitments where user_id = ?`, user.id), all(env, `select * from daily_obligations where user_id = ?`, user.id),
     all(env, `select * from virtual_ledger where user_id = ?`, user.id), all(env, `select * from achievements where user_id = ?`, user.id)]);
-  return { user: { id: user.id, name: user.display_name, email: user.email, timezone: user.timezone, createdAt: user.created_at }, commitments, obligations, ledger, achievements };
+  const [definitions, notifications] = await Promise.all([all(env, `select * from word_definitions where owner_id = ?`, user.id), all(env, `select type, title, body, created_at from notifications where user_id = ?`, user.id)]);
+  let coach = null; try { coach = await coachExport(env, user.id); } catch (e) { coach = null; }   // לפני מיגרציה 0010
+  return { user: { id: user.id, name: user.display_name, email: user.email, timezone: user.timezone, createdAt: user.created_at, settings: (() => { try { return JSON.parse(user.settings || '{}'); } catch { return {}; } })() }, definitions, commitments, obligations, ledger, achievements, notifications, coach };
 }
 
 /* הצצה להזמנה לפני הכניסה: מי מזמינה (שם פרטי בלבד), לאיזו קבוצה ומה היא כתבה.

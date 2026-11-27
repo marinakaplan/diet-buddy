@@ -68,7 +68,7 @@ export async function encryptPayload(p256dh, authSecret, payload) {
 
 /* שליחה למינוי אחד. לא נוגעת במסד: מחזירה את התוצאה ואת עדכון ההנהלה (bookkeeping) שלה,
    כדי שמי שקוראת תריץ את כל העדכונים ב-batch אחד (פחות פניות ל-D1 בכל ריצת cron). 404/410 = המינוי כבר לא קיים → נמחק. */
-async function sendOne(env, sub, msg, { ttl = 6 * 3600, urgency = 'normal' } = {}) {
+export async function sendOne(env, sub, msg, { ttl = 6 * 3600, urgency = 'normal' } = {}) {
   const D = (sql, ...b) => env.DB.prepare(sql).bind(...b);
   let why = '', note = null;   // מה ענה שירות ההתראות כשהשליחה נכשלה
   /* סיבת הכישלון נרשמת כאירוע מעקב (שירות, קוד, סיבה; בלי כתובת המכשיר), כדי שאפשר יהיה לראות באנליטיקה למה התראות לא מגיעות */
@@ -89,7 +89,7 @@ async function sendOne(env, sub, msg, { ttl = 6 * 3600, urgency = 'normal' } = {
   } catch (e) { why = `error ${String(e && e.message || e).slice(0, 160)}`; note = failNote(sub, 0, 'fetch'); console.warn('push error', why); }
   return { r: 'fail', why, stmts: [note, D(`update push_subscriptions set fails = fails + 1 where endpoint = ?`, sub.endpoint), D(`delete from push_subscriptions where endpoint = ? and fails >= 20`, sub.endpoint)] };
 }
-async function flush(env, stmts) { if (stmts.length) { try { await env.DB.batch(stmts); } catch (e) { console.warn('push bookkeeping', String(e && e.message || e)); } } }
+export async function flush(env, stmts) { if (stmts.length) { try { await env.DB.batch(stmts); } catch (e) { console.warn('push bookkeeping', String(e && e.message || e)); } } }
 
 /* ---------- זמני תזכורת ---------- */
 const settingsOf = (u) => { try { return { reminderTime: '20:00', pushReminders: true, socialDigest: true, lockScreenPrivacy: true, ...JSON.parse(u.settings || '{}') }; } catch { return { reminderTime: '20:00', pushReminders: true, socialDigest: true, lockScreenPrivacy: true }; } };

@@ -8,7 +8,7 @@ const App = (() => {
 
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const TOP = ['today', 'circles', 'me'];
+  const TOP = ['today', 'coach', 'circles', 'journey', 'me'];   // coach ו-journey מופיעים רק למי שהמאמנת פתוחה אצלה (coach.js)
   const ICON_HE = { walk: 'הליכה', run: 'ריצה', dumbbell: 'משקולת', book: 'ספר', noPhone: 'בלי טלפון', water: 'מים', sleep: 'שינה', moon: 'ירח', noSugar: 'בלי מתוק', leaf: 'עלה', meditate: 'מדיטציה', pencil: 'עיפרון', heart: 'לב', smile: 'חיוך', home: 'בית', users: 'חברות', coffee: 'קפה', call: 'שיחה', tools: 'כלים', star: 'כוכב' };
   const TILE_COLORS = ['lime', 'pink', 'lav', 'mint', 'peach', 'sky'];
   const COLOR_TO_TILE = { lime: 'lime', pink: 'pink', lavender: 'lav', mint: 'mint', peach: 'peach', sky: 'sky' };
@@ -100,6 +100,7 @@ const App = (() => {
     const isTop = TOP.includes(cur.name) && Mila.me();
     root.classList.toggle('no-nav', !isTop);
     document.body.classList.toggle('wide', cur.name === 'admin');
+    document.body.classList.toggle('co-chat', cur.name === 'coach');   // כפתור הנגישות עולה מעל שורת הכתיבה
     $('#nav').classList.toggle('hidden', !isTop);
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === cur.name));
     if (lastScreen !== cur.name) { FX.pop(root, 'scr-in'); if (cur.name === 'today') countUpNext = true; }
@@ -1787,6 +1788,7 @@ const App = (() => {
     const g = u.searchParams.get('go'); if (!g || !Mila.me()) return false;
     if (g === 'circle' && u.searchParams.get('id') && Mila.getState().circles[u.searchParams.get('id')]) { stack = [{ name: 'circles', params: {} }]; go('circle', { id: u.searchParams.get('id') }); }
     else if (g === 'invite') { tab('today'); inviteFlow({}); }
+    else if ((g === 'coach' || g === 'journey') && (typeof MilaCoach !== 'undefined') && MilaCoach.on()) tab(g);
     else tab('today');
     return true;
   }
@@ -1833,7 +1835,7 @@ const App = (() => {
      טווח 7/30/90 יום עם השוואה לתקופה הקודמת. כל גרף עם קריאה במעבר עכבר/נגיעה וטבלה.
      ============================================================ */
   let adminData = null, adminErr = null, adminLoading = false, adminDays = 30, adminTab = 'overview';
-  const AD_TABS = [['overview', 'סקירה'], ['growth', 'צמיחה והזמנות'], ['engage', 'מעורבות'], ['retain', 'שימור'], ['challenges', 'אתגרים'], ['groups', 'קבוצות וחברתי'], ['app', 'אפליקציה והתראות'], ['more', 'פרגון ובטיחות']];
+  const AD_TABS = [['coach', 'מאמנת'], ['overview', 'סקירה'], ['growth', 'צמיחה והזמנות'], ['engage', 'מעורבות'], ['retain', 'שימור'], ['challenges', 'אתגרים'], ['groups', 'קבוצות וחברתי'], ['app', 'אפליקציה והתראות'], ['more', 'פרגון ובטיחות']];
   const AD_C = { blue: '#2a78d6', orange: '#eb6834', teal: '#1baf7a' };
   const adCharts = {};
   /* רוחב אמיתי בפיקסלים (בלי מתיחה של טקסט): שני גרפים בשורה במחשב, אחד בטלפון */
@@ -1925,6 +1927,7 @@ const App = (() => {
     const head = topbar({ title: 'אנליטיקה', end: `<button class="icon-btn" aria-label="רענון" onclick="App.loadAdmin()">${icon('repeat', 20)}</button>` });
     const ctrl = `<div class="ad-ctrl"><div class="seg">${[7, 30, 90].map(d => `<button class="${adminDays === d ? 'on' : ''}" onclick="App.loadAdmin(${d})">${d} ימים</button>`).join('')}</div>${adminData ? `<span class="tiny muted">${Mila.fmtDate(adminData.range.start)}–${Mila.fmtDate(adminData.range.end)} · מול ${Mila.fmtDate(adminData.range.prevStart)}–${Mila.fmtDate(adminData.range.prevEnd)} · עודכן ${Mila.fmtTime(adminData.generatedAt)}</span>` : ''}</div>
       <div class="ad-tabs">${AD_TABS.map(([k, l]) => `<button class="${adminTab === k ? 'on' : ''}" onclick="App.adminSetTab('${k}')">${l}</button>`).join('')}</div>`;
+    if (adminTab === 'coach' && (typeof MilaCoach !== 'undefined')) return `${head}${ctrl}${MilaCoach.adminBody()}`;
     if (adminErr) return `${head}${ctrl}<div class="card empty"><div class="t">${esc(adminErr)}</div><button class="btn soft" onclick="App.loadAdmin()">לנסות שוב</button></div>`;
     if (!adminData) return `${head}${ctrl}<div class="empty"><div class="muted small">טוענות נתונים…</div></div>`;
     const d = adminData, k = d.kpi, sd = d.series.days, per = `${d.range.days} הימים`;
@@ -2142,6 +2145,7 @@ const App = (() => {
   async function init() {
     Mila.load();
     $('#nav-ic-today').innerHTML = ICONS.home(22); $('#nav-ic-circles').innerHTML = ICONS.users(22); $('#nav-ic-me').innerHTML = ICONS.user(22);
+    $('#nav-ic-coach').innerHTML = ICONS.sparkle(22); $('#nav-ic-journey').innerHTML = ICONS.sprout(22);
     const params = new URLSearchParams(location.search);
     const urlToken = params.get('invite'); if (urlToken) saveInvite(urlToken);
     const token = urlToken || savedInvite();
@@ -2183,6 +2187,7 @@ const App = (() => {
       $('#screen').innerHTML = '<div class="empty" style="padding-top:40vh"><div class="muted small">טוען…</div></div>';
       try {
         await Api.init();
+        if ((typeof MilaCoach !== 'undefined')) MilaCoach.boot();
         Api.onSync(() => {
           if (!Api.hasSession() && Mila.getState().meta && Mila.getState().meta.cloud) return authLost();
           const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $('#screen').contains(document.activeElement);
@@ -2228,6 +2233,7 @@ const App = (() => {
     circleAddSheet, joinByCodeSheet, joinByCode, cwSet, cwCreate, encourageSheet, poke, cheer, circleMenu, leaveCircle, copyText, removeMember, cmSet,
     acceptInvite, declineInvite, openGroupWizard, memberSheet, setRole, deleteCircle, openPick, pickCat, pickToggle, pickClear, pickSet, pickReward, pickNext, pickBack, pickCancel, pickCustom, pickCommit, inviteFlow, invSet, invWord, invNewCircle, invNext, invBack, inviteClose, inviteDone, inviteRotate, inviteMsg, inviteSend, gwSet, gwTemplate, gwPropose, adopt, cancelProposal,
     again, retry, ageSubmit, friendsSheet, friendToggle, friendsInvite, cwFriend, groupInviteNo, groupInviteYes, teamSheet, supportHide, howSheet, exitDemo, invHeadBack, pickHeadBack, wizHeadBack, obToggle, obNext, obBack, obFriend, obSkip, obMore, obCommit, authAgree, pickTomorrow, pickNewName, pickRewardOpen, pickRewardDone, pickWhoSheet, installSheet, installNow, installHide, pushEnable, pushOff, pushTest, shareLink, shareStory,
+    ui: { go, back, tab, render, sheet, closeSheet, toast, fail, confirmSheet, topbar, emptyState, esc, SCREENS, POST, current: () => current(), sheetOpen },
     bankFilter: setBankFilter, treatPick, loadAdmin, adminSetTab, adHover, adLeave, adCsv, setSetting, exportData, resetDemo, deleteAccount, safetySheet, doReportAbuse, blockUser,
   };
 })();
