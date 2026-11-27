@@ -45,7 +45,10 @@ export async function nextQuestion(env, user) {
   const view = await profileView(env, user.id);
   const known = new Set(view.domains.filter(d => d.items.length).map(d => d.key));
   const since = new Date(Date.now() - 2 * 86400000).toISOString();
-  const asked = new Set((await all(env, `select meta from coach_messages where user_id = ? and role = 'coach' and created_at > ? and meta like '%"ask"%'`, user.id, since)).map(r => { try { return JSON.parse(r.meta).ask; } catch { return null; } }));
+  // לא שואלות שוב תחום שנשאל ביומיים האחרונים, ולא תחום שנשאל פעמיים בשבועיים בלי תשובה
+  const rows = await all(env, `select meta, created_at from coach_messages where user_id = ? and role = 'coach' and created_at > ? and meta like '%"ask"%'`, user.id, new Date(Date.now() - 14 * 86400000).toISOString());
+  const cnt = {}; const asked = new Set();
+  for (const r of rows) { let k = null; try { k = JSON.parse(r.meta).ask; } catch { /* */ } if (!k) continue; cnt[k] = (cnt[k] || 0) + 1; if (r.created_at > since || cnt[k] >= 2) asked.add(k); }
   const order = [...DOMAIN_ORDER];
   if (await hasConsent(env, user.id, 'health_info')) order.push('health_note');
   const key = order.find(k => !known.has(k) && !asked.has(k));

@@ -12,6 +12,7 @@
 import { uid, nowISO, localDate, addDays } from '../util.js';
 import { DOMAINS, DOMAIN_ORDER, domainOf, LIB_META } from './content.js';
 import { facts } from './strategy.js';
+import { CATEGORY } from './proactive.js';
 
 const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
 const first = (env, sql, ...b) => S(env, sql, ...b).first();
@@ -28,14 +29,14 @@ export async function personalModel(env, user) {
     all(env, `select k.id, d.title, d.library_id, k.start_date, k.end_date from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status = 'active'`, user.id),
     all(env, `select d.title, d.library_id, k.status, (select count(*) from daily_obligations o where o.commitment_id = k.id and o.outcome = 'success') as kept, (select count(*) from daily_obligations o where o.commitment_id = k.id and o.outcome in ('success','miss')) as n from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status in ('completed','ended_early') order by k.end_date desc limit 8`, user.id),
     facts(env, user, { days: 14 }),
-    all(env, `select kind, count(*) as n, sum(responded) as r from coach_proactive_log where user_id = ? and kind not in ('review') group by kind`, user.id),
+    all(env, `select category as kind, count(*) as n, sum(case when outcome = 'replied' then 1 else 0 end) as r from proactive_decisions where user_id = ? and decision = 'send' group by category`, user.id).catch(() => []),
     all(env, `select tool, status, count(*) as n from coach_actions where user_id = ? and status in ('executed','rejected') group by tool, status`, user.id),
     all(env, `select r.reason, r.decision, d.title from commitment_reviews r join word_commitments k on k.id = r.commitment_id join word_definitions d on d.id = k.definition_id where r.user_id = ? order by r.created_at desc limit 6`, user.id),
     all(env, `select kind, what, outcome from strategy_decisions where user_id = ? order by created_at desc limit 8`, user.id).catch(() => []),
     first(env, `select (select count(*) from circle_memberships where user_id = ? and left_at is null) as circles, (select count(*) from buddies where (a_id = ? or b_id = ?) and status = 'active') as buddies, (select count(*) from circle_posts where author_id = ? and kind = 'support' and deleted_at is null) as asked, (select count(*) from circle_replies where author_id = ?) as gave`, user.id, user.id, user.id, user.id, user.id).catch(() => null),
   ]);
   const items = [];
-  const add = (area, status, text, extra = {}) => items.push({ area, status, text, ...extra });
+  const seen = new Set(); const add = (area, status, text, extra = {}) => { const k = String(text).trim(); if (seen.has(k)) return; seen.add(k); items.push({ area, status, text, ...extra }); };
   for (const m of mem) {
     if (m.category === 'health_note') continue;   // לא חלק מהמודל שנשלח הלאה; נשאר רק במסך שלה
     const d = domainOf(m.category);
@@ -51,7 +52,7 @@ export async function personalModel(env, user) {
   for (const d of decisions) if (d.outcome === 'helped' || d.outcome === 'not_helped') add('history', d.outcome === 'helped' ? 'worked' : 'didnt', `שינוי: ${d.what}`);
   for (const f of F.facts.filter(x => ['dow', 'mood_link', 'meals_late', 'meals_breakfast', 'contradiction'].includes(x.kind))) add('obstacles', 'suspected', f.text, { pattern: f.id });
   // תגובה לסוגי תמיכה
-  for (const p of proactive) if (p.n >= 3) add('support_response', p.r / p.n >= 0.5 ? 'worked' : 'didnt', `פניות "${p.kind}": ענית ל-${p.r || 0} מתוך ${p.n}`);
+  for (const p of proactive) if (p.n >= 3) add('support_response', p.r / p.n >= 0.5 ? 'worked' : 'didnt', `פניות של "${(CATEGORY[p.kind] || {}).label || p.kind}": היית פעילה אחרי ${p.r || 0} מתוך ${p.n}`);
   for (const t of ['create_challenge', 'log_meal', 'add_plan']) { const ex = (props.find(p => p.tool === t && p.status === 'executed') || {}).n || 0; const rj = (props.find(p => p.tool === t && p.status === 'rejected') || {}).n || 0; if (ex + rj >= 3) add('support_response', 'reported', `${{ create_challenge: 'הצעות לאתגרים', log_meal: 'הצעות לרשום ארוחה', add_plan: 'הצעות להתכונן לאירוע' }[t]}: קיבלת ${ex}, דחית ${rj}`); }
   if (social) add('social', 'reported', `${social.circles} קבוצות${social.buddies ? ', שותפת מחויבות' : ''}${social.asked ? `, ביקשת חיזוק ${social.asked} פעמים` : ''}${social.gave ? `, ענית לחברות ${social.gave} פעמים` : ''}`);
   const known = new Set(mem.map(m => domainOf(m.category)));
@@ -77,6 +78,15 @@ export async function resolveHypothesis(env, user, memId, yes) {
 export async function openThread(env, userId, kind, ref, text) {
   const dup = await first(env, `select id from open_threads where user_id = ? and kind = ? and coalesce(ref,'') = coalesce(?, '') and resolved_at is null`, userId, kind, ref); if (dup) return dup.id;
   const id = uid(); await S(env, `insert into open_threads(id, user_id, kind, ref, text) values (?,?,?,?,?)`, id, userId, kind, ref, String(text).slice(0, 300)).run(); return id;
+}
+/* נושא שהועלה (בשיחה או בפנייה יזומה): אותו מונה לשניהם, כדי לא לשאול פעמיים על אותו דבר */
+export async function raiseBlocked(env, userId, ref) {
+  const t = await first(env, `select raised_count, last_raised_at from open_threads where user_id = ? and ref = ? and resolved_at is null`, userId, ref);
+  return !!(t && ((t.raised_count || 0) >= 2 || (t.last_raised_at && Date.now() - Date.parse(t.last_raised_at) < 2 * 86400000)));
+}
+export async function markRaised(env, userId, kind, ref, text) {
+  const id = await openThread(env, userId, kind, ref, text);
+  await S(env, `update open_threads set raised_count = raised_count + 1, last_raised_at = ? where id = ?`, nowISO(), id).run(); return id;
 }
 export async function resolveThread(env, userId, id, resolution) { await S(env, `update open_threads set resolved_at = ?, resolution = ? where id = ? and user_id = ? and resolved_at is null`, nowISO(), String(resolution || 'resolved').slice(0, 100), id, userId).run(); }
 export async function threads(env, userId) { return all(env, `select id, kind, ref, text, created_at, raised_count, last_raised_at from open_threads where user_id = ? and resolved_at is null order by created_at limit 20`, userId); }

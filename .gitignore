@@ -6,3 +6,4 @@ shots-e2e
 src/assets.generated.js
 backup-*.sql
 wrangler.local.toml
+tests/sim/out/

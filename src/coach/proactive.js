@@ -119,9 +119,9 @@ async function candidates(env, user, r, ctx, slot) {
   const out = []; const P = (category, priority, text, push, evidence, extra = {}) => out.push({ category, priority, text, push, evidence, ...extra });
   if (slot === 'morning') {
     if (ctx.away >= 3) { const line = contractLine(await contractOf(env, r.user_id), 'hard'); P('reconnect', 1, ['טוב שחזרת. לא צריך להסביר כלום.', line, ctx.open.length ? `היום על הפרק: ${ctx.open.map(x => `"${x}"`).join(', ')}. בואי נבחר אחד ונתחיל ממנו.` : 'בואי נבחר צעד אחד קטן להיום.'].filter(Boolean).join('\n'), 'טוב שחזרת. בואי נבחר צעד אחד להיום.', [`לא נכנסה ${ctx.away} ימים`]); }
-    const { agenda } = await import('./understanding.js');
+    const { agenda, raiseBlocked } = await import('./understanding.js');
     const adj = (await agenda(env, user)).find(a => a.kind === 'decision_review');
-    if (adj) P('adjust', 2, `בוקר טוב. משהו שחשוב לי לבדוק איתך: ${adj.text.replace('לבדוק אם', 'האם')}? ${adj.why}. תכתבי לי מה קרה בפועל.`, 'לבדוק איתך אם השינוי האחרון עוזר', [adj.why], { ask: true });
+    if (adj && !(await raiseBlocked(env, r.user_id, adj.ref))) P('adjust', 2, `בוקר טוב. משהו שחשוב לי לבדוק איתך: ${adj.text.replace('לבדוק אם', 'האם')}? ${adj.why}. תכתבי לי מה קרה בפועל.`, 'לבדוק איתך אם השינוי האחרון עוזר', [adj.why], { ask: true, raise: { kind: 'decision_review', ref: adj.ref, text: adj.text }, quick: [{ label: 'עוזר', value: `dec:${adj.ref}:helped` }, { label: 'לא עוזר', value: `dec:${adj.ref}:not_helped` }, { label: 'עוד מוקדם לדעת', value: `dec:${adj.ref}:unclear` }] });
     if (ctx.missedYesterday.length) P('follow_up', 3, `בוקר טוב. אתמול ${ctx.missedYesterday.slice(0, 2).map(x => `"${x}"`).join(' ו')} לא ${ctx.missedYesterday.length === 1 ? 'הסתדר' : 'הסתדרו'}. מה קרה? לא כדי לשפוט — כדי שנבין מה צריך לשנות.`, 'בואי נבין מה קרה אתמול', [`דיווחה פספוס אתמול: ${ctx.missedYesterday.join(', ')}`]);
     for (const p of ctx.plansToday.slice(0, 1)) P('prepare', 4, `היום יש לך ${PLAN_LABEL[p.kind] ? PLAN_LABEL[p.kind] + ': ' : ''}${p.title}. ${PREP[p.kind]}`, `היום: ${p.title}. רוצה להתכונן?`, [`אירוע שרשמה להיום: ${p.title}`]);
     if (ctx.open.length) { const s = await first(env, `select data from coach_strategy where user_id = ?`, r.user_id); const d = safe(s && s.data); P('plan', 5, [`בוקר טוב. היום על הפרק: ${ctx.open.map(x => `"${x}"`).join(', ')}.`, d.week && d.week.focus ? `המיקוד השבוע: ${d.week.focus}` : null, 'מה התוכנית שלך להיום? משפט אחד.'].filter(Boolean).join('\n'), `היום על הפרק: ${ctx.open.slice(0, 2).join(', ')}`, [`${ctx.open.length} אתגרים פתוחים היום`], { quickCheckin: !ctx.checkin }); }
@@ -175,7 +175,8 @@ export async function runProactive(env, now = new Date(), { onlyUser = null } = 
       if (c.category === 'review') { const { weeklyIntelligence } = await import('./weekly.js'); await weeklyIntelligence(env, user, { force: true }); }
       const ins = await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind) values (?,?,?)`, r.user_id, today, c.category).run();
       if (!ins.meta || !ins.meta.changes) continue;
-      let text = c.text; let meta = { proactive: c.category, why: `${CATEGORY[c.category].label}: ${(c.evidence || []).join('; ')}`, quickCheckin: !!c.quickCheckin };
+      let text = c.text; let meta = { proactive: c.category, why: `${CATEGORY[c.category].label}: ${(c.evidence || []).join('; ')}`, quickCheckin: !!c.quickCheckin, ...(c.quick ? { quick: c.quick } : {}) };
+      if (c.raise) { const { markRaised } = await import('./understanding.js'); await markRaised(env, r.user_id, c.raise.kind, c.raise.ref, c.raise.text); }
       if (c.category === 'plan' && !ctx.missedYesterday.length) { const q = await nextQuestion(env, user); if (q) { text += `\n\nושאלה אחת, כדי להכיר אותך: ${q.q}`; meta = { ...meta, ask: q.key, quick: q.quick.length ? q.quick : undefined }; } }
       const mid = uid();
       await S(env, `insert into coach_messages(id, user_id, role, content, source, meta) values (?,?, 'coach', ?, 'proactive', ?)`, mid, r.user_id, text, JSON.stringify(meta)).run();

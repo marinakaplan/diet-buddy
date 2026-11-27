@@ -19,7 +19,8 @@
     "test:e2e": "node tests/e2e.two-users.cjs",
     "test:regress": "node tests/e2e.regressions.cjs",
     "dev:local": "npm run embed && sed '/^\\[ai\\]$/,/^binding = \"AI\"$/d' wrangler.toml > wrangler.local.toml && wrangler dev --config wrangler.local.toml --port 8787 --var AI_PROVIDER:test",
-    "test:coach": "node tests/coach.test.cjs"
+    "test:coach": "node tests/coach.test.cjs",
+    "sim": "node tests/sim/run.mjs --mode rules --label rules"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"

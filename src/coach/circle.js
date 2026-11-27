@@ -147,7 +147,7 @@ async function ensureWeeklySummary(env, user, circleId) {
   const active = new Set((await all(env, `select library_id from word_definitions where circle_id = ? and kind = 'group' and status = 'active' and (end_date is null or end_date >= ?)`, circleId, today)).map(r => r.library_id));
   const pick = ['move_walk_30', 'move_outside_15', 'food_8_water', 'move_stretch_10', 'move_bed_22'].find(id => !active.has(id));
   const lib = pick && MilaLibrary.get(pick);
-  const lines = [kept ? `השבוע עמדתן במילה ${kept} פעמים ביחד.` : 'השבוע עוד אין דיווחים. שבוע חדש, דף חדש.',
+  const lines = [kept ? `השבוע עמדתן במילה ${kept} פעמים ביחד.` : 'השבוע לא היו דיווחים על אתגרים משותפים (אתגרים אישיים נשארים פרטיים). שבוע חדש, דף חדש.',
     support && support.n ? `${support.n === 1 ? 'בקשת תמיכה אחת' : `${support.n} בקשות תמיכה`}, ו-${support.answered || 0} קיבלו תשובה. ככה נראית קבוצה.` : '',
     g.goal ? `היעד המשותף: "${g.goal.title}" — ${g.goal.done} מתוך ${g.goal.target}${g.goal.done >= g.goal.target ? '. עשיתן את זה ביחד!' : '.'}` : '',
     g.intentions.length ? `${g.intentions.length === 1 ? 'אחת מכן שיתפה כוונה' : `${g.intentions.length} מכן שיתפו כוונה`} לשבוע. מי שעוד לא — מוזמנת.` : '',
