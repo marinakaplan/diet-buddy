@@ -2,7 +2,7 @@
    מאגר הידע: עקרונות כלליים בלבד, מגופים מוכרים, עם קישור למקור. אין כאן ערכים תזונתיים של מאכלים.
    סטטוס reviewed: false — עד שאשת מקצוע תעבור עליו. */
 
-export const PROMPT_VERSION = 'coach-v1';
+export const PROMPT_VERSION = 'coach-v2';
 export const CONSENT_VERSION = 'coach-consent-v1';
 
 export const PERSONALITIES = {
