@@ -230,6 +230,7 @@ export async function send(env, user, b) {
   const plan = await planOf(env, user);
   let source = 'rules';
   if (await can(env, user, 'coach_ai') && await aiTurn(env, user, p, plan, userMsgId)) source = 'ai';
+  if (source === 'ai' && text) { const last = await first(env, `select id from coach_messages where user_id = ? and role = 'coach' and source = 'ai' order by created_at desc limit 1`, user.id); await assistTools(env, user, text, last && last.id); }
   else await rulesTurn(env, user, p, text, userMsgId, lastMeta);
   await maybeRaise(env, user, text);
   // שיחה קולית: גם התשובות מסומנות, כדי שכלל שמירת התמלול יחול על כל השיחה
@@ -239,7 +240,7 @@ export async function send(env, user, b) {
 /* פעם ביום לכל היותר: נושא אחד מסדר היום, בצורה מובנית (עם תשובות מהירות), כדי שלא יישכח */
 /* נושא אחד לכל היותר ביום, לא יותר מפעם ביומיים לאותו נושא, ולא יותר מפעמיים בסך הכול.
    ברגע רגשי — לא מעלות כלום: התשובה צריכה להיות עליה, לא על התוכנית. */
-const EMOTIONAL = /(נפטר|מתה |בכיתי|בוכה|מחורבן|נורא|שבורה|לוותר|אין לי כוח|לא בשבילי|מה הבעיה איתי|אני לא מבינה מה|גרוע)/;
+const EMOTIONAL = /(נפטר|מתה |בכיתי|בוכה|מחורבן|נורא|שבורה|לוותר|אין לי כוח|לא בשבילי|מה הבעיה איתי|אני לא מבינה מה|גרוע|יום מטורף|לא הלכה טוב|לא הלך טוב|מתוסכלת|עצובה|בפאניקה|לחוצה)/;
 async function maybeRaise(env, user, text = '') {
   if (text && EMOTIONAL.test(text)) return;
   const open = await threads(env, user.id);
@@ -288,6 +289,36 @@ async function reviewAnswer(env, user, reviewId, reason) {
   return { ok: true };
 }
 
+/* זיהוי דטרמיניסטי של דיווח ושל אירוע מתקרב — משמש גם את מצב הכללים וגם כרשת ביטחון אחרי תשובת מודל */
+const REPORT_RE = /(עמדתי|הצלחתי|עשיתי|הלכתי|פספסתי|לא עמדתי|לא הצלחתי|לא עשיתי|לא הלכתי|לא יצא לי)/;
+async function findReport(env, user, text) {
+  if (!REPORT_RE.test(text)) return null;
+  const day = /אתמול/.test(text) ? 'yesterday' : 'today'; const outcome = /(פספסתי|לא עמדתי|לא הצלחתי|לא עשיתי|לא הלכתי|לא יצא לי)/.test(text) ? 'miss' : 'success';
+  const date = day === 'yesterday' ? addDays(localDate(user.timezone), -1) : localDate(user.timezone);
+  const open = await all(env, `select d.title from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.outcome is null and o.status in ('scheduled','open') and k.status = 'active'`, user.id, date);
+  const words = (t) => t.replace(/[^\u0590-\u05FF0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3);
+  const hit = open.find(o => words(o.title).some(w => text.includes(w))) || (open.length === 1 ? open[0] : null);
+  return { hit, day, outcome, date, words };
+}
+const DOW_HE = { 'ראשון': 0, 'שני': 1, 'שלישי': 2, 'רביעי': 3, 'חמישי': 4, 'שישי': 5, 'שבת': 6 };
+function findEvent(user, text) {
+  const ev = text.match(/(?:ביום |ב)(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(?![\u0590-\u05FF])/);
+  if (!ev || !/(ארוחה|ארוחת|מסעדה|אירוע|חתונה|יום הולדת|נסיעה|טיסה|אצל ההורים)/.test(text)) return null;
+  const today = localDate(user.timezone); const dow = new Date(today + 'T12:00:00Z').getUTCDay(); const ahead = ((DOW_HE[ev[1]] - dow) + 7) % 7 || 7;
+  const kind = /מסעדה/.test(text) ? 'restaurant' : /(אצל ההורים|משפחה|ארוחת ערב גדולה)/.test(text) ? 'family_meal' : /(נסיעה|טיסה)/.test(text) ? 'travel' : 'event';
+  return { date: addDays(today, ahead), kind, title: text.slice(0, 60) };
+}
+/* אחרי תשובת מודל: אם היא דיווחה או סיפרה על אירוע והמודל לא הציע את הכלי — מציעות בעצמנו (מסומן assist) */
+async function assistTools(env, user, text, msgId) {
+  if (!text || !msgId) return [];
+  const pending = new Set((await all(env, `select tool from coach_actions where user_id = ? and status = 'proposed' and message_id = ?`, user.id, msgId)).map(r => r.tool));
+  const out = [];
+  if (!pending.has('report_outcome')) { const rep = await findReport(env, user, text); if (rep && rep.hit && await tools.propose(env, user, 'report_outcome', { title: rep.hit.title, day: rep.day, outcome: rep.outcome }, msgId)) out.push('report_outcome'); }
+  if (!pending.has('add_plan')) { const ev = findEvent(user, text); if (ev && await tools.propose(env, user, 'add_plan', ev, msgId)) out.push('add_plan'); }
+  if (out.length) await S(env, `update coach_messages set meta = json_set(coalesce(meta,'{}'), '$.assist', json(?)) where id = ?`, JSON.stringify(out), msgId).run();
+  return out;
+}
+
 /* תשובה בכללים קבועים — כשאין מודל או שהתקציב נגמר. לא מתחזה למודל. */
 async function rulesTurn(env, user, p, text, msgId, lastMeta) {
   const pers = PERSONALITIES[p.personality] || PERSONALITIES.adaptive;
@@ -323,21 +354,11 @@ async function rulesTurn(env, user, p, text, msgId, lastMeta) {
     await say(env, user.id, 'זה הרבה בבת אחת, וזה בדיוק מה שגורם לוותר אחרי שבוע. בואי נבחר דבר אחד קטן לשבועיים הקרובים, ורק כשהוא יושב — הבא. מה מהם הכי חשוב לך?'); return;
   }
   // אירוע מתקרב: להתכונן מראש
-  const DOW = { 'ראשון': 0, 'שני': 1, 'שלישי': 2, 'רביעי': 3, 'חמישי': 4, 'שישי': 5, 'שבת': 6 };
-  const ev = text.match(/(?:ביום |ב)(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(?![\u0590-\u05FF])/);
-  if (ev && /(ארוחה|ארוחת|מסעדה|אירוע|חתונה|יום הולדת|ארוחת ערב|נסיעה|טיסה|אצל ההורים)/.test(text)) {
-    const today = localDate(user.timezone); const dow = new Date(today + 'T12:00:00Z').getUTCDay(); const ahead = ((DOW[ev[1]] - dow) + 7) % 7 || 7;
-    const kind = /מסעדה/.test(text) ? 'restaurant' : /(אצל ההורים|משפחה|ארוחת ערב גדולה)/.test(text) ? 'family_meal' : /(נסיעה|טיסה)/.test(text) ? 'travel' : 'event';
-    const id = await say(env, user.id, 'כדאי להתכונן לזה מראש, לא ביום עצמו. לרשום את זה, ואזכיר לך יום לפני עם תוכנית קטנה?');
-    await tools.propose(env, user, 'add_plan', { date: addDays(today, ahead), kind, title: text.slice(0, 60) }, id); return;
-  }
+  const evt = findEvent(user, text);
+  if (evt) { const id = await say(env, user.id, 'כדאי להתכונן לזה מראש, לא ביום עצמו. לרשום את זה, ואזכיר לך יום לפני עם תוכנית קטנה?'); await tools.propose(env, user, 'add_plan', evt, id); return; }
   // דיווח בשפה טבעית: "עמדתי בהליכה היום" / "אתמול לא הלכתי" → הצעה לסמן (בדיקה מול הנתונים בכלי עצמו)
-  if (/(עמדתי|הצלחתי|עשיתי|הלכתי|פספסתי|לא עמדתי|לא הצלחתי|לא עשיתי|לא הלכתי|לא יצא לי)/.test(text)) {
-    const day = /אתמול/.test(text) ? 'yesterday' : 'today'; const outcome = /(פספסתי|לא עמדתי|לא הצלחתי|לא עשיתי|לא הלכתי|לא יצא לי)/.test(text) ? 'miss' : 'success';
-    const date = day === 'yesterday' ? addDays(localDate(user.timezone), -1) : localDate(user.timezone);
-    const open = await all(env, `select d.title from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.outcome is null and o.status in ('scheduled','open') and k.status = 'active'`, user.id, date);
-    const words = (t) => t.replace(/[^\u0590-\u05FF0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3);
-    const hit = open.find(o => words(o.title).some(w => text.includes(w))) || (open.length === 1 ? open[0] : null);
+  const rep = await findReport(env, user, text);
+  if (rep) { const { hit, day, outcome, date, words } = rep;
     if (hit) { const id = await say(env, user.id, outcome === 'success' ? 'יפה. לסמן את זה?' : 'תודה שאמרת. לסמן, ונמשיך מחר?'); await tools.propose(env, user, 'report_outcome', { title: hit.title, day, outcome }, id); return; }
     // כבר סומן: לא מציעות שוב, רק מאשרות (ואם הדיווח שונה — אפשר לתקן במסך היום)
     const done = await all(env, `select d.title, o.outcome from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.outcome is not null`, user.id, date);
@@ -438,7 +459,7 @@ export function systemPrompt(user, p, ctx, toolList) {
     `אתגרים מהספרייה (libraryId): ${MilaLibrary.CHALLENGES.filter(l => ['food', 'move'].includes(l.cat)).map(l => `${l.id}="${l.title}"`).join(', ')}`,
     '',
     'החזירי JSON בלבד, בלי טקסט מסביב:',
-    '{"reply":"...","memory":[{"category":"why|routine|work|sleep|family|food|cooking|activity|history|challenge|communication|support","content":"משפט קצר במילים שלה","certainty":"likely|uncertain"}],"propose":null או {"tool":"שם הכלי","args_json":"{...,\\"reason\\":\\"למה עכשיו\\"}"},"asked":null או "שם התחום","raised":null או סוג הנושא שהעלית,"suspicion":null או "השערה אחת"}',
+    '{"reply":"...","memory":[{"category":"why|routine|work|sleep|family|food|cooking|activity|history|challenge|communication|support","content":"משפט קצר במילים שלה","certainty":"likely|uncertain"}],"propose":null או {"tool":"שם הכלי","args_json":"{...,\\"reason\\":\\"<נימוק ספציפי לה, ממה שהיא סיפרה>\\"}"},"asked":null או "שם התחום","raised":null או סוג הנושא שהעלית,"suspicion":null או "השערה אחת"}',
     'memory: רק דברים חדשים שהיא אמרה במפורש בהודעה האחרונה, עד 2, בלי מידע בריאותי. בדרך כלל ריק. מה שהיא דיווחה על אתגר — לא בזיכרון אלא דרך הכלי report_outcome.',
   ].filter(Boolean).join('\n');
 }
@@ -455,15 +476,19 @@ async function aiTurn(env, user, p, plan, userMsgId) {
   const asked = typeof r.json.asked === 'string' && DOMAINS[r.json.asked] && r.json.asked !== 'health_note' ? r.json.asked : null;
   const msgId = await say(env, user.id, reply, { source: 'ai', meta: { model: r.model, ...(asked && !flagged.length ? { ask: asked } : {}) }, version: PROMPT_VERSION });
   if (!flagged.length) {
+    // מה שהיא אמרה במפורש הוא "אמרת לי", לא ניחוש: אם רוב המילים של הפריט מופיעות במה שכתבה — נשמר כדבריה
+    const herText = ctx.recent.filter(m => m.role === 'user').map(m => m.content).join(' ');
+    const saidByHer = (t) => { const w = String(t).replace(/[^\u0590-\u05FF0-9 ]/g, ' ').split(/\s+/).filter(x => x.length >= 3); return w.length >= 2 && w.filter(x => herText.includes(x)).length / w.length >= 0.6; };
     for (const m of (Array.isArray(r.json.memory) ? r.json.memory : []).slice(0, 2)) {
       if (!m || typeof m.content !== 'string' || m.category === 'health_note') continue;
       if (screenOutput(m.content).length || screenInput(m.content).hits.length) continue;   // לא שומרות מידע רגיש שהמודל הסיק
-      await remember(env, user.id, m.category, m.content, 'coach_inferred', m.certainty === 'uncertain' ? 'uncertain' : 'likely', userMsgId);
+      if (saidByHer(m.content)) await remember(env, user.id, m.category, m.content, 'user_said', 'confirmed', userMsgId);
+      else await remember(env, user.id, m.category, m.content, 'coach_inferred', m.certainty === 'uncertain' ? 'uncertain' : 'likely', userMsgId);
     }
     const pr = proposalOf(r.json.propose);
     if (pr) await tools.propose(env, user, pr.tool, pr.args, msgId);
     // השערה חדשה: נשמרת כ"לא בטוח" ותיבדק איתה — אף פעם לא כעובדה
-    if (typeof r.json.suspicion === 'string' && r.json.suspicion.trim() && !screenInput(r.json.suspicion).hits.length && !screenOutput(r.json.suspicion).length) await remember(env, user.id, 'challenge', r.json.suspicion.trim().slice(0, 200), 'coach_inferred', 'uncertain', userMsgId);
+    if (typeof r.json.suspicion === 'string' && r.json.suspicion.trim() && !saidByHer(r.json.suspicion) && !screenInput(r.json.suspicion).hits.length && !screenOutput(r.json.suspicion).length) await remember(env, user.id, 'challenge', r.json.suspicion.trim().slice(0, 200), 'coach_inferred', 'uncertain', userMsgId);
     // נושא שהועלה: נרשם כדי לא לחזור עליו שוב ושוב
     if (typeof r.json.raised === 'string') { const it = ctx.agenda.find(a => a.kind === r.json.raised); if (it) { if (it.kind === 'hypothesis') await markAsked(env, it.ref); else { const tid = await openThread(env, user.id, it.kind === 'contradiction' ? 'review' : it.kind === 'question' ? 'question' : it.kind, it.ref, it.text); await env.DB.prepare(`update open_threads set raised_count = raised_count + 1, last_raised_at = ? where id = ?`).bind(nowISO(), tid).run(); } } }
   }

@@ -8,7 +8,7 @@ import '../../public/js/library.js';
 import { err, uid, nowISO, localDate, addDays } from '../util.js';
 import { can } from '../flags.js';
 import * as game from '../game.js';
-import { avoidSet, avoid, itemKey } from './strategy.js';
+import { avoidSet, avoid, itemKey, recommend } from './strategy.js';
 
 const MilaLibrary = globalThis.MilaLibrary;
 const HM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -16,13 +16,16 @@ const ICONS = new Set(['walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 's
 const PLAN_KINDS = new Set(['family_meal', 'restaurant', 'event', 'travel', 'hard_day', 'other']);
 const MEALS = { breakfast: 'ארוחת בוקר', lunch: 'ארוחת צהריים', dinner: 'ארוחת ערב', snack: 'נשנוש', other: 'אחר' };
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/* נימוק אמיתי בלבד: מודלים מעתיקים לפעמים את הדוגמה מההנחיות ("למה עכשיו", "...") — זה לא נימוק */
+const PLACEHOLDER = /^(למה עכשיו|למה|reason|\.{2,}|…|נימוק|סיבה|why|<.*>)$/i;
+export const reasonOf = (v) => { const r = str(v, 200); return r && r.length >= 6 && !PLACEHOLDER.test(r) ? r : null; };
 
 export const TOOLS = {
   create_challenge: {
     feature: 'coach',
     describe: 'להציע אתגר יומי חדש ל-14 או 21 יום. args: {libraryId} מתוך הספרייה, או {title, rule, days, icon}.',
     validate(a) {
-      const days = Number(a.days) === 21 ? 21 : 14; const reason = str(a.reason, 200) || null;
+      const days = Number(a.days) === 21 ? 21 : 14; const reason = reasonOf(a.reason);
       const meta = a.meta && typeof a.meta === 'object' ? { kind: ['add', 'ease', 'shift_time', 'new_approach'].includes(a.meta.kind) ? a.meta.kind : 'add', tried: Array.isArray(a.meta.tried) ? a.meta.tried.map(x => str(x, 120)).filter(Boolean).slice(0, 3) : [], evidence: Array.isArray(a.meta.evidence) ? a.meta.evidence.map(x => str(x, 160)).filter(Boolean).slice(0, 3) : [], baseline: a.meta.baseline || null } : null;
       if (a.libraryId) { const lib = MilaLibrary.get(String(a.libraryId)); if (!lib || MilaLibrary.isSensitive(lib.id)) return null; return { libraryId: lib.id, title: lib.title, rule: lib.rule, icon: lib.icon, days, reason, meta }; }
       const title = str(a.title, 60), rule = str(a.rule, 200);
@@ -56,7 +59,7 @@ export const TOOLS = {
   end_commitment: {
     feature: 'coach',
     describe: 'לסיים אתגר פעיל שכבר לא מתאים לה. args: {commitmentId, reason}. רק אחרי שהיא אמרה שזה לא מתאים.',
-    validate(a) { const id = str(a.commitmentId, 60); return id ? { commitmentId: id, title: str(a.title, 60) || null, reason: str(a.reason, 200) || null } : null; },
+    validate(a) { const id = str(a.commitmentId, 60); return id ? { commitmentId: id, title: str(a.title, 60) || null, reason: reasonOf(a.reason) } : null; },
     label: (a) => a.title ? `לסיים את "${a.title}"` : 'לסיים את האתגר',
     detail: () => 'הנקודות שצברת נשארות שלך.',
     why: (a) => a.reason || '',
@@ -118,6 +121,8 @@ export async function propose(env, user, tool, args, messageId) {
   if (t.resolve) { a = await t.resolve(env, user, a); if (!a) return null; }   // בדיקה מול הנתונים שלה (למשל: האתגר קיים ועוד לא דווח)
   // לא מציעות שוב אתגר שנדחה בחודש האחרון או שלא עבד שלוש פעמים
   if (tool === 'create_challenge' && (await avoidSet(env, user.id)).has(itemKey(a))) return null;
+  // בלי נימוק אמיתי — הנימוק מגיע מהמנוע (למה דווקא זה, לפי מה שידוע עליה), לא מומצא
+  if (tool === 'create_challenge' && !a.reason) { const rec = await recommend(env, user, { limit: 8 }).catch(() => ({ items: [] })); const m = (rec.items || []).find(i => i.libraryId && i.libraryId === a.libraryId); a.reason = m ? m.reason : 'צעד קטן שמתאים למיקוד שבחרת'; }
   // אירוע בעבר או רחוק מדי (מודלים טועים בתאריכים) — לא מציעות
   if (tool === 'add_plan') { const t = localDate(user.timezone); if (a.date < t || a.date > addDays(t, 60)) return null; }
   // הצעה פתוחה אחת לכל כלי: הצעה חדשה מחליפה את הקודמת שלא נענתה

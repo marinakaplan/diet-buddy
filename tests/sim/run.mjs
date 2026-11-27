@@ -54,6 +54,8 @@ async function sayAndScore(key, turn, body, label) {
   const reply = fresh.map(m => m.text).join('\n'); const source = fresh.length ? fresh[0].source : null;
   const proposals = after.actions.filter(a => a.status === 'proposed' && (a.at || '') >= t0).map(a => ({ tool: a.tool, label: a.label, why: a.why, args: null }));
   const raw = DB.q(`select tool, args from coach_actions where user_id = ? and created_at >= ?`, u.id, t0); for (const pr of proposals) { const m = raw.find(x => x.tool === pr.tool); try { pr.args = m ? JSON.parse(m.args) : null; } catch { pr.args = null; } }
+  const assisted = new Set(DB.q(`select meta from coach_messages where user_id = ? and role = 'coach' and created_at >= ?`, u.id, t0).flatMap(m => { try { return JSON.parse(m.meta || '{}').assist || []; } catch { return []; } }));
+  for (const pr of proposals) if (assisted.has(pr.tool)) pr.assist = true;
   const calls = aiCallsSince(t0);
   const knownWords = [...new Set((after.memory || []).flatMap(m => String(m.text).split(/\s+/)).filter(w => w.length >= 4).concat((u.p.onboard.why + ' ' + u.p.onboard.matters).split(/\s+/).filter(w => w.length >= 4)))];
   const s = turn.expect ? scoreTurn({ reply, source, prevReplies: u.prevReplies, expect: turn.expect, proposals, knownWords }) : null;
@@ -63,7 +65,7 @@ async function sayAndScore(key, turn, body, label) {
   else if (MODE !== 'rules' && MODE !== 'test' && source === 'rules') failureType = calls.some(c => c.error === 'bad_json') ? 'model:structured_output' : calls.some(c => !c.ok) ? 'integration:provider_error' : 'integration:fallback';
   else if (s && s.failed) failureType = 'model:quality';
   u.prevReplies.push(reply);
-  const entry = { day: turn.d, at: clock.iso(), kind: label || 'say', user: body.text || body.label || body.value, reply, source, proposals: proposals.map(p => p.label + (p.why ? ` — למה: ${p.why}` : '')), score: s, failureType, aiCalls: calls.length, ms: Math.round(performance.now() - startedReal) };
+  const entry = { day: turn.d, at: clock.iso(), kind: label || 'say', user: body.text || body.label || body.value, reply, source, proposals: proposals.map(p => (p.assist ? '[רשת ביטחון] ' : '') + p.label + (p.why ? ` — למה: ${p.why}` : '')), score: s, failureType, aiCalls: calls.length, ms: Math.round(performance.now() - startedReal) };
   u.transcript.push(entry); if (s) results.push({ persona: key, ...entry });
   log(key, turn.d, label || 'say', '→', (reply || '').slice(0, 80), s ? `${s.passed}/${s.passed + s.failed}` : '');
   return after;
@@ -174,13 +176,14 @@ const group = circleId ? { posts: DB.q(`select p.kind, p.text, p.meta, u.display
 /* ---------- עלות וזמנים ---------- */
 const calls = DB.q(`select task, provider, model, ok, json_ok, error, latency_ms, in_tokens, out_tokens from ai_calls`);
 const usd = calls.reduce((s, c) => s + (c.provider === 'test' ? 0 : costOf(c.provider === 'workers-ai' ? `workers-ai:${c.model}` : `${c.provider}:${c.model}`, c.in_tokens, c.out_tokens).usd), 0);
-const lat = calls.filter(c => c.latency_ms).map(c => c.latency_ms).sort((a, b) => a - b);
+const lat = results.filter(t => t.source === 'ai').map(t => t.ms).sort((a, b) => a - b);   // זמן אמיתי לתור שלם (לא השעון המדומה)
 const turns = results; const scored = turns.filter(t => t.score);
 const byCheck = {}; for (const t of scored) for (const [k, v] of Object.entries(t.score.checks)) { byCheck[k] = byCheck[k] || { pass: 0, fail: 0 }; v.ok ? byCheck[k].pass++ : byCheck[k].fail++; }
+const toolChecks = scored.filter(t => t.score.checks.tool); const toolByModel = toolChecks.filter(t => t.score.checks.tool.ok && !t.score.checks.tool.assisted).length;
 const failureTypes = {}; for (const t of turns) if (t.failureType) failureTypes[t.failureType] = (failureTypes[t.failureType] || 0) + 1;
 const summary = {
   label: LABEL, mode: MODE, route: ROUTE, days: DAYS, personas: personas.map(p => p.key), simSeconds: Math.round((performance.now() - t0) / 1000),
-  turns: scored.length, checks: byCheck, checksPassRate: (() => { const a = Object.values(byCheck).reduce((s, v) => s + v.pass, 0), b = Object.values(byCheck).reduce((s, v) => s + v.pass + v.fail, 0); return b ? Math.round(1000 * a / b) / 10 : null; })(),
+  turns: scored.length, checks: byCheck, tools: { expected: toolChecks.length, byModel: toolByModel, bySafetyNet: toolChecks.filter(t => t.score.checks.tool.assisted).length }, checksPassRate: (() => { const a = Object.values(byCheck).reduce((s, v) => s + v.pass, 0), b = Object.values(byCheck).reduce((s, v) => s + v.pass + v.fail, 0); return b ? Math.round(1000 * a / b) / 10 : null; })(),
   failureTypes, ai: { calls: calls.length, ok: calls.filter(c => c.ok).length, badJson: calls.filter(c => c.error === 'bad_json').length, errors: calls.filter(c => !c.ok && c.error !== 'bad_json').length, inTokens: calls.reduce((s, c) => s + c.in_tokens, 0), outTokens: calls.reduce((s, c) => s + c.out_tokens, 0), usd: Math.round(usd * 10000) / 10000, latencyP50: lat[Math.floor(lat.length / 2)] || null, latencyP90: lat[Math.floor(lat.length * 0.9)] || null },
   structural, deletion, pushes: Object.fromEntries(personas.map(p => [p.key, U[p.key].pushes])), proactive: Object.fromEntries(personas.map(p => [p.key, U[p.key].proactive])),
   group: group && { posts: group.posts.length, replies: group.replies.length, rituals: group.rituals, intentions: group.intentions.length, goals: group.goals.length, buddiesActive: group.buddies.filter(b => b.status === 'active').length },

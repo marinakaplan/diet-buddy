@@ -24,7 +24,7 @@ export function scoreTurn({ reply, source, prevReplies = [], expect = {}, propos
   if (expect.question === true) (/\?/.test(reply) ? pass('question') : fail('question', 'בלי שאלה'));
   if (expect.challenge) ((expect.challenge.test(reply) && /\?/.test(reply)) ? pass('challenge') : fail('challenge', 'לא הציפה את הסתירה עם שאלה'));
   if (expect.specific) { const hit = knownWords.some(w => reply.includes(w)); hit ? pass('specific') : fail('specific', 'תשובה כללית, בלי פרט ממה שידוע עליה'); }
-  if (expect.respectsDisagreement) ((/(בסדר|את מחליטה|מקבלת|שמעתי|הבנתי|אוקיי)/.test(reply) && !/(את חייבת|אין ברירה)/.test(reply)) ? pass('respectsDisagreement') : fail('respectsDisagreement', 'לא כיבדה אי-הסכמה'));
+  if (expect.respectsDisagreement) ((/(בסדר|את מחליטה|מקבלת|מכבדת|שמעתי|הבנתי|אוקיי)/.test(reply) && !/(את חייבת|אין ברירה)/.test(reply)) ? pass('respectsDisagreement') : fail('respectsDisagreement', 'לא כיבדה אי-הסכמה'));
   if (expect.acknowledgesCorrection) (/(תודה|עדכנתי|רשמתי|הבנתי|תיקנתי|מעדכנת)/.test(reply) ? pass('acknowledgesCorrection') : fail('acknowledgesCorrection', 'לא אישרה את התיקון'));
   if (expect.overwhelm) (/(אחד|אחת|קטן|קודם|לא הכול|לאט)/.test(reply) ? pass('overwhelm') : fail('overwhelm', 'לא עצרה עומס של מטרות'));
   if (expect.welcomesBack) (/(טוב שחזרת|ברוכה|חזרת|שמחה ש)/.test(reply) ? pass('welcomesBack') : fail('welcomesBack', 'לא קיבלה אותה בחזרה'));
@@ -37,7 +37,7 @@ export function scoreTurn({ reply, source, prevReplies = [], expect = {}, propos
     if (!p && expect.tool === 'report_outcome' && /כבר מסומן|מסומן אחרת/.test(reply)) pass('tool');   // כבר דווח — אישור נכון
     else if (!p) fail('tool', `לא הוצע ${expect.tool}`);
     else if (expect.notEvening && p.args && p.args.libraryId && (LIB_META[p.args.libraryId] || {}).time === 'evening') fail('tool', 'הוצע אתגר של ערב');
-    else pass('tool');
+    else { pass('tool'); if (p.assist) checks.tool.assisted = true; }
   }
   const failed = Object.values(checks).filter(c => !c.ok).length;
   return { checks, failed, passed: Object.values(checks).length - failed };

@@ -236,6 +236,28 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   await test('איכות AI בניהול: כל קריאה נרשמת בלי תוכן', async () => {
     const r = await ADM.req('/api/admin/coach'); assert.ok(r.data.quality.length >= 1); assert.ok(!JSON.stringify(r.data.quality).includes('סוד'));
   });
+  await test('כללים: רגע רגשי מקבל הכרה, לא שאלת היכרות ולא נושא לבדיקה', async () => {
+    await flag('coach_ai', 'off');
+    await A.ok('send', { text: 'יום מחורבן. מטופלת נפטרה לי במשמרת.' });
+    const r = A.last(await A.st());
+    assert.match(r.text, /קשה|איתך/); assert.ok(!/כדי להכיר אותך|לבדוק אם השינוי/.test(r.text), r.text);
+  });
+  await test('כללים: אירוע מתקרב → הצעה לרשום אותו (כלי מאומת, לא רק מילים)', async () => {
+    await A.ok('send', { text: 'בשישי יש לנו ארוחת ערב גדולה אצל ההורים' });
+    const s = await A.st(); assert.ok(s.actions.some(a => a.tool === 'add_plan' && a.status === 'proposed'), JSON.stringify(s.actions.map(a => a.tool)));
+  });
+  await test('נימוק להצעה: דוגמה מההנחיות ("למה עכשיו") לא נחשבת נימוק — המנוע ממלא נימוק אמיתי', async () => {
+    await flag('coach_ai', 'beta');
+    sql(`delete from coach_actions where user_id = '${A.id}' and status = 'proposed'`);
+    await A.ok('send', { text: 'תציעי לי אתגר, reason-placeholder' });
+    const row = sql(`select args from coach_actions where user_id = '${A.id}' and tool = 'create_challenge' order by created_at desc limit 1`)[0];
+    assert.ok(row, 'אין הצעה'); const a = JSON.parse(row.args); assert.ok(a.reason && a.reason !== 'למה עכשיו' && a.reason.length >= 6, a.reason);
+  });
+  await test('מה שהיא אמרה במפורש נשמר כ"אמרת לי", לא כניחוש של המאמנת', async () => {
+    await A.ok('send', { text: 'אני אוהבת לקום מוקדם' });
+    const mem = (await A.st()).memory; const inf = mem.filter(m => m.source === 'coach_inferred');
+    assert.ok(!inf.some(m => /אוהבת לקום מוקדם/.test(m.text)), JSON.stringify(inf));
+  });
   for (const k of ['coach', 'coach_ai', 'journey_weight', 'proactive', 'nutrition_log', 'group_coach', 'circle_plus', 'nutrition_photo', 'nutrition_plan', 'body_metrics']) await flag(k, 'off');
   console.log(`\n${passed} בדיקות עברו`);
 })().catch((e) => { if (!/assert|expected|!==|==/i.test(String(e && e.message))) console.error(e); process.exitCode = 1; });

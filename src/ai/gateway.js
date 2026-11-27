@@ -109,7 +109,7 @@ async function testProvider(env, { task, messages, userId }) {
   else if (task === 'vision') out = { items: ['ביצים', 'רוטב עגבניות', 'לחם'], meal: 'lunch', confidence: 'medium' };
   else if (task === 'group') out = { reply: 'בדיקה: אני כאן בשביל כולכן', suggest: /אתגר/.test(last) ? { libraryId: 'move_walk_30', why: 'בדיקה' } : null };
   else if (task === 'extract') out = { facts: /משמרות/.test(last) ? [{ domain: 'work', text: 'עובדת במשמרות', certainty: 'confirmed' }] : [] };
-  else out = { reply: 'תשובת בדיקה: ' + last.slice(0, 60), memory: /אוהבת/.test(last) ? [{ category: 'preference', content: last.slice(0, 120), certainty: 'likely' }] : [], propose: /אתגר/.test(last) ? { tool: 'create_challenge', args: { title: 'הליכה 20 דקות', rule: '20 דקות הליכה ברצף.', days: 14, icon: 'walk', reason: 'בדיקה: את אמרת שבבוקר יותר קל' } } : null };
+  else out = { reply: 'תשובת בדיקה: ' + last.slice(0, 60), memory: /אוהבת/.test(last) ? [{ category: 'preference', content: /מוקדם/.test(last) ? last.slice(0, 120) : 'נראה שזמן קבוע ביום מתאים לה יותר', certainty: 'likely' }] : [], propose: /אתגר/.test(last) ? { tool: 'create_challenge', args: { title: 'הליכה 20 דקות', rule: '20 דקות הליכה ברצף.', days: 14, icon: 'walk', reason: /reason-placeholder/.test(last) ? 'למה עכשיו' : 'בדיקה: את אמרת שבבוקר יותר קל' } } : null };
   if (userId) await env.DB.prepare(`insert into ai_user_usage(day, user_id, calls) values (?,?,1) on conflict(day, user_id) do update set calls = calls + 1`).bind(day(), userId).run();
   await bump(env, 'test', { calls: 1, in: 100, out: 40 });
   await logCall(env, { task, provider: 'test', model: 'test', latency: 1, ok: true, jsonOk: true, in: 100, out: 40 });
