@@ -3,7 +3,7 @@
    סיכום ערב, שיחה שבועית, חזרה אחרי הפסקה. בקשת תמיכה מיידית = SOS (מצד המשתמשת, תמיד זמין).
    שומרות על: שעות שקטות, תקרה יומית, השהיה, כיבוי לכל סוג, והאטה כשהיא לא עונה (3 פניות בלי תשובה → רק שבועי וחזרה).
    אין בפניות מספרים של אוכל או משקל, אין "נכשלת", ואין יותר מבירור אחד על פספוס ביום.
-   כל פנייה מבוססת על המצב האמיתי שלה: האתגרים של היום, מה קרה אתמול, האירועים שרשמה, המיקוד באסטרטגיה וההעדפות. */
+   כל פנייה מבוססת על המצב האמיתי שלה: ההרגלים של היום, מה קרה אתמול, האירועים שרשמה, המיקוד באסטרטגיה וההעדפות. */
 import { localDate, addDays, zonedToUtc } from '../util.js';
 import { can } from '../flags.js';
 import { PERSONALITIES } from './content.js';
@@ -22,9 +22,9 @@ const PLAN_LABEL = { family_meal: 'ארוחה משפחתית', restaurant: 'מס
 const minutesOf = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
 export function inQuiet(nowMin, qs, qe) { const s = minutesOf(qs), e = minutesOf(qe); return s <= e ? nowMin >= s && nowMin < e : nowMin >= s || nowMin < e; }
 const hmNow = (tz, at) => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(at).split(':').map(Number); return h * 60 + m; };
-const PREP = { family_meal: 'מה יעזור לך להגיע רגועה? למשל לאכול משהו קטן לפני, ולבחור מראש במה את מתחילה.', restaurant: 'אפשר להציץ בתפריט מראש ולבחור בנחת, לפני שמגיעים רעבות.', event: 'מה התוכנית שלך שם? משפט אחד מראש עושה הרבה.', travel: 'בנסיעה השגרה זזה. איזה אתגר הכי קל לשמור גם בדרך?', hard_day: 'ביום עמוס מספיק לעמוד בדבר אחד. איזה?', other: 'מה יעזור לך להגיע לזה מוכנה?' };
+const PREP = { family_meal: 'מה יעזור לך להגיע רגועה? למשל לאכול משהו קטן לפני, ולבחור מראש במה את מתחילה.', restaurant: 'אפשר להציץ בתפריט מראש ולבחור בנחת, לפני שמגיעים רעבות.', event: 'מה התוכנית שלך שם? משפט אחד מראש עושה הרבה.', travel: 'בנסיעה השגרה זזה. איזה הרגל הכי קל לשמור גם בדרך?', hard_day: 'ביום עמוס מספיק לעמוד בדבר אחד. איזה?', other: 'מה יעזור לך להגיע לזה מוכנה?' };
 
-/* ההקשר של היום: אתגרים, אתמול, אירועים, בדיקה יומית, פעילות אחרונה */
+/* ההקשר של היום: הרגלים, אתמול, אירועים, בדיקה יומית, פעילות אחרונה */
 export async function dayContext(env, user, now = new Date()) {
   const tz = user.timezone || 'Asia/Jerusalem'; const today = localDate(tz, now); const yest = addDays(today, -1); const tom = addDays(today, 1);
   const [obs, plans, checkin, lastUser, profile, unread, pending] = await Promise.all([
@@ -63,9 +63,9 @@ function compose(kind, ctx, pers, extra = {}) {
     L.push(P.hi);
     return { title: 'פתיחת יום', text: L.join('\n'), push: ctx.missedYesterday.length ? 'בוקר טוב. בואי נבין מה קרה אתמול, ונתחיל את היום.' : ctx.open.length ? `היום על הפרק: ${ctx.open.slice(0, 2).join(', ')}` : P.hi, quickCheckin: !ctx.checkin };
   }
-  if (kind === 'midday') return { title: 'אמצע היום', text: `איך הולך עד עכשיו? ${ctx.open.length === 1 ? `"${ctx.open[0]}" עוד מחכה.` : `נשארו ${ctx.open.length} אתגרים להיום.`} אם משהו נתקע, זה הזמן לשנות תוכנית — לא לוותר.`, push: 'איך הולך עד עכשיו?' };
+  if (kind === 'midday') return { title: 'אמצע היום', text: `איך הולך עד עכשיו? ${ctx.open.length === 1 ? `"${ctx.open[0]}" עוד מחכה.` : `נשארו ${ctx.open.length} הרגלים להיום.`} אם משהו נתקע, זה הזמן לשנות תוכנית — לא לוותר.`, push: 'איך הולך עד עכשיו?' };
   if (kind === 'evening') {
-    if (ctx.open.length) L.push(`לפני שהיום נגמר: ${ctx.open.length === 1 ? `נשאר לדווח על "${ctx.open[0]}"` : `נשארו ${ctx.open.length} אתגרים לדווח`}.`);
+    if (ctx.open.length) L.push(`לפני שהיום נגמר: ${ctx.open.length === 1 ? `נשאר לדווח על "${ctx.open[0]}"` : `נשארו ${ctx.open.length} הרגלים לדווח`}.`);
     else if (ctx.total) L.push(`${ctx.done === ctx.total ? 'עמדת בכל מה שאמרת היום.' : 'דיווחת על הכול.'} משפט אחד לסיום: מה עבד לך היום?`);
     for (const p of ctx.plansTomorrow.slice(0, 1)) L.push(`מחר: ${p.title}. ${PREP[p.kind]}`);
     if (!L.length) return null;
@@ -86,9 +86,9 @@ export async function todayCard(env, user, now = new Date()) {
   if (h >= 5 && h < 11) {
     if (!ctx.checkin) return { ...base, phase: 'morning', title: 'בוקר טוב. איך את מגיעה להיום?', text: [ctx.missedYesterday.length ? `אתמול "${ctx.missedYesterday[0]}" לא הסתדר. נדבר על זה?` : null, ctx.plansToday[0] ? `היום: ${ctx.plansToday[0].title}` : null].filter(Boolean).join(' · '), actions: [{ kind: 'checkin' }] };
     const rec = ctx.open.length ? null : await recommend(env, user, { limit: 1 });
-    return { ...base, phase: 'morning', title: 'התוכנית להיום', text: ctx.open.length ? `על הפרק: ${ctx.open.join(' · ')}` : rec && rec.items[0] ? `אין לך אתגר להיום. הצעה: "${rec.items[0].title}" — ${rec.items[0].reason}.` : 'אין לך אתגר להיום.', actions: [{ kind: 'open_coach', label: 'לתכנן עם המאמנת' }, ...(ctx.plansToday[0] ? [{ kind: 'prep', label: `להתכונן ל${ctx.plansToday[0].title}` }] : [])] };
+    return { ...base, phase: 'morning', title: 'התוכנית להיום', text: ctx.open.length ? `על הפרק: ${ctx.open.join(' · ')}` : rec && rec.items[0] ? `אין לך הרגל להיום. הצעה: "${rec.items[0].title}" — ${rec.items[0].reason}.` : 'אין לך הרגל להיום.', actions: [{ kind: 'open_coach', label: 'לתכנן עם המאמנת' }, ...(ctx.plansToday[0] ? [{ kind: 'prep', label: `להתכונן ל${ctx.plansToday[0].title}` }] : [])] };
   }
-  if (h >= 11 && h < 17) return { ...base, phase: 'midday', title: ctx.open.length ? 'איך הולך?' : 'הכול מדווח להיום', text: ctx.open.length ? `${ctx.open.length === 1 ? `"${ctx.open[0]}" עוד מחכה` : `${ctx.open.length} אתגרים עוד מחכים`}. אם משהו נתקע — אפשר לשנות תוכנית יחד.` : 'יפה. אפשר לנוח עם זה.', actions: [{ kind: 'sos', label: 'אני צריכה אותך עכשיו' }, { kind: 'open_coach', label: 'לדבר' }] };
+  if (h >= 11 && h < 17) return { ...base, phase: 'midday', title: ctx.open.length ? 'איך הולך?' : 'הכול מדווח להיום', text: ctx.open.length ? `${ctx.open.length === 1 ? `"${ctx.open[0]}" עוד מחכה` : `${ctx.open.length} הרגלים עוד מחכים`}. אם משהו נתקע — אפשר לשנות תוכנית יחד.` : 'יפה. אפשר לנוח עם זה.', actions: [{ kind: 'sos', label: 'אני צריכה אותך עכשיו' }, { kind: 'open_coach', label: 'לדבר' }] };
   return { ...base, phase: 'evening', title: 'סיכום היום', text: [ctx.open.length ? `נשאר לדווח: ${ctx.open.join(' · ')}` : ctx.total ? (ctx.done === ctx.total ? 'עמדת בכל מה שאמרת היום.' : 'דיווחת על הכול.') : null, ctx.plansTomorrow[0] ? `מחר: ${ctx.plansTomorrow[0].title}` : null].filter(Boolean).join('\n') || 'יום שלם מאחורייך.', actions: [{ kind: 'open_coach', label: ctx.open.length ? 'לסכם עם המאמנת' : 'משפט אחד על היום' }] };
 }
 
@@ -99,7 +99,7 @@ export async function todayCard(env, user, now = new Date()) {
    · encourage (פרגון על רצף אמיתי) · support (אחרי בדיקה יומית קשה) · adjust (בדיקה אם שינוי עוזר) · reconnect (חזרה אחרי הפסקה).
    כל קטגוריה שייכת להעדפה שהמשתמשת יכולה לכבות. שתיקה היא החלטה לגיטימית. */
 export const CATEGORY = {
-  plan: { pref: 'morning', label: 'תכנון היום', purpose: 'שתדווח על אתגרי היום עד מחר ב-10:00' },
+  plan: { pref: 'morning', label: 'תכנון היום', purpose: 'שתדווח על הרגלי היום עד מחר ב-10:00' },
   prepare: { pref: 'event', label: 'הכנה לאירוע', purpose: 'שתגיע לאירוע עם תוכנית (תשובה או תוכנית)' },
   remind: { pref: 'evening', label: 'תזכורת', purpose: 'שתדווח לפני שהחלון נסגר' },
   follow_up: { pref: 'morning', label: 'בירור', purpose: 'להבין מה קרה (תשובה שלה)' },
@@ -125,14 +125,14 @@ async function candidates(env, user, r, ctx, slot) {
     if (adj && !(await raiseBlocked(env, r.user_id, adj.ref))) P('adjust', 2, `בוקר טוב. משהו שחשוב לי לבדוק איתך: ${adj.text.replace('לבדוק אם', 'האם')}? ${adj.why}. תכתבי לי מה קרה בפועל.`, 'לבדוק איתך אם השינוי האחרון עוזר', [adj.why], { ask: true, raise: { kind: 'decision_review', ref: adj.ref, text: adj.text }, quick: [{ label: 'עוזר', value: `dec:${adj.ref}:helped` }, { label: 'לא עוזר', value: `dec:${adj.ref}:not_helped` }, { label: 'עוד מוקדם לדעת', value: `dec:${adj.ref}:unclear` }] });
     if (ctx.missedYesterday.length) P('follow_up', 3, `בוקר טוב. אתמול ${ctx.missedYesterday.slice(0, 2).map(x => `"${x}"`).join(' ו')} לא ${ctx.missedYesterday.length === 1 ? 'הסתדר' : 'הסתדרו'}. מה קרה? לא כדי לשפוט — כדי שנבין מה צריך לשנות.`, 'בואי נבין מה קרה אתמול', [`דיווחה פספוס אתמול: ${ctx.missedYesterday.join(', ')}`]);
     for (const p of ctx.plansToday.slice(0, 1)) P('prepare', 4, `היום יש לך ${PLAN_LABEL[p.kind] ? PLAN_LABEL[p.kind] + ': ' : ''}${p.title}. ${PREP[p.kind]}`, `היום: ${p.title}. רוצה להתכונן?`, [`אירוע שרשמה להיום: ${p.title}`]);
-    if (ctx.open.length) { const s = await first(env, `select data from coach_strategy where user_id = ?`, r.user_id); const d = safe(s && s.data); P('plan', 5, [`בוקר טוב. היום על הפרק: ${ctx.open.map(x => `"${x}"`).join(', ')}.`, d.week && d.week.focus ? `המיקוד השבוע: ${d.week.focus}` : null, 'מה התוכנית שלך להיום? משפט אחד.'].filter(Boolean).join('\n'), `היום על הפרק: ${ctx.open.slice(0, 2).join(', ')}`, [`${ctx.open.length} אתגרים פתוחים היום`], { quickCheckin: !ctx.checkin }); }
+    if (ctx.open.length) { const s = await first(env, `select data from coach_strategy where user_id = ?`, r.user_id); const d = safe(s && s.data); P('plan', 5, [`בוקר טוב. היום על הפרק: ${ctx.open.map(x => `"${x}"`).join(', ')}.`, d.week && d.week.focus ? `המיקוד השבוע: ${d.week.focus}` : null, 'מה התוכנית שלך להיום? משפט אחד.'].filter(Boolean).join('\n'), `היום על הפרק: ${ctx.open.slice(0, 2).join(', ')}`, [`${ctx.open.length} הרגלים פתוחים היום`], { quickCheckin: !ctx.checkin }); }
   }
   if (slot === 'midday') {
     if (ctx.checkin && ctx.checkin.mood <= 2) P('support', 1, 'ראיתי שהבוקר היה קשה. איך עכשיו? אם צריך — "אני צריכה אותך עכשיו" כאן, ואפשר להקטין את היום לדבר אחד.', 'איך את עכשיו?', ['בדיקה יומית: מצב רוח נמוך']);
     for (const p of ctx.plansToday.filter(p => p.time && p.time >= '15:00').slice(0, 1)) P('prepare', 2, `בערב: ${p.title}. ${PREP[p.kind]}`, `בערב: ${p.title}`, [`אירוע שרשמה להיום ב-${p.time}`]);
   }
   if (slot === 'evening') {
-    if (ctx.open.length) P('remind', 1, `${ctx.open.length === 1 ? `נשאר לסמן את "${ctx.open[0]}"` : `נשארו לסמן ${ctx.open.length} אתגרים`}. אם כבר עשית — סימון אחד. ואם לא — גם זה בסדר לסמן.`, 'נשאר לסמן את היום', [`${ctx.open.length} אתגרים בלי דיווח היום`]);
+    if (ctx.open.length) P('remind', 1, `${ctx.open.length === 1 ? `נשאר לסמן את "${ctx.open[0]}"` : `נשארו לסמן ${ctx.open.length} הרגלים`}. אם כבר עשית — סימון אחד. ואם לא — גם זה בסדר לסמן.`, 'נשאר לסמן את היום', [`${ctx.open.length} הרגלים בלי דיווח היום`]);
     for (const p of ctx.plansTomorrow.slice(0, 1)) P('prepare', 2, `מחר: ${p.title}. ${PREP[p.kind]}`, `מחר: ${p.title}`, [`אירוע שרשמה למחר: ${p.title}`]);
     if (!ctx.open.length && ctx.total && ctx.done === ctx.total) { const streak = await first(env, `select count(*) as n from (select local_date from daily_obligations where user_id = ? and local_date >= ? group by local_date having sum(case when outcome = 'success' then 1 else 0 end) = count(*) and count(*) > 0)`, r.user_id, addDays(ctx.today, -6)); if (streak.n >= 3) P('encourage', 3, `${streak.n} ימים השבוע שבהם עמדת בכל מה שאמרת. זה לא מזל — זה את.`, `${streak.n} ימים מלאים השבוע`, [`${streak.n} ימים מלאים ב-7 הימים האחרונים`]); }
   }

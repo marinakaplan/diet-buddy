@@ -80,7 +80,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     assert.ok(s.profileView.coverage > 0);
     await flag('coach_ai', 'beta');
   });
-  await test('המלצה מתחשבת במה שסיפרה: ערב קשה → בלי אתגרי ערב, עם נימוק שמצטט אותה', async () => {
+  await test('המלצה מתחשבת במה שסיפרה: ערב קשה → בלי הרגלי ערב, עם נימוק שמצטט אותה', async () => {
     await A.ok('memoryAdd', { category: 'challenge', text: 'בערב הכי קשה לי, אין לי כוח' });
     const s = await A.ok('strategy');
     assert.ok(!s.actions.some(a => ['move_bed_22', 'food_no_sweets_evening', 'food_no_tv_snacks', 'move_no_phone_bed', 'food_cook_home'].includes(a.libraryId)), JSON.stringify(s.actions.map(a => a.libraryId)));
@@ -90,14 +90,14 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     await flag('coach_ai', 'off');
     let s = await A.st(); const p = s.actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge');
     await A.ok('decide', { actionId: p.id, accept: false });
-    await A.ok('send', { text: 'תציעי לי אתגר' });
+    await A.ok('send', { text: 'תציעי לי הרגל' });
     s = await A.st(); const p2 = s.actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge');
     assert.ok(p2, 'יש הצעה חדשה'); assert.notStrictEqual(p2.label, p.label);
     await A.ok('decide', { actionId: p2.id, accept: true });
     await flag('coach_ai', 'beta');
   });
   let kid;
-  await test('אחריות: 3 פספוסים באותו אתגר → בירור למה → גרסה קטנה + סיום, והישן לא יוצע שוב', async () => {
+  await test('אחריות: 3 פספוסים באותו הרגל → בירור למה → גרסה קטנה + סיום, והישן לא יוצע שוב', async () => {
     const st = (await A.req('/api/state')).data; const k = Object.values(st.commitments).find(x => x.userId === A.id && x.status === 'active'); kid = k.id;
     const t = today(); const days = [addDays(t, -3), addDays(t, -2), addDays(t, -1)];
     sql(`update word_commitments set start_date = '${addDays(t, -3)}' where id = '${kid}'`);
@@ -195,7 +195,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     assert.strictEqual(f.posts.find(p => p.id === sup.postId).replies.length, 1);
     assert.strictEqual((await C.coach('circleFeed', { circleId: cid })).status, 403, 'מי שלא בקבוצה לא רואה');
   });
-  await test('המאמנת של הקבוצה: עונה לשאלה, מסכמת שבוע ומציעה אתגר משותף שאפשר להצטרף אליו', async () => {
+  await test('המאמנת של הקבוצה: עונה לשאלה, מסכמת שבוע ומציעה הרגל משותף שאפשר להצטרף אליו', async () => {
     const q = await A.ok('circlePost', { circleId: cid, kind: 'question', text: 'איך נשמור על המומנטום בסופ"ש?' });
     let f = await B.ok('circleFeed', { circleId: cid });
     const qp = f.posts.find(p => p.id === q.postId); assert.ok(qp.replies.some(r => r.coach), 'המאמנת ענתה');
@@ -249,7 +249,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   await test('נימוק להצעה: דוגמה מההנחיות ("למה עכשיו") לא נחשבת נימוק — המנוע ממלא נימוק אמיתי', async () => {
     await flag('coach_ai', 'beta');
     sql(`delete from coach_actions where user_id = '${A.id}' and status = 'proposed'`);
-    await A.ok('send', { text: 'תציעי לי אתגר, reason-placeholder' });
+    await A.ok('send', { text: 'תציעי לי הרגל, reason-placeholder' });
     const row = sql(`select args from coach_actions where user_id = '${A.id}' and tool = 'create_challenge' order by created_at desc limit 1`)[0];
     assert.ok(row, 'אין הצעה'); const a = JSON.parse(row.args); assert.ok(a.reason && a.reason !== 'למה עכשיו' && a.reason.length >= 6, a.reason);
   });

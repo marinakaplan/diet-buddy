@@ -10,12 +10,12 @@ import { activePrecautions } from './coach/safety.js';
 import { err, uid, nowISO, localDate, addDays, diffDays, isValidDate, windowOf, ROUND_DAYS, DAILY_CAP, MAX_EXCUSES, CORRECTION_MS, GRACE_HOUR, sha256hex, inviteCode, cleanName } from './util.js';
 
 const ACH = {
-  first_word: ['נתתי מילה', 'בחרת את האתגר הראשון שלך'],
-  first_day: ['חתום וסגור', 'הנקודה הראשונה שלך'],
-  streak_7: ['מילה אחר מילה', 'שבע הצלחות ברצף באותו אתגר'],
+  first_word: ['נתתי מילה', 'בחרת את ההרגל הראשון שלך'],
+  first_day: ['חתום וסגור', 'יום ההתמדה הראשון שלך'],
+  streak_7: ['מילה אחר מילה', 'שבע הצלחות ברצף באותו הרגל'],
   streak_14: ['מילה בסלע', '14 הצלחות ברצף. סבב מושלם'],
   first_circle: ['קבוצה ראשונה', 'הצטרפת לקבוצה'],
-  first_group_word: ['יש לך מילה', 'הצטרפת לאתגר משותף'],
+  first_group_word: ['יש לך מילה', 'הצטרפת להרגל משותף'],
   first_encouragement: ['מילה טובה', 'עודדת חברה'],
   round_complete: ['אמרת ועשית', 'סיימת סבב שלם'],
   second_round: ['עוד סיבוב?', 'חזרת לסבב שני'],
@@ -44,13 +44,13 @@ function grantStmts(env, userId, type, src, tz) {
 }
 /* כל עדכון שנוצר נרשם גם לשליחת התראה לטלפון אחרי שהפעולה הצליחה (index.js → push.social) */
 export const notifyStmt = (env, userId, type, title, body, ref, day) => ((env.__notified || (env.__notified = new Set())).add(userId), S(env, `insert or ignore into notifications(id, user_id, type, title, body, ref, dedupe_key) values (?,?,?,?,?,?,?)`, uid(), userId, type, title, body || '', JSON.stringify(ref || {}), `${type}|${title}|${day}`));
-/* ---------- אתגר אישי שייך למי שלקחה אותו, ומופיע בכל הקבוצות שהיא חברה בהן ----------
+/* ---------- הרגל אישי שייך למי שלקחה אותו, ומופיע בכל הקבוצות שהיא חברה בהן ----------
    (אלא אם הוא פרטי: תחום רגיש שלא נבחר לשתף.) ה-circle_id שלו הוא רק ״עוגן״: הקבוצה שבה נרשמים העדכונים והנקודות שלו.
    מי רואה אותו נקבע לפי חברות בקבוצה משותפת, לא לפי העוגן. */
-/* כשקבוצה נעלמת מבחינתה (עזבה, הוסרה, הקבוצה נסגרה) האתגרים האישיים ממשיכים, והעוגן עובר לקבוצה אחרת שלה (או מתרוקן) */
+/* כשקבוצה נעלמת מבחינתה (עזבה, הוסרה, הקבוצה נסגרה) ההרגלים האישיים ממשיכים, והעוגן עובר לקבוצה אחרת שלה (או מתרוקן) */
 const rehomeStmt = (env, circleId, userId = null) => S(env, `update word_definitions set circle_id = (select m.circle_id from circle_memberships m where m.user_id = word_definitions.owner_id and m.left_at is null and m.circle_id <> ? order by m.joined_at limit 1)
   where kind = 'personal' and circle_id = ?${userId ? ' and owner_id = ?' : ''}`, ...(userId ? [circleId, circleId, userId] : [circleId, circleId]));
-/* כשהיא נכנסת לקבוצה: האתגרים האישיים שלה (שאינם פרטיים) מקבלים עוגן אם אין להם. ״רק אני״ נשאר פרטי תמיד. */
+/* כשהיא נכנסת לקבוצה: ההרגלים האישיים שלה (שאינם פרטיים) מקבלים עוגן אם אין להם. ״רק אני״ נשאר פרטי תמיד. */
 const joinStmts = (env, circleId, userId, cond = '1 = 1') => [
   S(env, `update word_definitions set circle_id = ? where owner_id = ? and kind = 'personal' and circle_id is null and visibility <> 'private' and status <> 'cancelled' and ${cond}`, circleId, userId),
 ];
@@ -59,11 +59,11 @@ const eventStmt = (env, circleId, actorId, type, payload) => S(env, `insert into
 /* ---------- ולידציה ---------- */
 function validateWord(title, rule) {
   title = String(title || '').trim(); rule = String(rule || '').trim();
-  if (!title) throw err('VALIDATION', 'צריך שם לאתגר');
-  if (title.length > 60) throw err('VALIDATION', 'שם האתגר ארוך מדי (עד 60 תווים)');
+  if (!title) throw err('VALIDATION', 'צריך שם להרגל');
+  if (title.length > 60) throw err('VALIDATION', 'שם ההרגל ארוך מדי (עד 60 תווים)');
   if (!rule) throw err('VALIDATION', 'צריך לכתוב מה נחשב הצלחה, כדי שתדעי על מה לדווח');
   if (rule.length > 200) throw err('VALIDATION', 'הכלל ארוך מדי (עד 200 תווים)');
-  if (/(הרעב|לא לאכול כלום|צום של|להקיא|לפגוע|חיתוך|סמים|לשתות עד|להשמין)/.test(title + ' ' + rule)) throw err('VALIDATION', 'הניסוח הזה עלול להיות מסוכן. נסי אתגר שמוסיף משהו טוב ליום.');
+  if (/(הרעב|לא לאכול כלום|צום של|להקיא|לפגוע|חיתוך|סמים|לשתות עד|להשמין)/.test(title + ' ' + rule)) throw err('VALIDATION', 'הניסוח הזה עלול להיות מסוכן. נסי הרגל שמוסיף משהו טוב ליום.');
   return { title, rule };
 }
 const ICONS = new Set(['walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 'sleep', 'moon', 'noSugar', 'leaf', 'meditate', 'pencil', 'heart', 'smile', 'home', 'users', 'coffee', 'call', 'tools', 'star']);
@@ -96,7 +96,7 @@ async function runBatch(env, stmts) {
   try { return await env.DB.batch(stmts); }
   catch (e) {
     const m = String(e && e.message || e);
-    if (m.includes('DAILY_CAP_EXCEEDED')) throw err('CAP', 'כבר יש לך 3 אתגרים בימים האלה', 409);
+    if (m.includes('DAILY_CAP_EXCEEDED')) throw err('CAP', 'כבר יש לך 3 הרגלים בימים האלה', 409);
     if (m.includes('LEDGER_APPEND_ONLY')) throw err('LEDGER', 'יומן התנועות אינו ניתן לשינוי', 409);
     if (m.includes('UNIQUE')) throw err('CONFLICT', 'הפעולה כבר בוצעה', 409);
     throw e;
@@ -104,9 +104,9 @@ async function runBatch(env, stmts) {
 }
 
 /* ---------- מילים ---------- */
-/* מדיניות אתגרים — בשרת, לכל מקור (אישי, קבוצה, זוגי, יעד). אתגר מהספרייה: רק אם לא הוסר. ראו src/coach/challenge-policy.js */
+/* מדיניות הרגלים — בשרת, לכל מקור (אישי, קבוצה, זוגי, יעד). הרגל מהספרייה: רק אם לא הוסר. ראו src/coach/challenge-policy.js */
 export async function policyGate(env, user, { title, rule, libraryId }, context) {
-  if (libraryId) { if (MilaLibrary.isRetired && MilaLibrary.isRetired(libraryId)) throw err('RETIRED', 'האתגר הזה כבר לא זמין לבחירה. יש בספרייה גרסה חיובית וגמישה יותר.', 409); }
+  if (libraryId) { if (MilaLibrary.isRetired && MilaLibrary.isRetired(libraryId)) throw err('RETIRED', 'ההרגל הזה כבר לא זמין לבחירה. יש בספרייה גרסה חיובית וגמישה יותר.', 409); }
   let precautions = new Set();
   try { const p = await first(env, `select care from coach_profiles where user_id = ?`, user.id); precautions = activePrecautions(p && p.care); } catch (e) { /* לפני 0010 */ }
   const r = checkChallenge({ title, rule }, { context, precautions });
@@ -114,9 +114,9 @@ export async function policyGate(env, user, { title, rule, libraryId }, context)
   return r;
 }
 export async function createPersonalWord(env, user, b) {
-  // אתגר מהספרייה: הכותרת, הכלל והאייקון נלקחים מהספרייה (מזהה יציב), לא מהלקוח
+  // הרגל מהספרייה: הכותרת, הכלל והאייקון נלקחים מהספרייה (מזהה יציב), לא מהלקוח
   let lib = null;
-  if (b.libraryId) { lib = MilaLibrary.get(String(b.libraryId)); if (!lib) throw err('VALIDATION', 'האתגר לא נמצא בספרייה'); }
+  if (b.libraryId) { lib = MilaLibrary.get(String(b.libraryId)); if (!lib) throw err('VALIDATION', 'ההרגל לא נמצא בספרייה'); }
   const { title, rule } = validateWord(lib ? lib.title : b.title, lib ? lib.rule : b.rule);
   await policyGate(env, user, { title, rule, libraryId: lib && lib.id }, b.__context || 'manual');
   const today = localDate(user.timezone);
@@ -127,19 +127,19 @@ export async function createPersonalWord(env, user, b) {
   let circleId = b.circleId || null;
   // תחום רגיש (זוגיות ואינטימיות): מגיל 18 בלבד, ונאכף כאן ולא רק בממשק
   if (lib && MilaLibrary.isSensitive(lib.id) && !isAdultUser(user, today)) throw err('ADULT_ONLY', 'התחום הזה מגיל 18.', 403);
-  // אתגר רגיש: פרטי כברירת מחדל; שיתוף עם החברות רק בבחירה מפורשת
+  // הרגל רגיש: פרטי כברירת מחדל; שיתוף עם החברות רק בבחירה מפורשת
   const priv = !!(lib && MilaLibrary.isSensitive(lib.id) && b.shareSensitive !== true) || b.private === true;   // או בחירה מפורשת ב״רק אני״
   if (priv) circleId = null;
   if (circleId && !(await isMember(env, circleId, user.id))) throw err('FORBIDDEN', 'את לא חברה בקבוצה הזו', 403);
-  // כל אתגר אחר מופיע בכל הקבוצות שלה. העוגן: הקבוצה שממנה נוצר, או הראשונה שלה (אם יש)
+  // כל הרגל אחר מופיע בכל הקבוצות שלה. העוגן: הקבוצה שממנה נוצר, או הראשונה שלה (אם יש)
   if (!priv && !circleId) circleId = (await myCircleIds(env, user.id))[0] || null;
   const vis = priv ? 'private' : 'status';
   const reward = String(b.reward || '').trim().slice(0, 80) || null;
   const rewardShared = reward && b.rewardShared === true ? 1 : 0;
-  // אורך האתגר: 14 יום כברירת מחדל, או 21 יום אם נבחר (אתגר משלי)
+  // אורך ההרגל: 14 יום כברירת מחדל, או 21 יום אם נבחר (הרגל משלי)
   const days = DURATIONS.includes(Number(b.days)) ? Number(b.days) : ROUND_DAYS;   // פעולה חד-פעמית, ניסוי של שבוע, 14/21, או הרגל של חודש
   const cap = await capInfo(env, user.id, start, days);
-  if (!cap.ok) throw err('CAP', 'כבר יש לך 3 אתגרים בימים האלה', 409, { cap });
+  if (!cap.ok) throw err('CAP', 'כבר יש לך 3 הרגלים בימים האלה', 409, { cap });
   const did = uid(); const end = addDays(start, days - 1);
   const { kid, stmts } = commitmentStmts(env, did, user, start, end);
   const batch = [S(env, `insert into word_definitions(id, kind, circle_id, owner_id, title, rule, icon, visibility, start_date, end_date, status, library_id, category, library_version) values (?,?,?,?,?,?,?,?,?,?,'active',?,?,?)`, did, 'personal', circleId, user.id, title, rule, icon(lib ? lib.icon : b.icon), vis, start, end, lib ? lib.id : null, lib ? lib.cat : null, lib ? lib.version : null), ...stmts];
@@ -150,11 +150,11 @@ export async function createPersonalWord(env, user, b) {
   return { defId: did, commitmentId: kid };
 }
 
-/* להביא לקבוצה אתגרים אישיים שכבר רצים. האתגר נשאר אותו אתגר (אותם ימים ואותן נקודות),
-   ומעכשיו חברות הקבוצה רואות אותו ואת הדיווחים עליו. אתגר שהיה בקבוצה אחרת שלי עובר לקבוצה הזו. */
+/* להביא לקבוצה הרגלים אישיים שכבר רצים. ההרגל נשאר אותו הרגל (אותם ימים ואותן נקודות),
+   ומעכשיו חברות הקבוצה רואות אותו ואת הדיווחים עליו. הרגל שהיה בקבוצה אחרת שלי עובר לקבוצה הזו. */
 export async function shareToCircle(env, user, b) {
   const ids = Array.isArray(b.commitmentIds) ? [...new Set(b.commitmentIds.map(String))].slice(0, 3) : [];
-  if (!ids.length) throw err('VALIDATION', 'צריך לבחור אתגר');
+  if (!ids.length) throw err('VALIDATION', 'צריך לבחור הרגל');
   if (!(await isMember(env, b.circleId, user.id))) throw err('FORBIDDEN', 'את לא חברה בקבוצה הזו', 403);
   const rows = await all(env, `select d.id as def_id, d.title from word_commitments k join word_definitions d on d.id = k.definition_id
     where k.id in (${ids.map(() => '?').join(',')}) and k.user_id = ? and k.status = 'active' and d.kind = 'personal' and d.owner_id = ? and (d.circle_id is null or d.circle_id <> ?)`, ...ids, user.id, user.id, b.circleId);
@@ -165,13 +165,13 @@ export async function shareToCircle(env, user, b) {
   return { shared: rows.length };
 }
 
-/* אתגר משותף: אותו אתגר לכל מי שמצטרפת בקבוצה. מי שפותחת אותו כבר בפנים (ההתחייבות שלה נוצרת באותה פעולה),
+/* הרגל משותף: אותו הרגל לכל מי שמצטרפת בקבוצה. מי שפותחת אותו כבר בפנים (ההתחייבות שלה נוצרת באותה פעולה),
    והחברות מקבלות הזמנה להצטרף בלחיצה. */
 export async function proposeGroupWord(env, user, b) {
   const c = await first(env, `select * from circles where id = ? and status = 'active'`, b.circleId);
   if (!c) throw err('NOT_FOUND', 'קבוצה לא נמצאה', 404);
   if (!(await isMember(env, c.id, user.id))) throw err('FORBIDDEN', 'את לא חברה בקבוצה הזו', 403);
-  if (c.who_can_propose === 'admins' && !(await isAdmin(env, c.id, user.id))) throw err('FORBIDDEN', 'בקבוצה הזו רק מנהלות פותחות אתגר משותף', 403);
+  if (c.who_can_propose === 'admins' && !(await isAdmin(env, c.id, user.id))) throw err('FORBIDDEN', 'בקבוצה הזו רק מנהלות פותחות הרגל משותף', 403);
   const { title, rule } = validateWord(b.title, b.rule);
   await policyGate(env, user, { title, rule, libraryId: b.libraryId || null }, 'group');   // בקבוצה: רק ניסוח חיובי וגמיש
   const today = localDate(user.timezone);
@@ -179,7 +179,7 @@ export async function proposeGroupWord(env, user, b) {
   const start = b.startDate || today;
   if (start < today) throw err('VALIDATION', 'אי אפשר להתחיל בתאריך שעבר');
   const cap = await capInfo(env, user.id, start);
-  if (!cap.ok) throw err('CAP', 'יש לך כבר 3 אתגרים, וזה המקסימום. כשאחד מהם נגמר אפשר לפתוח אתגר משותף.', 409, { cap });
+  if (!cap.ok) throw err('CAP', 'יש לך כבר 3 הרגלים, וזה המקסימום. כשאחד מהם נגמר אפשר לפתוח הרגל משותף.', 409, { cap });
   const did = uid(); const end = addDays(start, ROUND_DAYS - 1);
   const members = await all(env, `select user_id from circle_memberships where circle_id = ? and left_at is null and user_id <> ?`, c.id, user.id);
   const { kid, stmts } = commitmentStmts(env, did, user, start, end);
@@ -188,7 +188,7 @@ export async function proposeGroupWord(env, user, b) {
     ...stmts,
     eventStmt(env, c.id, user.id, 'group_word_proposed', { defId: did, title }),
     ...grantStmts(env, user.id, 'first_word', did), ...grantStmts(env, user.id, 'first_group_word', did),
-    ...members.map(m => notifyStmt(env, m.user_id, 'group_word', `באה איתי? · ${c.name}`, `${user.display_name} פתחה אתגר משותף: ${title}`, { defId: did, circleId: c.id }, today)),
+    ...members.map(m => notifyStmt(env, m.user_id, 'group_word', `באה איתי? · ${c.name}`, `${user.display_name} פתחה הרגל משותף: ${title}`, { defId: did, circleId: c.id }, today)),
   ];
   await runBatch(env, batch);
   return { defId: did, commitmentId: kid };
@@ -196,16 +196,16 @@ export async function proposeGroupWord(env, user, b) {
 
 export async function adoptGroupWord(env, user, b) {
   const d = await first(env, `select * from word_definitions where id = ? and kind = 'group'`, b.defId);
-  if (!d) throw err('NOT_FOUND', 'האתגר לא נמצא', 404);
+  if (!d) throw err('NOT_FOUND', 'ההרגל לא נמצא', 404);
   if (!(await isMember(env, d.circle_id, user.id))) throw err('FORBIDDEN', 'את לא חברה בקבוצה הזו', 403);
   if (d.status === 'cancelled') throw err('VALIDATION', 'ההצעה בוטלה');
   const existing = await first(env, `select id from word_commitments where definition_id = ? and user_id = ? and status <> 'cancelled'`, d.id, user.id);
   if (existing) return { commitmentId: existing.id, duplicate: true };
   const today = localDate(user.timezone);
   const start = d.start_date > today ? d.start_date : today;
-  if (start > d.end_date) throw err('VALIDATION', 'האתגר הזה כבר הסתיים. אפשר לפתוח אותו מחדש לסבב הבא.');
+  if (start > d.end_date) throw err('VALIDATION', 'ההרגל הזה כבר הסתיים. אפשר לפתוח אותו מחדש לסבב הבא.');
   const cap = await capInfo(env, user.id, start, diffDays(start, d.end_date) + 1);
-  if (!cap.ok) throw err('CAP', 'כבר יש לך 3 אתגרים בימים האלה', 409, { cap });
+  if (!cap.ok) throw err('CAP', 'כבר יש לך 3 הרגלים בימים האלה', 409, { cap });
   const { kid, stmts } = commitmentStmts(env, d.id, user, start, d.end_date);
   const batch = [...stmts, S(env, `update word_definitions set status = 'active' where id = ? and status = 'proposed'`, d.id), eventStmt(env, d.circle_id, user.id, 'group_word_adopted', { defId: d.id, title: d.title }), ...grantStmts(env, user.id, 'first_word', d.id), ...grantStmts(env, user.id, 'first_group_word', d.id)];
   try { await runBatch(env, batch); }
@@ -217,7 +217,7 @@ export async function cancelProposal(env, user, b) {
   const d = await first(env, `select * from word_definitions where id = ?`, b.defId);
   if (!d) throw err('NOT_FOUND', 'לא נמצא', 404);
   if (!d.circle_id || !(await isMember(env, d.circle_id, user.id)) || (d.owner_id !== user.id && !(await isAdmin(env, d.circle_id, user.id)))) throw err('FORBIDDEN', 'אין הרשאה', 403);
-  if (await first(env, `select 1 as x from word_commitments where definition_id = ? and status <> 'cancelled'`, d.id)) throw err('VALIDATION', 'חברות כבר הצטרפו לאתגר, אז אי אפשר לבטל אותו. אפשר לעצור את האתגר שלך.');
+  if (await first(env, `select 1 as x from word_commitments where definition_id = ? and status <> 'cancelled'`, d.id)) throw err('VALIDATION', 'חברות כבר הצטרפו להרגל, אז אי אפשר לבטל אותו. אפשר לעצור את ההרגל שלך.');
   await S(env, `update word_definitions set status = 'cancelled' where id = ?`, d.id).run();
 }
 
@@ -244,7 +244,7 @@ function resolveStmts(env, o, d, outcome, reason, actorId, at, note) {
     S(env, `insert into resolution_history(id, obligation_id, from_state, to_state, reason, actor_id, created_at) select ?, id, ?, ?, ?, ?, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), o.status, statusOf(outcome), reason, actorId, at, o.id, at),
   ];
   if (outcome !== 'excused') stmts.push(S(env, `insert into virtual_ledger(id, obligation_id, user_id, definition_id, circle_id, transaction_type, amount, resolution_no, local_date, created_at) select ?, id, user_id, ?, ?, ?, 1, resolution_no, local_date, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), d.id, d.circle_id, ledgerType(outcome, d.circle_id), at, o.id, at));
-  // פספוס באתגר אוכל לא מתפרסם בקבוצה (בלי חשיפה פומבית סביב אכילה). הדיווח עצמו והספר נשמרים כרגיל.
+  // פספוס בהרגל אוכל לא מתפרסם בקבוצה (בלי חשיפה פומבית סביב אכילה). הדיווח עצמו והספר נשמרים כרגיל.
   const foodMiss = outcome === 'miss' && (String(d.library_id || '').startsWith('food_') || d.category === 'food');
   if (d.circle_id && d.visibility !== 'private' && reason === 'self_report' && !foodMiss) stmts.push(S(env, `insert into social_events(id, circle_id, actor_id, type, payload) select ?, ?, ?, ?, ? from daily_obligations where id = ? and resolved_at = ?`, uid(), d.circle_id, o.user_id, outcome === 'success' ? 'day_success' : outcome === 'miss' ? 'day_miss' : 'day_excused', JSON.stringify({ title: d.title, defId: d.id, date: o.local_date }), o.id, at));
   return stmts;
@@ -269,7 +269,7 @@ export async function report(env, user, b) {
   if (!['success', 'miss', 'excused'].includes(outcome)) throw err('VALIDATION', 'תוצאה לא תקינה');
   const o = await first(env, `select * from daily_obligations where id = ?`, b.obligationId);
   if (!o) throw err('NOT_FOUND', 'היום הזה לא נמצא', 404);
-  if (o.user_id !== user.id) throw err('FORBIDDEN', 'רק מי שלקחה את האתגר יכולה לדווח עליו', 403);
+  if (o.user_id !== user.id) throw err('FORBIDDEN', 'רק מי שלקחה את ההרגל יכולה לדווח עליו', 403);
   if (o.status === 'cancelled') throw err('VALIDATION', 'היום הזה בוטל');
   if (o.outcome) return { duplicate: true, outcome: o.outcome };
   const k = await first(env, `select * from word_commitments where id = ?`, o.commitment_id);
@@ -527,7 +527,7 @@ export async function leaveCircle(env, user, b) {
     else stmts.push(S(env, `update circles set status = 'archived' where id = ?`, b.circleId));
   }
   stmts.push(S(env, `update circle_memberships set left_at = ? where id = ?`, nowISO(), m.id));
-  // אתגר משותף של הקבוצה נעצר אצלה; האתגרים האישיים שלה ממשיכים
+  // הרגל משותף של הקבוצה נעצר אצלה; ההרגלים האישיים שלה ממשיכים
   const ks = await all(env, `select k.id from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status = 'active' and d.kind = 'group' and d.circle_id = ?`, user.id, b.circleId);
   for (const k of ks) stmts.push(...endCommitmentStmts(env, k.id, user.id, 'left_circle'));
   stmts.push(rehomeStmt(env, b.circleId, user.id));
@@ -539,7 +539,7 @@ export async function removeMember(env, user, b) {
   if (b.userId === user.id) throw err('VALIDATION', 'כדי לצאת בעצמך השתמשי ב״לעזוב את הקבוצה״');
   const stmts = [S(env, `update circle_memberships set left_at = ?, removed_by = ? where circle_id = ? and user_id = ? and left_at is null`, nowISO(), user.id, b.circleId, b.userId), eventStmt(env, b.circleId, user.id, 'member_removed', { userId: b.userId }),
     S(env, `update circle_invites set status = 'revoked' where circle_id = ? and inviter_id = ? and status = 'active'`, b.circleId, b.userId)];
-  // האתגר המשותף של הקבוצה נעצר אצלה; האתגרים האישיים שלה נשארים שלה וממשיכים
+  // ההרגל המשותף של הקבוצה נעצר אצלה; ההרגלים האישיים שלה נשארים שלה וממשיכים
   const ks = await all(env, `select k.id from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = ? and k.status = 'active' and d.kind = 'group' and d.circle_id = ?`, b.userId, b.circleId);
   for (const k of ks) stmts.push(...endCommitmentStmts(env, k.id, b.userId, 'removed_from_circle'));
   stmts.push(rehomeStmt(env, b.circleId, b.userId));
@@ -562,7 +562,7 @@ export async function setMemberRole(env, user, b) {
   ]);
   return { ok: true };
 }
-/* סגירת קבוצה (מנהלת בלבד): האתגרים המשותפים של הקבוצה נעצרים אצל כולן (האישיים ממשיכים), ההזמנות מבוטלות,
+/* סגירת קבוצה (מנהלת בלבד): ההרגלים המשותפים של הקבוצה נעצרים אצל כולן (האישיים ממשיכים), ההזמנות מבוטלות,
    החברות יוצאות והקבוצה נשמרת בארכיון. הנקודות וההיסטוריה של כל אחת נשארות. */
 export async function deleteCircle(env, user, b) {
   if (!(await isAdmin(env, b.circleId, user.id))) throw err('FORBIDDEN', 'רק מנהלת יכולה לסגור את הקבוצה', 403);
@@ -577,8 +577,8 @@ export async function deleteCircle(env, user, b) {
   stmts.push(S(env, `update circle_invites set status = 'revoked' where circle_id = ? and status = 'active'`, c.id));
   stmts.push(S(env, `update circle_memberships set left_at = ? where circle_id = ? and left_at is null`, at, c.id));
   stmts.push(S(env, `update circles set status = 'archived' where id = ?`, c.id));
-  stmts.push(rehomeStmt(env, c.id));   // האתגרים האישיים של כולן ממשיכים
-  for (const m of members) if (m.user_id !== user.id) stmts.push(notifyStmt(env, m.user_id, 'circle_closed', `הקבוצה ${c.name} נסגרה`, `${user.display_name} סגרה את הקבוצה. הנקודות שלך נשארות.`, {}, day));
+  stmts.push(rehomeStmt(env, c.id));   // ההרגלים האישיים של כולן ממשיכים
+  for (const m of members) if (m.user_id !== user.id) stmts.push(notifyStmt(env, m.user_id, 'circle_closed', `הקבוצה ${c.name} נסגרה`, `${user.display_name} סגרה את הקבוצה. ימי ההתמדה שלך נשארים.`, {}, day));
   await runBatch(env, stmts);
   return { ok: true };
 }
@@ -599,7 +599,7 @@ export async function sendEncouragement(env, user, b) {
   if (await isBlocked(env, b.toUserId, user.id)) return;
   const sentToday = (await first(env, `select count(*) as n from social_events where circle_id = ? and actor_id = ? and type = 'encouragement' and created_at > ? and payload like ?`, b.circleId, user.id, new Date(Date.now() - 12 * 3600000).toISOString(), `%${String(b.toUserId)}%`)).n;
   if (sentToday >= 6) return;   // מספיק מילים טובות לחצי יום: בלי הצפה
-  /* פרגון על יום מסוים באתגר שלה (הלב שבשורה): פעם אחת לכל יום, וההתראה אומרת על מה */
+  /* פרגון על יום מסוים בהרגל שלה (הלב שבשורה): פעם אחת לכל יום, וההתראה אומרת על מה */
   if (b.obligationId) {
     const o = await first(env, `select o.id, o.outcome, d.title from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.id = ? and o.user_id = ? and (d.kind = 'personal' or d.circle_id = ?) and d.visibility <> 'private' and o.outcome in ('success','miss')`, String(b.obligationId), b.toUserId, b.circleId);
     if (!o) throw err('NOT_FOUND', 'היום הזה לא נמצא', 404);
@@ -675,8 +675,8 @@ export async function deleteAccount(env, user) {
     S(env, `update daily_obligations set status = 'cancelled' where user_id = ? and outcome is null and status in ('scheduled','open')`, user.id),
     S(env, `update word_commitments set reward = null, reward_shared = 0 where user_id = ?`, user.id),
     S(env, `update daily_obligations set note = null where user_id = ?`, user.id),
-    // אתגרים אישיים שהיא ניסחה בעצמה (לא מהספרייה): הניסוח נמחק
-    S(env, `update word_definitions set title = 'אתגר שנמחק', rule = 'נמחק', status = 'cancelled' where owner_id = ? and kind = 'personal' and library_id is null`, user.id),
+    // הרגלים אישיים שהיא ניסחה בעצמה (לא מהספרייה): הניסוח נמחק
+    S(env, `update word_definitions set title = 'הרגל שנמחק', rule = 'נמחק', status = 'cancelled' where owner_id = ? and kind = 'personal' and library_id is null`, user.id),
     S(env, `update circle_invites set status = 'revoked', message = null, word_title = null where inviter_id = ?`, user.id),
     S(env, `update abuse_reports set details = null where reporter_id = ?`, user.id),
     S(env, `update users set display_name = 'משתתפת שעזבה', email = null, google_sub = null, color = 'sky', status = 'deleted', settings = '{}', timezone = 'Asia/Jerusalem', invited_by = null, invited_via = null, last_seen_at = null, is_admin = 0, age_confirmed = 0, terms_accepted_at = null, adult_from = null where id = ?`, user.id),

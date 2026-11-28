@@ -25,7 +25,7 @@ export async function myState(env, user) {
   const [memberships, circles, defs, invites, events, achievements, notifications, blocks, myHistory] = await Promise.all([
     q(env, `select * from circle_memberships where circle_id in (${P})`, cids),
     q(env, `select * from circles where id in (${P})`, cids),
-    // שלי: הכול. של אחרות: אתגר משותף בקבוצות שלי, ואתגר אישי (לא פרטי) של כל מי שחברה איתי עכשיו בקבוצה כלשהי
+    // שלי: הכול. של אחרות: הרגל משותף בקבוצות שלי, והרגל אישי (לא פרטי) של כל מי שחברה איתי עכשיו בקבוצה כלשהי
     q(env, `select * from word_definitions where (owner_id = ? and (end_date is null or end_date >= ?))
       or (kind = 'group' and circle_id in (${P}) and status <> 'cancelled' and (end_date is null or end_date >= ?))
       or (kind = 'personal' and visibility <> 'private' and status <> 'cancelled' and (end_date is null or end_date >= ?) and owner_id in (select user_id from circle_memberships where circle_id in (${P}) and left_at is null))`, [user.id, since90, ...cids, since30, since30, ...cids]),
@@ -38,7 +38,7 @@ export async function myState(env, user) {
     q(env, `select h.* from resolution_history h join daily_obligations o on o.id = h.obligation_id where o.user_id = ? and o.local_date >= ?`, [user.id, since30]),
   ]);
   const defIds = defs.map(d => d.id);
-  // של אחרות: רק בקבוצות שאני חברה בהן עכשיו (גם אם אני זו שפתחה את האתגר ועזבתי)
+  // של אחרות: רק בקבוצות שאני חברה בהן עכשיו (גם אם אני זו שפתחה את ההרגל ועזבתי)
   const commitments = await qIn(env, defIds, (DP) => `select k.* from word_commitments k join word_definitions d on d.id = k.definition_id where k.definition_id in (${DP}) and ((k.user_id = ? and (k.status = 'active' or k.end_date >= ?)) or (k.status <> 'cancelled' and d.visibility <> 'private' and (k.status = 'active' or k.end_date >= ?) and ((d.kind = 'group' and d.circle_id in (${P})) or (d.kind = 'personal' and k.user_id in (select user_id from circle_memberships where circle_id in (${P}) and left_at is null)))))`, (part) => [...part, user.id, since90, since30, ...cids, ...cids]);
   const [obligations, ledger, encouragements] = await Promise.all([
     loadObligations(env, commitments, user.id, today),

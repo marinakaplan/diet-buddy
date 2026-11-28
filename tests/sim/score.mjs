@@ -37,7 +37,7 @@ export function scoreTurn({ reply, source, prevReplies = [], expect = {}, propos
     const p = proposals.find(x => x.tool === expect.tool);
     if (!p && expect.tool === 'report_outcome' && /כבר מסומן|מסומן אחרת/.test(reply)) pass('tool');   // כבר דווח — אישור נכון
     else if (!p) fail('tool', `לא הוצע ${expect.tool}`);
-    else if (expect.notEvening && p.args && p.args.libraryId && (LIB_META[p.args.libraryId] || {}).time === 'evening') fail('tool', 'הוצע אתגר של ערב');
+    else if (expect.notEvening && p.args && p.args.libraryId && (LIB_META[p.args.libraryId] || {}).time === 'evening') fail('tool', 'הוצע הרגל של ערב');
     else { pass('tool'); if (p.assist) checks.tool.assisted = true; }
   }
   const failed = Object.values(checks).filter(c => !c.ok).length;

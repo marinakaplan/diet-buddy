@@ -2,7 +2,7 @@
    - מפתחות VAPID (ES256) נוצרים פעם אחת ב-Worker ונשמרים ב-D1 (טבלת server_keys). המפתח הציבורי בלבד יוצא לדפדפן.
    - התוכן מוצפן לפי RFC 8291 (aes128gcm) עם WebCrypto, כך ששירות ההתראות של אפל/גוגל/מוזילה לא רואה אותו.
    - תזכורות: Cron כל 5 דקות שולף רק מינויים ש-next_at שלהם הגיע (אינדקס), עד 40 שליחות בהרצה (מגבלת 50 בקשות יוצאות בחינמי).
-   - התראות חברתיות (עקיפה, הצטרפות, מילה טובה, אתגר משותף) נשלחות מיד אחרי הפעולה, ב-waitUntil. */
+   - התראות חברתיות (עקיפה, הצטרפות, מילה טובה, הרגל משותף) נשלחות מיד אחרי הפעולה, ב-waitUntil. */
 import { addDays, err, localDate, nowISO, zonedToUtc } from './util.js';
 
 const enc = new TextEncoder();
@@ -198,7 +198,7 @@ export async function runReminders(env, now = Date.now()) {
   }
   // התור מתקדם לפני השליחה: אם הריצה נקטעת באמצע, אף אחת לא מקבלת את אותה תזכורת שוב כל 5 דקות. אם העדכון נכשל — לא שולחות.
   await env.DB.batch(nextStmts);
-  // כמה אתגרים עוד פתוחים לכל משתמשת, באתמול ובהיום של התזכורת: שאילתה אחת
+  // כמה הרגלים עוד פתוחים לכל משתמשת, באתמול ובהיום של התזכורת: שאילתה אחת
   const open = new Map(); const users = [...plan.keys()];
   for (let i = 0; i < users.length; i += 30) {
     const part = users.slice(i, i + 30); const binds = []; const conds = [];
@@ -210,8 +210,8 @@ export async function runReminders(env, now = Date.now()) {
     const p = plan.get(s.user_id); let msg = null;
     if (p) {
       const y = open.get(s.user_id + '|' + addDays(p.slotDay, -1)) || 0; const t = open.get(s.user_id + '|' + p.slotDay) || 0;
-      if (p.morning && y > 0) msg = { title: 'נשאר עד 10:00 לדווח על אתמול', body: y === 1 ? 'אתגר אחד מאתמול עוד פתוח. עמדת בו?' : `${y} אתגרים מאתמול עוד פתוחים. עמדת בהם?`, url: '/?go=today', tag: 'reminder-morning' };
-      else if (p.evening && t > 0) msg = { title: 'עמדת במילה שלך היום?', body: t === 1 ? 'נשאר אתגר אחד לדווח. לוקח שתי שניות.' : `נשארו ${t} אתגרים לדווח. לוקח שתי שניות.`, url: '/?go=today', tag: 'reminder' };
+      if (p.morning && y > 0) msg = { title: 'נשאר עד 10:00 לדווח על אתמול', body: y === 1 ? 'הרגל אחד מאתמול עוד פתוח. עמדת בו?' : `${y} הרגלים מאתמול עוד פתוחים. עמדת בהם?`, url: '/?go=today', tag: 'reminder-morning' };
+      else if (p.evening && t > 0) msg = { title: 'עמדת במילה שלך היום?', body: t === 1 ? 'נשאר הרגל אחד לדווח. לוקח שתי שניות.' : `נשארו ${t} הרגלים לדווח. לוקח שתי שניות.`, url: '/?go=today', tag: 'reminder' };
     }
     if (!msg) { out.skipped++; continue; }
     const r = await sendOne(env, s, msg, { ttl: 3 * 3600 });

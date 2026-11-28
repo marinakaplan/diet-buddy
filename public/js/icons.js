@@ -86,7 +86,7 @@ function logoMark(size = 40) {
 /* אווטאר חייכן צבעוני לפי שם */
 const AVATAR_FILL = { lime: '#D9F565', pink: '#FFC3DF', lavender: '#D9CBFF', mint: '#C8F2DE', peach: '#FFD9C2', sky: '#C9E3FF' };
 /* הפרצוף חי: ממצמץ מדי פעם וחיוך קטן (כל פרצוף בתזמון משלו, לפי השם). פרצופים גדולים גם מרחפים בעדינות.
-   mood: 'happy' (קופץ משמחה, למשל כשעמדה בכל האתגרים היום). האנימציות ב-styles.css, וכבות ב״הפחתת תנועה״. */
+   mood: 'happy' (קופץ משמחה, למשל כשעמדה בכל ההרגלים היום). האנימציות ב-styles.css, וכבות ב״הפחתת תנועה״. */
 function avatar(user, size = 36, mood = '') {
   const color = (user && user.color) || 'sky';
   const fill = AVATAR_FILL[color] || AVATAR_FILL.sky;

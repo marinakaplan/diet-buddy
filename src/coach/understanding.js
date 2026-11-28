@@ -1,7 +1,7 @@
 /* שכבת ההבנה האישית לאורך זמן.
    המאמנת מפרידה בין:
      told       — מה היא אמרה במפורש (או אישרה / ערכה)
-     committed  — מה היא התחייבה (אתגרים, חוזה)
+     committed  — מה היא התחייבה (הרגלים, חוזה)
      reported   — מה היא דיווחה שעשתה בפועל
      worked     — מה עבד (לפי הנתונים)
      didnt      — מה לא עבד (לפי הנתונים או לפי מה שאמרה)
@@ -53,7 +53,7 @@ export async function personalModel(env, user) {
   for (const f of F.facts.filter(x => ['dow', 'mood_link', 'meals_late', 'meals_breakfast', 'contradiction'].includes(x.kind))) add('obstacles', 'suspected', f.text, { pattern: f.id });
   // תגובה לסוגי תמיכה
   for (const p of proactive) if (p.n >= 3) add('support_response', p.r / p.n >= 0.5 ? 'worked' : 'didnt', `פניות של "${(CATEGORY[p.kind] || {}).label || p.kind}": היית פעילה אחרי ${p.r || 0} מתוך ${p.n}`);
-  for (const t of ['create_challenge', 'log_meal', 'add_plan']) { const ex = (props.find(p => p.tool === t && p.status === 'executed') || {}).n || 0; const rj = (props.find(p => p.tool === t && p.status === 'rejected') || {}).n || 0; if (ex + rj >= 3) add('support_response', 'reported', `${{ create_challenge: 'הצעות לאתגרים', log_meal: 'הצעות לרשום ארוחה', add_plan: 'הצעות להתכונן לאירוע' }[t]}: קיבלת ${ex}, דחית ${rj}`); }
+  for (const t of ['create_challenge', 'log_meal', 'add_plan']) { const ex = (props.find(p => p.tool === t && p.status === 'executed') || {}).n || 0; const rj = (props.find(p => p.tool === t && p.status === 'rejected') || {}).n || 0; if (ex + rj >= 3) add('support_response', 'reported', `${{ create_challenge: 'הצעות להרגלים', log_meal: 'הצעות לרשום ארוחה', add_plan: 'הצעות להתכונן לאירוע' }[t]}: קיבלת ${ex}, דחית ${rj}`); }
   if (social) add('social', 'reported', `${social.circles === 1 ? 'קבוצה אחת' : social.circles + ' קבוצות'}${social.buddies ? ', שותפת מחויבות' : ''}${social.asked ? `, ביקשת חיזוק ${social.asked} פעמים` : ''}${social.gave ? `, ענית לחברות ${social.gave} פעמים` : ''}`);
   const known = new Set(mem.map(m => domainOf(m.category)));
   const unknown = DOMAIN_ORDER.filter(d => !known.has(d)).map(d => ({ domain: d, label: DOMAINS[d].label }));

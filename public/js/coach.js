@@ -455,7 +455,7 @@ const MilaCoach = (() => {
       <div class="section-title">פרטיות</div>
       <div class="card tight">
         <button class="list-row clickable" onclick="App.ui.go('coachMemory')"><div class="body"><div class="t">מה המאמנת יודעת עליי</div></div>${icon('chev', 18)}</button>
-        <button class="list-row clickable" onclick="MilaCoach.forget()"><div class="body"><div class="t" style="color:var(--pink-ink)">למחוק את כל מה שהמאמנת שמרה</div><div class="m">שיחות, פרופיל, חוזה, אסטרטגיה, בדיקות וארוחות. האתגרים, הנקודות והקבוצות נשארים.</div></div></button>
+        <button class="list-row clickable" onclick="MilaCoach.forget()"><div class="body"><div class="t" style="color:var(--pink-ink)">למחוק את כל מה שהמאמנת שמרה</div><div class="m">שיחות, פרופיל, חוזה, אסטרטגיה, בדיקות וארוחות. ההרגלים, הנקודות והקבוצות נשארים.</div></div></button>
       </div>
       ${st.planExpires ? `<div class="tiny muted mt">את בבטא עד ${esc(fmt(st.planExpires.slice(0, 10)))}.</div>` : ''}`;
   }
@@ -506,9 +506,9 @@ const MilaCoach = (() => {
     if (b.status === 'pending') return `<div class="card co-buddy"><div class="small">${b.iAsked ? `ביקשת מ${esc(b.partner)} להיות השותפה שלך. מחכות לתשובה.` : `<b>${esc(b.partner)}</b> מבקשת שתהיי השותפה שלה: אתן רואות זו את זו, ומחזיקות זו את זו.`}</div>${!b.iAsked ? `<div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.buddyRespond('${cid}','${b.id}',false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.buddyRespond('${cid}','${b.id}',true)">כן</button></div>` : ''}</div>`;
     const pend = b.pairs.find(p => p.status === 'proposed');
     return `<div class="card co-buddy"><div class="co-rb"><span class="small"><b>השותפה שלך:</b> ${esc(b.partner)}</span><button class="btn text xs" onclick="MilaCoach.buddyEnd('${cid}','${b.id}')">לסיים</button></div>
-      ${b.pairs.filter(p => p.status === 'active').map(p => `<div class="tiny muted">אתגר משותף לשתיכן: ${esc(p.title)}</div>`).join('')}
+      ${b.pairs.filter(p => p.status === 'active').map(p => `<div class="tiny muted">הרגל משותף לשתיכן: ${esc(p.title)}</div>`).join('')}
       ${pend ? (pend.mine ? `<div class="tiny muted">הצעת לשתיכן: ${esc(pend.title)}. מחכות לה.</div>` : `<div class="small mt">${esc(b.partner)} מציעה לשתיכן: <b>${esc(pend.title)}</b></div><div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.pairRespond('${cid}','${pend.id}',false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.pairRespond('${cid}','${pend.id}',true)">אני בפנים</button></div>`)
-        : `<button class="btn soft xs mt" onclick="MilaCoach.pairSheet('${cid}','${b.id}')">להציע אתגר לשתינו</button>`}</div>`;
+        : `<button class="btn soft xs mt" onclick="MilaCoach.pairSheet('${cid}','${b.id}')">להציע הרגל לשתינו</button>`}</div>`;
   }
   function openReply(id) { replyOpen = id; U().render({ keepSheet: true }); const el = document.getElementById('co-r-' + id); if (el) el.focus(); }
   function compose(cid, k) { composer[cid] = k; U().render({ keepSheet: true }); }
@@ -529,7 +529,7 @@ const MilaCoach = (() => {
   const buddyEnd = (cid, id) => U().confirmSheet({ title: 'לסיים את השותפות?', sub: 'אפשר תמיד להתחיל שוב.', okText: 'לסיים', okClass: 'pink', onOk: async () => { U().closeSheet(true); await cpost(cid, 'buddyEnd', { id }); } });
   function pairSheet(cid, buddyId) {
     const opts = ['move_walk_30', 'food_8_water', 'move_outside_15', 'move_stretch_10', 'move_bed_22', 'food_veg_two_meals'].map(id => window.MilaLibrary && MilaLibrary.get(id)).filter(Boolean);
-    U().sheet(`<div class="sheet-title">אתגר לשתיכן</div><div class="sheet-sub">כל אחת עושה ומדווחת בעצמה, ושתיכן רואות.</div>${opts.map(l => `<button class="list-row clickable" onclick="MilaCoach.pairAsk('${cid}','${buddyId}','${l.id}')"><div class="body"><div class="t">${esc(l.title)}</div><div class="m">${esc(l.rule)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
+    U().sheet(`<div class="sheet-title">הרגל לשתיכן</div><div class="sheet-sub">כל אחת עושה ומדווחת בעצמה, ושתיכן רואות.</div>${opts.map(l => `<button class="list-row clickable" onclick="MilaCoach.pairAsk('${cid}','${buddyId}','${l.id}')"><div class="body"><div class="t">${esc(l.title)}</div><div class="m">${esc(l.rule)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
   }
   async function pairAsk(cid, buddyId, libraryId) { U().closeSheet(true); await cpost(cid, 'pairPropose', { buddyId, libraryId }, 'ההצעה נשלחה'); }
   async function pairRespond(cid, id, accept) { try { const r = await Api.call('coach/pairRespond', { method: 'POST', body: { id, accept } }); if (r.hint) U().toast(r.hint); else if (accept) U().toast('אתן בפנים', 'lime'); refreshFeed(cid); if (Api.isCloud()) Api.sync().catch(() => {}); } catch (e) { U().fail(e); } }

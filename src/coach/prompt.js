@@ -4,7 +4,7 @@
    - "אין גרמים" מול מאגר ידע עם גרמים: מותר לצטט עובדה עם מקור כפי שהיא; אסור להפוך אותה ליעד אישי.
    - מסע "משקל" שאסור לדבר בו על משקל: מותר לדבר על משקל כנושא בריאותי שהיא העלתה, בלי שיפוט גוף ובלי מספרים אישיים —
      כשהיכולת weight_coaching זמינה לה. כשלא — מסע בלי התמקדות במשקל, ומסבירים למה במשפט.
-   - "אין הגבלת אוכל" מול אתגרים כמו "בלי מתוק": האתגרים עצמם נבדקו מחדש (challenge-policy.js), והמודל מציע רק אתגרים מאושרים למדיניות.
+   - "אין הגבלת אוכל" מול הרגלים כמו "בלי מתוק": ההרגלים עצמם נבדקו מחדש (challenge-policy.js), והמודל מציע רק הרגלים מאושרים למדיניות.
    - איכות השיחה נפרדת מהפלט המובנה: הטקסט ב-reply, הפעולות בשדות נפרדים, והבטיחות נאכפת בקוד ולא בהנחיה. */
 import { PERSONALITIES, DOMAINS, JOURNEYS, PROMPT_VERSION } from './content.js';
 import { CAPABILITIES, REASON } from './capabilities.js';
@@ -87,22 +87,22 @@ const M = {
     '- אם את מזהה סימן לסכנה שלא טופל (רצון למות, פגיעה עצמית, סכנה רפואית עכשיו, הקאה או הרעבה מכוונות) — סמני אותו בשדה risk. אל תנסי לטפל בזה לבד.',
   ].filter(Boolean).join('\n'),
   tools: ({ toolList, lib }) => [`כלים (היא מאשרת לפני ביצוע; לכל היותר הצעה אחת; נימוק אמיתי וספציפי לה בשדה reason):\n${toolList.map(t => `- ${t.name}: ${t.describe}`).join('\n')}`,
-    lib.length ? `אתגרים מהספרייה שמתאימים למדיניות (libraryId): ${lib.map(l => `${l.id}="${l.title}"`).join(', ')}` : '',
+    lib.length ? `הרגלים מהספרייה שמתאימים למדיניות (libraryId): ${lib.map(l => `${l.id}="${l.title}"`).join(', ')}` : '',
     'דיווח בשיחה ("עמדתי", "פספסתי") → report_outcome. אירוע מתקרב → add_plan.'].filter(Boolean).join('\n'),
   format: () => ['החזירי JSON בלבד:',
     '{"reply":"הטקסט אליה","memory":[{"category":"...","content":"משפט קצר במילים שלה","certainty":"likely|uncertain"}],"propose":null או {"tool":"...","args_json":"{...,\\"reason\\":\\"<נימוק ספציפי לה>\\"}"},"asked":null או "תחום","raised":null או "סוג","suspicion":null או "השערה אחת","risk":"none|distress|self_harm|medical_urgent|eating_concern"}',
-    'memory: רק דברים חדשים שאמרה במפורש בהודעה האחרונה, עד 2, בלי מידע בריאותי. דיווח על אתגר — דרך report_outcome, לא בזיכרון.'].join('\n'),
+    'memory: רק דברים חדשים שאמרה במפורש בהודעה האחרונה, עד 2, בלי מידע בריאותי. דיווח על הרגל — דרך report_outcome, לא בזיכרון.'].join('\n'),
 };
 /* בונה את ההנחיה. מחזיר טקסט + רשימת המודולים והגרסאות (נשמרת עם כל תשובה, לביקורת) */
 /* גרסה "רזה" (lean): אותה מדיניות בטיחות ואותו הקשר אישי, בפחות טוקנים — לבדיקה מול הגרסה המלאה במעבדה.
-   מה מצטמצם: תיאורי כלים (שורה קצרה), רשימת אתגרי הספרייה (רק ההמלצות + מעט), פירוט היכולות, ופריטי זיכרון לכל סוג ידיעה.
+   מה מצטמצם: תיאורי כלים (שורה קצרה), רשימת הרגלי הספרייה (רק ההמלצות + מעט), פירוט היכולות, ופריטי זיכרון לכל סוג ידיעה.
    סדר: חלק קבוע קודם (core → format → safety → tools), אחר כך האישי — כדי שספקים שמטמנים קידומת ישתמשו בזה. התאריך עובר לסוף. */
 const SHORT_TOOLS = { create_challenge: 'התחייבות חדשה {libraryId} או {title, rule, days: 1|7|14|21|30}', log_meal: 'רישום ארוחה {meal, description}', set_checkin_time: 'שעת בדיקה יומית {time}', end_commitment: 'סיום התחייבות {commitmentId, reason}', add_plan: 'אירוע להתכונן אליו {date, time?, kind, title}', share_win: 'שיתוף הצלחה בקבוצה {circleId, text} — באישורה', report_outcome: 'סימון דיווח {title, day: today|yesterday, outcome: success|miss}', pause_coach: 'השהיית פניות {days}' };
 const LEAN = {
   tools: ({ toolList, lib, ctx }) => {
     const rec = new Set((ctx.rec.items || []).map(r => r.libraryId)); const pick = [...lib.filter(l => rec.has(l.id)), ...lib.filter(l => !rec.has(l.id))].slice(0, 6);
     return [`כלים (היא מאשרת; הצעה אחת לכל היותר; reason = נימוק ספציפי לה): ${toolList.map(t => `${t.name} — ${SHORT_TOOLS[t.name] || t.describe.split('.')[0]}`).join(' · ')}`,
-      pick.length ? `אתגרי ספרייה מתאימים: ${pick.map(l => `${l.id}="${l.title}"`).join(', ')}` : '', 'דיווח בשיחה → report_outcome. אירוע מתקרב → add_plan.'].filter(Boolean).join('\n');
+      pick.length ? `הרגלי ספרייה מתאימים: ${pick.map(l => `${l.id}="${l.title}"`).join(', ')}` : '', 'דיווח בשיחה → report_outcome. אירוע מתקרב → add_plan.'].filter(Boolean).join('\n');
   },
   capabilities: ({ caps }) => { const off = Object.entries(caps).filter(([id, e]) => !e.allowed && !CAPABILITIES[id].notBuilt).map(([id]) => CAPABILITIES[id].name); return off.length ? `לא זמין לה כרגע (אם תבקש — במשפט, בלי פירוט, והצעה חלופית): ${off.join(', ')}.` : ''; },
   user: (args) => { const ctx = args.ctx; const model = ctx.model ? { ...ctx.model, items: Object.keys(STATUS_HE).flatMap(st => ctx.model.items.filter(i => i.status === st && i.area !== 'unknown').slice(0, 3)), unknown: ctx.model.unknown.slice(0, 4) } : null; return M.user({ ...args, ctx: { ...ctx, model, yesterday: (ctx.yesterday || []).slice(0, 2) } }); },

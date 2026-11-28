@@ -1,4 +1,4 @@
-/* תוכן קבוע של המאמנת: אישיויות, המסע, תחומי הפרופיל, מידע על אתגרי הספרייה, ומאגר ידע עם מקורות וגרסאות.
+/* תוכן קבוע של המאמנת: אישיויות, המסע, תחומי הפרופיל, מידע על הרגלי הספרייה, ומאגר ידע עם מקורות וגרסאות.
    מאגר הידע: עקרונות כלליים בלבד, מגופים רשמיים, עם קישור, גרסה ותאריך. אין כאן ערכים תזונתיים של מאכלים.
    כל פריט עובר סקירה של דיאטנית קלינית (kb_reviews). עד אז הסטטוס "ממתין לסקירה". */
 
@@ -51,7 +51,7 @@ export const DOMAIN_ORDER = ['why', 'challenge', 'routine', 'work', 'sleep', 'hi
 export const LEGACY = { goal: 'why', motivation: 'why', barrier: 'challenge', preference: 'food', constraint: 'challenge', context: 'routine' };
 export const domainOf = (c) => DOMAINS[c] ? c : LEGACY[c] || 'routine';
 
-/* מידע על אתגרי הספרייה: מתי ביום, כמה מאמץ, וגרסה קלה יותר (לשינוי אסטרטגיה אחרי פספוסים) */
+/* מידע על הרגלי הספרייה: מתי ביום, כמה מאמץ, וגרסה קלה יותר (לשינוי אסטרטגיה אחרי פספוסים) */
 export const LIB_META = {
   move_walk_30: { time: 'any', effort: 2, easier: { title: 'הליכה 10 דקות', rule: '10 דקות הליכה, מתי שנוח.', icon: 'walk' } },
   move_walk_anyway: { time: 'any', effort: 2, easier: { title: 'הליכה 10 דקות', rule: '10 דקות הליכה, מתי שנוח.', icon: 'walk' } },

@@ -39,7 +39,7 @@ const App = (() => {
   let wiz = null;        // אשף יצירת מילה
   let gwiz = null;       // אשף מילה קבוצתית
   let cwiz = null;       // יצירת קבוצה
-  let pick = null;       // בחירת אתגרים מהספרייה
+  let pick = null;       // בחירת הרגלים מהספרייה
   let inv = null;        // גיליון הזמנה (סוג + הודעה)
   let bankFilter = 'all';
   let toastTimer = null;
@@ -372,7 +372,7 @@ const App = (() => {
     <div class="step-title">איך קוראים לך?</div>
     <div class="step-sub">ככה החברות יראו אותך.</div>
     <div class="field"><input class="input" id="su-name" placeholder="שם תצוגה" value="${esc(signupForm.name)}" autocomplete="given-name" maxlength="30" oninput="App.suChange('name', this.value)"></div>
-    <div class="checkbox-row ${signupForm.terms ? 'on' : ''}" onclick="App.suToggle('terms')"><span class="box">${signupForm.terms ? icon('check', 16) : ''}</span><span>הבנתי: נקודות משחק, בלי כסף אמיתי.</span></div>
+    <div class="checkbox-row ${signupForm.terms ? 'on' : ''}" onclick="App.suToggle('terms')"><span class="box">${signupForm.terms ? icon('check', 16) : ''}</span><span>הבנתי: ימי ההתמדה הם ספירה, לא כסף אמיתי.</span></div>
     <div class="mt-lg"><button class="btn primary" id="su-go" ${signupForm.name.trim() && signupForm.terms ? '' : 'disabled'} onclick="App.signup()">ממשיכה</button></div>`;
   function suChange(k, v) { signupForm[k] = v; $('#su-go').disabled = !(signupForm.name.trim() && signupForm.terms); }
   function suToggle(k) { signupForm[k] = !signupForm[k]; render(); setTimeout(() => { const i = $('#su-name'); if (i && !signupForm.name) i.focus(); }, 0); }
@@ -404,7 +404,7 @@ const App = (() => {
   const INVITE_WHAT = {
     follow: (p) => `רוצה שתעזרי לה לעמוד במילה שלה.`,
     compete: (p) => `רוצה לראות מי מכן מתמידה יותר.`,
-    same: (p) => p.wordTitle ? `רוצה שתעשו יחד: ${esc(p.wordTitle)}.` : `רוצה שתעשו את אותו אתגר יחד.`,
+    same: (p) => p.wordTitle ? `רוצה שתעשו יחד: ${esc(p.wordTitle)}.` : `רוצה שתעשו את אותו הרגל יחד.`,
   };
   /* ״יעל מזמינה אותך״: מי, לאיזו קבוצה, ומה היא כתבה. משותף למסך הפתיחה ולמסך ההצטרפות */
   function inviteHero(p, { what = true } = {}) {
@@ -496,8 +496,8 @@ const App = (() => {
         <h1 class="ob-title ob-title-sm ob-title-gap">${esc(first)},<br>במה מתחילות<br>את השינוי?</h1>
         <p class="ob-sub">עד 3 הרגלים לאוכל ולאורח חיים, ל-14 יום.</p>
         <div class="ob-grid">${OB_PICKS.map((id, i) => { const ch = L.get(id); const on = ob.picks.includes(id); return `<button class="ob-pick ${on ? 'on' : ''}" style="--i:${i}" onclick="App.obToggle('${id}')"><span class="ic">${icon(ch.icon || 'leaf', 22)}</span><span class="t">${esc(ch.title)}</span></button>`; }).join('')}</div>
-        <button class="btn text ob-more" onclick="App.obMore()">עוד ${L.inCategory('food').length + L.inCategory('move').length - OB_PICKS.length} רעיונות לאוכל ולתנועה, או אתגר משלך ›</button>
-        <div class="ob-foot"><button class="btn primary" ${n ? '' : 'disabled'} onclick="App.obNext()">${n ? `ממשיכה עם ${n === 1 ? 'אתגר אחד' : `${n} אתגרים`}` : 'בוחרת לפחות אחד'}</button>
+        <button class="btn text ob-more" onclick="App.obMore()">עוד ${L.inCategory('food').length + L.inCategory('move').length - OB_PICKS.length} רעיונות לאוכל ולתנועה, או הרגל משלך ›</button>
+        <div class="ob-foot"><button class="btn primary" ${n ? '' : 'disabled'} onclick="App.obNext()">${n ? `ממשיכה עם ${n === 1 ? 'הרגל אחד' : `${n} הרגלים`}` : 'בוחרת לפחות אחד'}</button>
         <div class="ob-links"><button class="btn text" onclick="App.joinByCodeSheet()">יש לי קוד מחברה</button><button class="btn text" onclick="App.obSkip()">קודם להציץ</button></div></div>
       </div>`;
     }
@@ -514,7 +514,7 @@ const App = (() => {
   function obToggle(id) {
     const i = ob.picks.indexOf(id);
     const adding = i < 0;
-    if (i >= 0) ob.picks.splice(i, 1); else { if (ob.picks.length >= Mila.RULES.DAILY_CAP) { FX.pop(document.querySelector('.ob-grid'), 'fx-shake'); return toast('עד 3 אתגרים. אפשר להוריד אחד ולבחור אחר.'); } ob.picks.push(id); }
+    if (i >= 0) ob.picks.splice(i, 1); else { if (ob.picks.length >= Mila.RULES.DAILY_CAP) { FX.pop(document.querySelector('.ob-grid'), 'fx-shake'); return toast('עד 3 הרגלים. אפשר להוריד אחד ולבחור אחר.'); } ob.picks.push(id); }
     render();
     if (adding) { FX.buzz(8); FX.confettiAt(document.querySelector(`.ob-pick[onclick*="${id}"] .ic`), { n: 8, power: .55 }); }
   }
@@ -527,14 +527,14 @@ const App = (() => {
     if (busy || !ob || ob.friend === null) return;
     busy = true; render();
     try {
-      // מה שכבר נוצר נזכר ב-ob, כך שניסיון חוזר אחרי תקלה ממשיך מאותה נקודה ולא יוצר קבוצה ואתגרים כפולים
+      // מה שכבר נוצר נזכר ב-ob, כך שניסיון חוזר אחרי תקלה ממשיך מאותה נקודה ולא יוצר קבוצה והרגלים כפולים
       if (ob.friend && !ob.circleId) { const { circle } = await Store().createCircle({ name: `הקבוצה של ${(Mila.me().name || '').split(' ')[0]}`, description: '', whoCanPropose: 'all', maxMembers: 8, color: 'pink' }); ob.circleId = circle.id; }
       const circleId = ob.friend ? ob.circleId : null;
       ob.done = ob.done || 0;
       for (const id of [...ob.picks]) { await Store().createPersonalWord({ libraryId: id, startDate: Mila.today(), circleId, reward: '', shareSensitive: false }); ob.picks = ob.picks.filter(x => x !== id); ob.done++; }
       const n = ob.done; const friend = ob.friend; ob = null; busy = false;
       stack = [{ name: 'today', params: {} }]; render();
-      stamp(n === 1 ? 'נתתי מילה.' : `${n} אתגרים. נתתי מילה.`, '14 יום. כל ערב רק מסמנת אם עמדת בזה.');
+      stamp(n === 1 ? 'נתתי מילה.' : `${n} הרגלים. נתתי מילה.`, '14 יום. כל ערב רק מסמנת אם עמדת בזה.');
       // ישר להודעה המוכנה לחברה (בלי שלב הבחירות): ״בואי תראי אם עמדתי במילה שלי״
       if (friend && circleId) setTimeout(() => { inviteFlow({ circleId, kind: 'follow', created: true }); inv.step = 2; render(); }, 2700);
       else afterFirstCommit();
@@ -562,11 +562,11 @@ const App = (() => {
     const upcoming = Mila.upcomingWords();
     // סבב "ראשי" להצגה בטבעת: ההתחייבות הפעילה עם הכי הרבה ימים שעברו
     const main = active.map(c => ({ c, st: Mila.commitmentStats(c.id) })).sort((a, b) => b.st.dayIndex - a.st.dayIndex)[0];
-    // אתגר משותף שחברה פתחה ועוד לא הצטרפתי אליו
+    // הרגל משותף שחברה פתחה ועוד לא הצטרפתי אליו
     const sharedWaiting = Mila.myCircles().flatMap(c => Object.values(Mila.getState().wordDefs).filter(d => d.circleId === c.id && d.kind === 'group' && d.status !== 'cancelled' && (d.endDate || '9999') >= Mila.today() && !Mila.myAdoption(d.id) && d.ownerId !== u.id && Mila.adopters(d.id).length > 0));
     // ימים פתוחים מאתמול מוצגים בנפרד, בכותרת משלהם (ולא עם תווית על כל שורה)
     const lateCards = cards.filter(x => x.late && !x.outcome); const nowCards = cards.filter(x => !(x.late && !x.outcome));
-    const fresh = !active.length && !upcoming.length; // עוד לא בחרה אף אתגר
+    const fresh = !active.length && !upcoming.length; // עוד לא בחרה אף הרגל
     const bestStreak = Math.max(0, ...active.map(c => Mila.streak(c.id).current));
     const rankAll = Mila.myCircles().map(c => ({ c, ri: Mila.rankInsight(c.id) })).filter(x => x.ri);
     const rankCircle = rankAll.find(x => x.ri.place) || rankAll[0];
@@ -592,24 +592,24 @@ const App = (() => {
       ${fresh ? `<div class="card start-card">
           <div class="start-title">במה את עומדת ב-14 הימים הקרובים?</div>
           <ol class="start-steps">
-            <li><b>1</b><span>בוחרת עד 3 אתגרים</span></li>
+            <li><b>1</b><span>בוחרת עד 3 הרגלים</span></li>
             <li><b>2</b><span>כל ערב מסמנת אם עמדת בהם</span></li>
             <li><b>3</b><span>מזמינה חברות שיעזרו לך לעמוד במילה שלך</span></li>
           </ol>
-          <button class="btn primary" onclick="App.openPick()">בוחרת אתגרים</button>
+          <button class="btn primary" onclick="App.openPick()">בוחרת הרגלים</button>
         </div>` : `${lateCards.length ? `<div class="section-title">עוד לא דיווחת על אתמול <small>אפשר עד ${Mila.RULES.GRACE_HOUR}:00</small></div>${lateCards.map(todayRow).join('')}` : ''}
       ${nowCards.length || !lateCards.length ? `<div class="section-title">ההרגלים שלי היום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}</small>` : ''}</div>
-      ${nowCards.length ? nowCards.map(todayRow).join('') : emptyState({ mood: 'sleepy', title: 'אין לך אתגר היום', text: 'האתגרים שבחרת עוד לא התחילו, או שכבר נגמרו.', actions: active.length < Mila.RULES.DAILY_CAP ? `<button class="btn primary" onclick="App.openPick()">בוחרת אתגר</button>` : '' })}` : ''}`}
+      ${nowCards.length ? nowCards.map(todayRow).join('') : emptyState({ mood: 'sleepy', title: 'אין לך הרגל היום', text: 'ההרגלים שבחרת עוד לא התחילו, או שכבר נגמרו.', actions: active.length < Mila.RULES.DAILY_CAP ? `<button class="btn primary" onclick="App.openPick()">בוחרת הרגל</button>` : '' })}` : ''}`}
       ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<button class="btn ghost mt" onclick="App.openPick()">${icon('plus', 20)} עוד הרגל</button>` : ''}
       ${typeof MilaCoach !== 'undefined' && MilaCoach.homeFood ? MilaCoach.homeFood() : ''}
       ${groupInvites().slice(0, 1).map(groupInviteCard).join('')}
       ${sharedWaiting.slice(0, 1).map(sharedInviteCard).join('')}
       ${rankAll.length ? `<div class="card tight my-ranks"><div class="card-title">${rankAll.length === 1 ? 'הקבוצה שלך' : 'הקבוצות שלך'}</div>${rankAll.map(({ c, ri }) => {
         const hasWord = active.some(k => Mila.inCircle(Mila.wordDef(k.defId), c.id));
-        const status = ri.place ? `מקום ${ri.place} מתוך ${ri.total}` : !hasWord ? 'אין לך אתגר כאן' : 'עוד לא בדירוג';
+        const status = ri.place ? `מקום ${ri.place} מתוך ${ri.total}` : !hasWord ? 'אין לך הרגל כאן' : 'עוד לא בטבלה';
         return `<div class="rk-row" onclick="App.go('circle',{id:'${c.id}'})"><span class="rk-name">${esc(c.name)}</span><span class="rk-status">${status}</span>${icon('chev', 16)}</div>`; }).join('')}</div>` : ''}
 
-      ${upcoming.length ? `<div class="section-title">אתגרים שמתחילים בקרוב</div>${upcoming.map(c => `<div class="word-row" onclick="App.go('word',{id:'${c.id}'})">${wordTile(c.def, 'sm')}<div class="body"><div class="name">${esc(c.def.title)}</div><div class="meta">מתחילה ${Mila.relDay(c.startDate)}</div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
+      ${upcoming.length ? `<div class="section-title">הרגלים שמתחילים בקרוב</div>${upcoming.map(c => `<div class="word-row" onclick="App.go('word',{id:'${c.id}'})">${wordTile(c.def, 'sm')}<div class="body"><div class="name">${esc(c.def.title)}</div><div class="meta">מתחילה ${Mila.relDay(c.startDate)}</div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
 
       ${digest.length ? `<div class="section-title">אצל החברות <small onclick="App.tab('circles')" style="cursor:pointer">הכול</small></div>
         <div class="card tight">${digest.map(e => `<div class="feed-item" onclick="App.go('circle',{id:'${e.circleId}'})">${avatar(e.actor, 36)}<div class="body"><div class="t">${feedText(e)}</div><div class="m">${esc(e.circle.name)} · ${timeAgo(e.createdAt)}</div></div></div>`).join('')}</div>` : ''}
@@ -628,7 +628,7 @@ const App = (() => {
     if (left === cards.length) return cards.length === 1 ? 'יש לך הרגל אחד היום' : `יש לך ${cards.length} הרגלים היום`;
     return left === 1 ? 'נשאר לדווח על אחד' : `נשאר לדווח על ${left}`;
   }
-  /* שורת אתגר: אייקון ושם בלבד. האייקון נצבע לפי מצב היום; תווית רק כשיש מה לומר (פספוס / יום חריג) */
+  /* שורת הרגל: אייקון ושם בלבד. האייקון נצבע לפי מצב היום; תווית רק כשיש מה לומר (פספוס / יום חריג) */
   function todayRow(x) {
     const st = x.outcome === 'success' ? 'done' : x.outcome === 'miss' ? 'miss' : x.outcome === 'excused' ? 'excused' : '';
     const meta = x.outcome === 'miss' ? `<span class="chip pink">פספוס</span>` : x.outcome === 'excused' ? '<span class="chip lav">יום חריג</span>' : '';
@@ -653,19 +653,19 @@ const App = (() => {
     const excusesLeft = Mila.RULES.MAX_EXCUSES_PER_ROUND - Mila.excusesUsed(o.commitmentId);
     sheet(`<div class="sheet-hero">${wordTile(o.def, 'lg')}<div class="sheet-title">${esc(o.def.title)}</div><div class="sheet-sub">${esc(o.def.rule)}</div>${o.localDate < Mila.today() ? `<div class="chip peach" style="margin-top:8px">איך היה אתמול?</div>` : ''}</div>
       <div class="outcome-btns">
-        <button class="btn primary" onclick="App.doReport('${o.id}','success')">${icon('check', 26)}עמדתי בזה<small>+1 נקודה</small></button>
+        <button class="btn primary" onclick="App.doReport('${o.id}','success')">${icon('check', 26)}עמדתי בזה<small>+1 יום התמדה</small></button>
         <button class="btn pink" onclick="App.confirmMiss('${o.id}')">${icon('x', 24)}פספסתי<small>הרצף מתאפס</small></button>
       </div>
       <button class="btn text mt" ${excusesLeft > 0 ? `onclick="App.excuseSheet('${o.id}')"` : 'disabled'}>${icon('minus', 16)} יום חריג ${excusesLeft > 0 ? `(נשארו ${excusesLeft})` : '(נגמרו)'}</button>
       ${sheetMore(o)}`);
   }
-  /* בתחתית גיליון הדיווח: להזמין חברה לאתגר הזה, ולפתוח את המסך המלא שלו */
+  /* בתחתית גיליון הדיווח: להזמין חברה להרגל הזה, ולפתוח את המסך המלא שלו */
   function sheetMore(o) {
     return `<div class="btn-row sheet-more"><button class="btn soft sm" onclick="App.closeSheet(); App.inviteFlow({ commitmentId: '${o.commitmentId}', kind: 'follow' })">${icon('users', 16)} להזמין חברה</button><button class="btn soft sm" onclick="App.closeSheet(); App.go('word',{id:'${o.commitmentId}'})">${icon('calendar', 16)} כל הפרטים</button></div>`;
   }
   function confirmMiss(id) {
     const o = Mila.decorate(Mila.getState().obligations[id]);
-    confirmSheet({ title: 'לא היום?', sub: 'הרצף של האתגר מתאפס. הנקודות שצברת נשארות. מחר שוב.', okText: 'כן, פספסתי', okClass: 'pink', onOk: () => doReport(id, 'miss') });
+    confirmSheet({ title: 'לא היום?', sub: 'הרצף של ההרגל מתאפס. ימי ההתמדה שצברת נשארים. מחר שוב.', okText: 'כן, פספסתי', okClass: 'pink', onOk: () => doReport(id, 'miss') });
   }
   function excuseSheet(id) {
     sheet(`<div class="sheet-title">יום חריג</div><div class="sheet-sub">לא נספר ולא שובר רצף. עד 2 בסבב.</div>
@@ -676,7 +676,7 @@ const App = (() => {
       // ״המהפך״ בענן: הדירוג מחושב בטלפון (לפני ואחרי), והשרת רק רושם את העקיפה
       const ob0 = Mila.getState().obligations[id]; const k0 = ob0 && Mila.commitment(ob0.commitmentId); const d0 = k0 && Mila.wordDef(k0.defId);
       const ranked = (cid) => Mila.leaderboard(cid).rows.filter(r => r.ranked).map(r => r.user.id);
-      const cids = isCloud() && outcome === 'success' && d0 ? Mila.defCircles(d0) : [];   // אתגר אישי נספר בכל הקבוצות שלי
+      const cids = isCloud() && outcome === 'success' && d0 ? Mila.defCircles(d0) : [];   // הרגל אישי נספר בכל הקבוצות שלי
       const befores = cids.map(ranked);
       const { obligation, duplicate } = await Store().report(id, outcome, { note });
       if (cids.length && !duplicate) {
@@ -698,8 +698,8 @@ const App = (() => {
       else if (outcome === 'success') {
         FX.buzz(14); FX.pop(row, 'fx-win'); FX.confettiAt(row, { n: 16 });
         FX.pop(document.querySelector('.stats-line span:nth-child(2) b'), 'fx-bump');
-        if (allDone) { setTimeout(() => { FX.confetti(innerWidth / 2, innerHeight * .3, { n: 42, power: 1.8 }); FX.buzz(30); }, 380); toast('כל האתגרים להיום. מושלם.', 'lime'); }
-        else toast('אמרת ועשית. +1 נקודה', 'lime');
+        if (allDone) { setTimeout(() => { FX.confetti(innerWidth / 2, innerHeight * .3, { n: 42, power: 1.8 }); FX.buzz(30); }, 380); toast('כל ההרגלים להיום. מושלם.', 'lime'); }
+        else toast('אמרת ועשית. +1 יום התמדה', 'lime');
       }
       else if (outcome === 'miss') { FX.pop(row, 'fx-shake'); toast('לא היום. מחר שוב.'); }
       else toast('יום חריג. הרצף נשאר.');
@@ -739,10 +739,10 @@ const App = (() => {
   SCREENS.wordNew = () => {
     if (!wiz) wiz = { step: 1, title: '', rule: '', icon: 'leaf', startDate: Mila.today(), circleId: null };
     const steps = `<div class="steps">${[1, 2].map(i => `<i class="${i <= wiz.step ? 'on' : ''}"></i>`).join('')}</div>`;
-    const header = topbar({ title: 'אתגר משלך', start: `<button class="icon-btn" aria-label="חזרה" onclick="App.wizHeadBack()">${icon('back', 24)}</button>`, back: false, end: `<button class="icon-btn" aria-label="סגירה" onclick="App.wizCancel()">${icon('x', 22)}</button>` });
+    const header = topbar({ title: 'הרגל משלך', start: `<button class="icon-btn" aria-label="חזרה" onclick="App.wizHeadBack()">${icon('back', 24)}</button>`, back: false, end: `<button class="icon-btn" aria-label="סגירה" onclick="App.wizCancel()">${icon('x', 22)}</button>` });
     if (wiz.step === 1) return `${header}${steps}
-      <div class="step-title">מה האתגר?</div><div class="step-sub">משהו שאפשר לסמן עליו וי בסוף כל יום.</div>
-      <div class="field"><label for="w-title">שם האתגר</label><input class="input" id="w-title" placeholder="למשל: 8,000 צעדים ביום" maxlength="60" value="${esc(wiz.title)}" oninput="App.wizSet('title', this.value)"></div>
+      <div class="step-title">מה ההרגל?</div><div class="step-sub">משהו שאפשר לסמן עליו וי בסוף כל יום.</div>
+      <div class="field"><label for="w-title">שם ההרגל</label><input class="input" id="w-title" placeholder="למשל: 8,000 צעדים ביום" maxlength="60" value="${esc(wiz.title)}" oninput="App.wizSet('title', this.value)"></div>
       <div class="field"><label for="w-rule">מה נחשב הצלחה?</label><textarea class="input" id="w-rule" placeholder="למשל: לפחות 8,000 צעדים עד חצות" maxlength="200" oninput="App.wizSet('rule', this.value)">${esc(wiz.rule)}</textarea></div>
       ${templateChips('wizTemplate', wiz.title)}
       <div class="field"><label>אייקון</label><div class="icon-picker">${Mila.WORD_ICONS.map(ic => `<span class="tile ${tileColorFor(wiz.title || ic)} ${wiz.icon === ic ? 'on' : ''}" aria-label="${ICON_HE[ic] || ic}" aria-pressed="${wiz.icon === ic}" onclick="App.wizSet('icon','${ic}'); App.refresh()">${icon(ic, 24)}</span>`).join('')}</div></div>
@@ -754,12 +754,12 @@ const App = (() => {
     const wd = [7, 14, 21, 30].includes(wiz.days) ? wiz.days : 14;
     const cap = Mila.capCheck(Mila.me().id, wiz.startDate, wd);
     return `${header}${steps}
-      <div class="step-title">מוכנה?</div><div class="step-sub">${wd} יום, מהיום. כל ערב מסמנת אם עמדת באתגר.</div>
+      <div class="step-title">מוכנה?</div><div class="step-sub">${wd} יום, מהיום. כל ערב מסמנת אם עמדת בהרגל.</div>
       <div class="card"><div style="display:flex;gap:12px;align-items:center">${wordTile({ title: wiz.title, icon: wiz.icon }, 'lg')}<div><div class="bold" style="font-size:1.15rem">${esc(wiz.title)}</div><div class="small muted">${esc(wiz.rule)}</div></div></div></div>
       <div class="field"><label>לכמה זמן?</label><div class="chips">${[[7, 'שבוע לנסות'], [14, '14 יום'], [21, '21 יום'], [30, 'חודש']].map(([d, l]) => `<button class="chip select ${wd === d ? 'on' : ''}" onclick="App.wizSet('days', ${d}); App.refresh()">${l}</button>`).join('')}</div></div>
       ${circles.length ? `<div class="field"><label>מי רואה?</label><div class="chips"><button class="chip select ${!wiz.private ? 'on' : ''}" onclick="App.wizSet('private', false); App.refresh()">${icon('users', 14)} החברות שלי</button><button class="chip select ${wiz.private ? 'on' : ''}" onclick="App.wizSet('private', true); App.refresh()">${icon('lock', 14)} רק אני</button></div></div>` : ''}
       <div class="field"><label for="w-reward">אם אצליח, אני…</label><input class="input" id="w-reward" maxlength="80" placeholder="למשל: קונה לעצמי משהו נחמד" value="${esc(wiz.reward || '')}" oninput="App.wizSet('reward', this.value)"><div class="hint">לא חובה.</div></div>
-      ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 אתגרים, וזה המקסימום. כשאחד מהם נגמר אפשר להתחיל את זה. שמרנו לך את הניסוח.</span></div>` : ''}
+      ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 הרגלים, וזה המקסימום. כשאחד מהם נגמר אפשר להתחיל את זה. שמרנו לך את הניסוח.</span></div>` : ''}
       <button class="btn primary mt" ${cap.ok ? '' : 'disabled'} onclick="App.wizCommit()">מתחילה</button>`;
   };
   function wizSet(k, v) { wiz[k] = v; Mila.getState().drafts.word = { ...wiz }; Mila.save(); }
@@ -770,9 +770,9 @@ const App = (() => {
       wiz.step = 2; render(); window.scrollTo({ top: 0 });
     } catch (e) { fail(e); }
   }
-  function validateStep1() { if (!wiz.title.trim()) throw { userMessage: 'איך קוראים לאתגר?' }; if (!wiz.rule.trim()) throw { userMessage: 'מה נחשב הצלחה?' }; }
+  function validateStep1() { if (!wiz.title.trim()) throw { userMessage: 'איך קוראים להרגל?' }; if (!wiz.rule.trim()) throw { userMessage: 'מה נחשב הצלחה?' }; }
   function wizPrev() { wiz.step = 1; render(); }
-  /* ״עוד סיבוב״: אותו אתגר שוב. מהספרייה → מסך הבחירה; אתגר משלה → האשף עם אותו ניסוח */
+  /* ״עוד סיבוב״: אותו הרגל שוב. מהספרייה → מסך הבחירה; הרגל משלה → האשף עם אותו ניסוח */
   function again(commitmentId) {
     const c = Mila.commitment(commitmentId); const def = c && Mila.wordDef(c.defId); if (!def) return;
     closeSheet(true);
@@ -795,7 +795,7 @@ const App = (() => {
   });
 
   /* ============================================================
-     S05b — ספריית האתגרים: בחירת עד 3 + ״אם אצליח, אני…״
+     S05b — ספריית ההרגלים: בחירת עד 3 + ״אם אצליח, אני…״
      ============================================================ */
   function freeSlots(startDate) {
     const me = Mila.me().id;
@@ -806,7 +806,7 @@ const App = (() => {
     const L = Mila.LIBRARY;
     const circles = Mila.myCircles();
     const startDate = Mila.today();
-    prefillIds = prefillIds.filter(id => !L.isSensitive(id) || Mila.isAdult());   // אתגר מהתחום שמגיל 18 לא נבחר מראש למי שהוא לא פתוח לה
+    prefillIds = prefillIds.filter(id => !L.isSensitive(id) || Mila.isAdult());   // הרגל מהתחום שמגיל 18 לא נבחר מראש למי שהוא לא פתוח לה
     return { step: 1, selected: prefillIds.filter(id => L.get(id)).slice(0, Mila.RULES.DAILY_CAP), open: (L.get(prefillIds.find(id => L.get(id))) || {}).cat || L.CATEGORIES[0].id, rewards: {}, startDate, circleId: opts.circleId || (circles.length === 1 ? circles[0].id : null), visibility: 'status', shareSensitive: false, newCircleName: `הקבוצה של ${(Mila.me().name || '').split(' ')[0]}`, exStart: Math.floor(Math.random() * 10) };
   }
   function openPick(prefillIds = [], opts = {}) { pick = newPick(prefillIds, opts); go('pick', {}, { replace: stack.length > 0 && current().name === 'pick' }); }
@@ -818,10 +818,10 @@ const App = (() => {
     const header = topbar({ title: 'אז במה את מתחילה?', start: `<button class="icon-btn" aria-label="חזרה" onclick="App.pickHeadBack()">${icon('back', 24)}</button>`, back: false, end: `<button class="icon-btn" aria-label="סגירה" onclick="App.pickCancel()">${icon('x', 22)}</button>` });
     if (pick.step === 2) return pickReview(header);
     if (free === 0 && !n) return `${header}
-      ${emptyState({ mood: 'happy', title: 'יש לך כבר 3 אתגרים', text: 'זה המקסימום, כדי שבאמת תעמדי בהם. כשאחד מהם נגמר אפשר לבחור חדש.', actions: `<button class="btn primary" onclick="App.pickCancel()">חזרה לאתגרים שלי</button>` })}`;
+      ${emptyState({ mood: 'happy', title: 'יש לך כבר 3 הרגלים', text: 'זה המקסימום, כדי שבאמת תעמדי בהם. כשאחד מהם נגמר אפשר לבחור חדש.', actions: `<button class="btn primary" onclick="App.pickCancel()">חזרה להרגלים שלי</button>` })}`;
     return `${header}
-      <div class="pick-head"><div class="step-sub" style="margin:0">בחרי עד 3 אתגרים ל-14 הימים הקרובים.</div><span class="chip ${n ? 'lime' : ''} lg">${n}/${Mila.RULES.DAILY_CAP}</span></div>
-      ${free === 0 ? `<div class="note warn">${icon('info', 18)}<span>כבר יש לך 3 אתגרים בימים האלה. אפשר להתחיל חדש כשאחד נגמר.</span></div>` : free < Mila.RULES.DAILY_CAP ? `<div class="tiny muted mb">יש לך כבר ${Mila.RULES.DAILY_CAP - free}. נשאר מקום ל${free === 1 ? 'אתגר אחד' : `-${free}`}.</div>` : ''}
+      <div class="pick-head"><div class="step-sub" style="margin:0">בחרי עד 3 הרגלים ל-14 הימים הקרובים.</div><span class="chip ${n ? 'lime' : ''} lg">${n}/${Mila.RULES.DAILY_CAP}</span></div>
+      ${free === 0 ? `<div class="note warn">${icon('info', 18)}<span>כבר יש לך 3 הרגלים בימים האלה. אפשר להתחיל חדש כשאחד נגמר.</span></div>` : free < Mila.RULES.DAILY_CAP ? `<div class="tiny muted mb">יש לך כבר ${Mila.RULES.DAILY_CAP - free}. נשאר מקום ל${free === 1 ? 'הרגל אחד' : `-${free}`}.</div>` : ''}
       ${(() => { const main = L.CATEGORIES.filter(c => c.id === 'food' || c.id === 'move'), rest = L.CATEGORIES.filter(c => c.id !== 'food' && c.id !== 'move'); const row = (cat) => {
         const locked = cat.sensitive && !Mila.isAdult();   // התחום שמגיל 18: נעול עד שנשאלה על תאריך הלידה
         const items = L.inCategory(cat.id); const open = !locked && pick.open === cat.id; const chosen = items.filter(ch => pick.selected.includes(ch.id)).length;
@@ -832,10 +832,10 @@ const App = (() => {
       }; return main.map(row).join('') + (rest.length ? `<details class="pick-more" ${rest.some(c => c.id === pick.open || L.inCategory(c.id).some(ch => pick.selected.includes(ch.id))) ? 'open' : ''}><summary class="small muted">תחומים נוספים</summary>${rest.map(row).join('')}</details>` : ''); })()}
       <div class="pick-bar"><span class="small">${n === 0 ? '0 מתוך 3 נבחרו' : n === 1 ? 'אחד מתוך 3 נבחר' : `${n} מתוך 3 נבחרו`}</span>${n ? `<button class="btn text xs" onclick="App.pickClear()">ניקוי בחירה</button>` : ''}</div>
       <button class="btn primary" ${n ? '' : 'disabled'} onclick="App.pickNext()">בחרתי. מה הלאה?</button>
-      <button class="btn text mt" onclick="App.pickCustom()">${icon('plus', 16)} לא מצאת? צרי אתגר משלך</button>`;
+      <button class="btn text mt" onclick="App.pickCustom()">${icon('plus', 16)} לא מצאת? צרי הרגל משלך</button>`;
   };
   const REWARD_EXAMPLES = ['למשל: אוכלת את השוקולד שהחבאתי מהילדים', 'למשל: ערב שלם שאף אחד לא קורא לי אמא', 'למשל: קונה את השמלה שאין לי לאן ללבוש', 'למשל: ישנה עד 10 בשבת, ומישהו אחר קם לילדים', 'למשל: אמבטיה. עם דלת נעולה.', 'למשל: יוצאת מקבוצת הוואטסאפ של הגן', 'למשל: מספרת לכולן. פעמיים.', 'למשל: מזמינה סושי ולא מתחלקת', 'למשל: כוס יין ושעה שאף אחד לא מדבר איתי', 'למשל: מסאז׳, ומישהו אחר משלם'];
-  const rewardExample = (id, i) => REWARD_EXAMPLES[((pick.exStart || 0) + i) % REWARD_EXAMPLES.length]; // כל אתגר דוגמה אחרת, ומשתנה בכל פתיחה
+  const rewardExample = (id, i) => REWARD_EXAMPLES[((pick.exStart || 0) + i) % REWARD_EXAMPLES.length]; // כל הרגל דוגמה אחרת, ומשתנה בכל פתיחה
   function pickReview(header) {
     const L = Mila.LIBRARY;
     const circles = Mila.myCircles();
@@ -845,11 +845,11 @@ const App = (() => {
     const opts = [[Mila.today(), 'היום'], [Mila.addDays(Mila.today(), 1), 'מחר']];
     const ro = pick.rewardOpen || {};
     // מי רואה: שורה אחת קומפקטית, הבחירה עצמה נפתחת בגיליון
-    const who = !pick.circleId ? { t: 'רק אני', m: 'בלי קבוצה. בלי דירוג.', tile: `<span class="tile sm gray">${icon('lock', 18)}</span>` }
+    const who = !pick.circleId ? { t: 'רק אני', m: 'בלי קבוצה. בלי טבלה.', tile: `<span class="tile sm gray">${icon('lock', 18)}</span>` }
       : pick.circleId === '__new__' ? { t: circle.name, m: 'קבוצה חדשה. מיד אחר כך מזמינה חברות.', tile: `<span class="tile sm pink">${icon('users', 18)}</span>` }
-      : { t: circle.name, m: `${Mila.circleMembers(circle.id).length} חברות · נכנסת לדירוג`, tile: circleTile(circle, 'sm') };
+      : { t: circle.name, m: `${Mila.circleMembers(circle.id).length} חברות · נכנסת לטבלת ההתמדה`, tile: circleTile(circle, 'sm') };
     return `${header}
-      <div class="step-title">מוכנה?</div><div class="step-sub">14 ימים. כל ערב מסמנת אם עמדת באתגר.</div>
+      <div class="step-title">מוכנה?</div><div class="step-sub">14 ימים. כל ערב מסמנת אם עמדת בהרגל.</div>
       <div class="card tight pr-list">${pick.selected.map((id, i) => { const ch = L.get(id); const r = (pick.rewards[id] || '').trim(); return `<div class="pr-item">
         <div class="pr-row">${wordTile(ch, 'sm')}<div class="pr-t">${esc(ch.title)}</div><button class="icon-btn" aria-label="הסרה" onclick="App.pickToggle('${id}')">${icon('x', 16)}</button></div>
         ${ro[id] ? `<input class="input pr-input" id="rw-${id}" maxlength="80" placeholder="${rewardExample(id, i)}" value="${esc(pick.rewards[id] || '')}" oninput="App.pickReward('${id}', this.value)" onblur="App.pickRewardDone('${id}')">`
@@ -860,8 +860,8 @@ const App = (() => {
         <div class="choice on clickable" onclick="App.pickWhoSheet()"><div class="body"><div class="t">${esc(who.t)}</div><div class="m">${who.m}</div></div><span class="pr-change">שינוי</span>${who.tile}</div>
         ${pick.circleId === '__new__' ? `<div class="field" style="margin:8px 0 0"><label>איך קוראים לקבוצה?</label><input class="input" maxlength="50" value="${esc(pick.newCircleName)}" oninput="App.pickNewName(this.value)"></div>` : ''}
       </div>
-      ${circle && sensitive.length ? `<div class="checkbox-row ${pick.shareSensitive ? 'on' : ''}" onclick="App.pickSet('shareSensitive', ${!pick.shareSensitive})"><span class="box">${pick.shareSensitive ? icon('check', 16) : ''}</span><span>לשתף גם ${sensitive.length === 1 ? 'את האתגר הפרטי' : 'את האתגרים הפרטיים'} (זוגיות) עם ${esc(circle.name)}. בלי זה הם נשארים רק אצלך.</span></div>` : ''}
-      ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>3 אתגרים כבר רצים בימים האלה.${cap.nextFree ? ` פנוי מ-${Mila.fmtDate(cap.nextFree)}.` : ''}</span></div>` : ''}
+      ${circle && sensitive.length ? `<div class="checkbox-row ${pick.shareSensitive ? 'on' : ''}" onclick="App.pickSet('shareSensitive', ${!pick.shareSensitive})"><span class="box">${pick.shareSensitive ? icon('check', 16) : ''}</span><span>לשתף גם ${sensitive.length === 1 ? 'את ההרגל הפרטי' : 'את ההרגלים הפרטיים'} (זוגיות) עם ${esc(circle.name)}. בלי זה הם נשארים רק אצלך.</span></div>` : ''}
+      ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>3 הרגלים כבר רצים בימים האלה.${cap.nextFree ? ` פנוי מ-${Mila.fmtDate(cap.nextFree)}.` : ''}</span></div>` : ''}
       <button class="btn primary mt-lg" ${cap.ok && pick.selected.length ? '' : 'disabled'} ${busy ? 'disabled' : ''} onclick="App.pickCommit()">${busy ? 'רגע…' : 'מתחילה'}</button>`;
   }
   function pickRewardOpen(id) { pick.rewardOpen = { ...(pick.rewardOpen || {}), [id]: true }; render(); const el = document.getElementById('rw-' + id); if (el) el.focus(); }
@@ -870,8 +870,8 @@ const App = (() => {
     const circles = Mila.myCircles();
     const opt = (val, t, m, tile) => { const on = (pick.circleId || null) === val; return `<div class="choice ${on ? 'on' : ''}" onclick="App.pickSet('circleId', ${val === null ? 'null' : `'${val}'`})"><span class="radio">${on ? icon('check', 14) : ''}</span><div class="body"><div class="t">${t}</div><div class="m">${m}</div></div>${tile}</div>`; };
     sheet(`<div class="sheet-title">מי רואה?</div><div class="sheet-sub">אפשר לשנות גם אחר כך.</div>
-      ${opt(null, 'רק אני', 'בלי קבוצה. בלי דירוג.', `<span class="tile sm gray">${icon('lock', 18)}</span>`)}
-      ${circles.map(c => opt(c.id, esc(c.name), `${Mila.circleMembers(c.id).length} חברות · נכנסת לדירוג`, circleTile(c, 'sm'))).join('')}
+      ${opt(null, 'רק אני', 'בלי קבוצה. בלי טבלה.', `<span class="tile sm gray">${icon('lock', 18)}</span>`)}
+      ${circles.map(c => opt(c.id, esc(c.name), `${Mila.circleMembers(c.id).length} חברות · נכנסת לטבלת ההתמדה`, circleTile(c, 'sm'))).join('')}
       ${opt('__new__', circles.length ? 'קבוצה חדשה עם חברות' : 'עם חברות', 'פותחת קבוצה, ומיד אחר כך מזמינה חברות', `<span class="tile sm pink">${icon('users', 18)}</span>`)}`);
   }
   function pickCat(id) {
@@ -885,10 +885,10 @@ const App = (() => {
     ageAfter = after || null;
     const u = Mila.me();
     if (u.adult === false && u.adultFrom) {
-      return sheet(`<div class="sheet-hero">${moodFace('sleepy', 72)}<div class="sheet-title">התחום הזה ייפתח לך ב-<bdi>${u.adultFrom.split('-').reverse().map(Number).join('.')}</bdi></div><div class="sheet-sub">הוא מיועד לגיל 18 ומעלה. עד אז מחכים לך עשרות אתגרים אחרים.</div></div>
-        <button class="btn primary" onclick="App.closeSheet()">חזרה לאתגרים</button>`);
+      return sheet(`<div class="sheet-hero">${moodFace('sleepy', 72)}<div class="sheet-title">התחום הזה ייפתח לך ב-<bdi>${u.adultFrom.split('-').reverse().map(Number).join('.')}</bdi></div><div class="sheet-sub">הוא מיועד לגיל 18 ומעלה. עד אז מחכים לך עשרות הרגלים אחרים.</div></div>
+        <button class="btn primary" onclick="App.closeSheet()">חזרה להרגלים</button>`);
     }
-    sheet(`<div class="sheet-hero">${moodFace('wink', 72)}<div class="sheet-title">התחום הזה מגיל 18</div><div class="sheet-sub">יש כאן אתגרים על זוגיות ואינטימיות, שלא מתאימים למי שעוד לא בת 18.</div></div>
+    sheet(`<div class="sheet-hero">${moodFace('wink', 72)}<div class="sheet-title">התחום הזה מגיל 18</div><div class="sheet-sub">יש כאן הרגלים על זוגיות ואינטימיות, שלא מתאימים למי שעוד לא בת 18.</div></div>
       <div class="field"><label for="age-bd">מה תאריך הלידה שלך?</label><input class="input ltr" id="age-bd" type="date" min="1900-01-01" max="${Mila.today()}" autocomplete="bday"></div>
       <div class="tiny muted">תאריך הלידה עצמו לא נשמר אצלנו. נשמר רק שהתחום פתוח לך, או מתי הוא ייפתח.</div>
       <div class="btn-row mt"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="App.ageSubmit()">המשך</button></div>`);
@@ -906,7 +906,7 @@ const App = (() => {
     if (Mila.LIBRARY.isSensitive(id) && !Mila.isAdult()) return ageSheet(() => pickToggle(id));
     const i = pick.selected.indexOf(id);
     if (i >= 0) pick.selected.splice(i, 1);
-    else { if (pick.selected.length >= freeSlots(pick.startDate)) return toast(freeSlots(pick.startDate) === 0 ? 'אין מקום פנוי בימים האלה.' : 'אפשר עד 3 אתגרים. כדי להוסיף, עצרי קודם אחד.'); pick.selected.push(id); }
+    else { if (pick.selected.length >= freeSlots(pick.startDate)) return toast(freeSlots(pick.startDate) === 0 ? 'אין מקום פנוי בימים האלה.' : 'אפשר עד 3 הרגלים. כדי להוסיף, עצרי קודם אחד.'); pick.selected.push(id); }
     if (pick.step === 2 && !pick.selected.length) pick.step = 1;
     render();
   }
@@ -919,7 +919,7 @@ const App = (() => {
     sheet(`<div class="sheet-hero tomorrow-sheet"><div class="tm-logo">${liveLogo(64)}</div><div class="sheet-title">די, יפה שלי 😏</div><div class="sheet-sub">את יודעת שמחר לא יקרה.</div></div>
       <button class="btn primary" onclick="App.pickSet('startDate','${Mila.today()}'); App.closeSheet()">תתחילי מהיום</button>`);
   }
-  function pickNext() { if (!pick.selected.length) return toast('בחרי אתגר אחד לפחות.'); pick.step = 2; render(); window.scrollTo({ top: 0 }); }
+  function pickNext() { if (!pick.selected.length) return toast('בחרי הרגל אחד לפחות.'); pick.step = 2; render(); window.scrollTo({ top: 0 }); }
   function pickBack() { pick.step = 1; render(); }
   function pickHeadBack() { if (pick && pick.step === 2) pickBack(); else pickCancel(); }
   function popAll(name, fallback = 'today') { while (stack.length && current().name === name) stack.pop(); if (!stack.length) stack = [{ name: fallback, params: {} }]; render(); }
@@ -943,12 +943,12 @@ const App = (() => {
       busy = false; pick = null;
       stack = [{ name: 'today', params: {} }];
       render();
-      stamp(created.length === 1 ? 'נתתי מילה.' : `${created.length} אתגרים. נתתי מילה.`);
+      stamp(created.length === 1 ? 'נתתי מילה.' : `${created.length} הרגלים. נתתי מילה.`);
       if (newCircleId) setTimeout(() => inviteFlow({ circleId: newCircleId, created: true }), 1700); // ישר להזמנת החברות
       else afterFirstCommit();
     } catch (e) {
       busy = false; render();
-      if (created.length && pick) toast(`${created.length === 1 ? 'אתגר אחד נשמר' : `${created.length} אתגרים נשמרו`}. ${e.userMessage || 'השאר לא. נסי שוב.'}`); else fail(e);
+      if (created.length && pick) toast(`${created.length === 1 ? 'הרגל אחד נשמר' : `${created.length} הרגלים נשמרו`}. ${e.userMessage || 'השאר לא. נסי שוב.'}`); else fail(e);
     }
   }
 
@@ -957,11 +957,11 @@ const App = (() => {
      ============================================================ */
   SCREENS.word = ({ id, fresh }) => {
     const c = Mila.commitment(id);
-    if (!c) return `${topbar({ title: 'אתגר' })}${emptyState({ mood: 'oops', title: 'האתגר הזה כבר לא כאן', text: 'אולי הוא נמחק, או שהקישור ישן.', actions: backBtn(), card: false })}`;
+    if (!c) return `${topbar({ title: 'הרגל' })}${emptyState({ mood: 'oops', title: 'ההרגל הזה כבר לא כאן', text: 'אולי הוא נמחק, או שהקישור ישן.', actions: backBtn(), card: false })}`;
     const def = Mila.wordDef(c.defId);
     const st = Mila.commitmentStats(id);
     const circle = def.kind === 'group' && def.circleId ? Mila.getState().circles[def.circleId] : null;
-    // אתגר אישי: החברות בכל הקבוצות שלי רואות אותו, אלא אם הוא פרטי
+    // הרגל אישי: החברות בכל הקבוצות שלי רואות אותו, אלא אם הוא פרטי
     const seenBy = def.kind === 'group' ? (circle ? esc(circle.name) : 'רק אני') : def.visibility === 'private' ? 'רק אני' : Mila.defCircles(def).length ? 'החברות בקבוצות שלי' : 'רק אני, עד שתהיה לי קבוצה';
     const todayOb = Mila.obligationsOf(id).find(o => o.localDate === Mila.today());
     const obs = Mila.obligationsOf(id).filter(o => o.status !== 'cancelled');
@@ -969,7 +969,7 @@ const App = (() => {
     const mine = c.userId === Mila.me().id;
     return `${topbar({ title: '', end: mine ? `<button class="icon-btn" aria-label="עוד" onclick="App.wordMenu('${id}')">${icon('more', 22)}</button>` : '' })}
       <div class="sheet-hero" style="margin-top:-6px">${wordTile(def, 'lg')}<div class="sheet-title">${esc(def.title)}</div><div class="sheet-sub" style="margin-bottom:6px">${esc(def.rule)}</div>
-        <div class="chips">${def.kind === 'group' ? `<span class="chip lav">${icon('users', 13)} אתגר משותף</span>` : `<span class="chip">${icon('user', 13)} אישי</span>`}${circle ? `<span class="chip outline" onclick="App.go('circle',{id:'${circle.id}'})">${esc(circle.name)}</span>` : def.kind !== 'group' && def.visibility === 'private' ? '<span class="chip outline">רק אני</span>' : ''}${c.status !== 'active' ? `<span class="chip outline">${c.status === 'completed' ? 'נגמר' : 'נעצר'}</span>` : ''}</div></div>
+        <div class="chips">${def.kind === 'group' ? `<span class="chip lav">${icon('users', 13)} הרגל משותף</span>` : `<span class="chip">${icon('user', 13)} אישי</span>`}${circle ? `<span class="chip outline" onclick="App.go('circle',{id:'${circle.id}'})">${esc(circle.name)}</span>` : def.kind !== 'group' && def.visibility === 'private' ? '<span class="chip outline">רק אני</span>' : ''}${c.status !== 'active' ? `<span class="chip outline">${c.status === 'completed' ? 'נגמר' : 'נעצר'}</span>` : ''}</div></div>
       ${fresh ? `<div class="note lime">${icon('sparkle', 18)}<span>מתחיל ${Mila.relDay(c.startDate)}. דיווח עד ${Mila.RULES.GRACE_HOUR}:00 למחרת.</span></div>` : ''}
       <div class="stat-grid mb"><div class="stat lime"><div class="n">${st.success}</div><div class="l">עמדתי</div></div><div class="stat pink"><div class="n">${st.miss}</div><div class="l">פספסתי</div></div><div class="stat lav"><div class="n">${st.current}${icon('flame', 18)}</div><div class="l">ברצף</div></div></div>
       ${c.reward ? `<div class="card tight pastel-lav"><div class="tiny muted">${mine ? 'אם אצליח, אני…' : `${esc(Mila.user(c.userId).name)} הבטיחה לעצמה`}</div><div class="bold">${esc(c.reward)}</div></div>` : ''}
@@ -989,11 +989,11 @@ const App = (() => {
   function wordMenu(id) {
     const c = Mila.commitment(id); const def = Mila.wordDef(c.defId);
     sheet(`<div class="sheet-title">${esc(def.title)}</div>
-      ${c.status === 'active' ? `<div class="list-row clickable" onclick="App.endWord('${id}')"><span class="tile sm pink">${icon('x', 18)}</span><div class="body"><div class="t">לעצור את האתגר</div><div class="m">הנקודות שצברת נשארות</div></div></div>` : ''}
-      ${c.status !== 'active' ? `<div class="list-row clickable" onclick="App.again('${c.id}')"><span class="tile sm lime">${icon('repeat', 18)}</span><div class="body"><div class="t">עוד סיבוב</div><div class="m">אותו אתגר, 14 ימים חדשים</div></div></div>` : ''}`);
+      ${c.status === 'active' ? `<div class="list-row clickable" onclick="App.endWord('${id}')"><span class="tile sm pink">${icon('x', 18)}</span><div class="body"><div class="t">לעצור את ההרגל</div><div class="m">ימי ההתמדה שצברת נשארים</div></div></div>` : ''}
+      ${c.status !== 'active' ? `<div class="list-row clickable" onclick="App.again('${c.id}')"><span class="tile sm lime">${icon('repeat', 18)}</span><div class="body"><div class="t">עוד סיבוב</div><div class="m">אותו הרגל, 14 ימים חדשים</div></div></div>` : ''}`);
   }
   function endWord(id) {
-    confirmSheet({ title: 'לעצור את האתגר?', sub: 'הנקודות שצברת נשארות. אפשר להתחיל אותו שוב מתי שתרצי.', okText: 'לעצור', okClass: 'pink', onOk: async () => { await Store().endCommitment(id); closeSheet(true); toast('נעצר.'); render(); } });
+    confirmSheet({ title: 'לעצור את ההרגל?', sub: 'ימי ההתמדה שצברת נשארים. אפשר להתחיל אותו שוב מתי שתרצי.', okText: 'לעצור', okClass: 'pink', onOk: async () => { await Store().endCommitment(id); closeSheet(true); toast('נעצר.'); render(); } });
   }
 
   /* ============================================================
@@ -1006,10 +1006,10 @@ const App = (() => {
     const line = rate === null ? 'לא היו ימים לספור.' : rate >= 0.85 ? 'כמעט בלי לפספס.' : rate >= 0.6 ? 'רוב הימים עמדת.' : 'סבב קשה. מה שעמדת בו נשאר.';
     return `${topbar({ title: 'סיכום', back: true })}
       <div class="sheet-hero">${wordTile(s.def, 'lg')}<div class="sheet-title">${rate !== null && s.stats.miss === 0 && s.stats.success >= (s.stats.length || 14) ? 'מילה בסלע.' : 'אמרת ועשית.'}</div><div class="sheet-sub">${esc(s.def.title)} · ${s.stats.length || 14} יום</div></div>
-      <div class="card balance-card pastel-lime"><div class="label">נקודות בסבב</div><div class="amount">${icon('star', 34)}<span class="num">${s.earned}</span><span class="cur">נק׳</span></div><div class="note" style="display:inline-flex;margin:8px 0 0">${line}</div></div>
+      <div class="card balance-card pastel-lime"><div class="label">ימי התמדה בסבב</div><div class="amount">${icon('star', 34)}<span class="num">${s.earned}</span><span class="cur">ימים</span></div><div class="note" style="display:inline-flex;margin:8px 0 0">${line}</div></div>
       <div class="stat-grid mb"><div class="stat lime"><div class="n">${s.stats.success}</div><div class="l">עמדתי</div></div><div class="stat pink"><div class="n">${s.stats.miss}</div><div class="l">פספסתי</div></div><div class="stat lav"><div class="n">${s.stats.excused}</div><div class="l">ימים חריגים</div></div></div>
       <div class="card"><div class="card-title">יום אחרי יום <span class="link">${s.stats.rate !== null ? pct(s.stats.rate) : ''}</span></div>${days14(id)}<div class="kv mt"><span class="k">${icon('flame', 18)} הרצף הכי ארוך</span><span class="v">${s.stats.best} ימים</span></div></div>
-      ${s.circle ? `<div class="card tight clickable" onclick="App.go('circle',{id:'${s.circle.id}'})"><div class="list-row">${circleTile(s.circle, 'sm')}<div class="body"><div class="t">${esc(s.circle.name)}</div><div class="m">מי מובילה?</div></div>${icon('chev', 18)}</div></div>` : ''}
+      ${s.circle ? `<div class="card tight clickable" onclick="App.go('circle',{id:'${s.circle.id}'})"><div class="list-row">${circleTile(s.circle, 'sm')}<div class="body"><div class="t">${esc(s.circle.name)}</div><div class="m">מי מתמידה?</div></div>${icon('chev', 18)}</div></div>` : ''}
       <button class="btn primary" onclick="App.again('${id}')">${icon('repeat', 20)} עוד סיבוב?</button>
       <button class="btn text mt" onclick="App.tab('today')">לא עכשיו</button>`;
   };
@@ -1027,9 +1027,9 @@ const App = (() => {
         const words = Object.values(S.wordDefs).filter(d => Mila.inCircle(d, c.id) && d.status !== 'cancelled' && (d.kind === 'group' ? (d.endDate || '9999') >= Mila.today() : d.visibility !== 'private' && Object.values(S.commitments).some(k => k.defId === d.id && k.status === 'active'))).length;
         const ri = Mila.rankInsight(c.id); const rd = Mila.circleRound(c.id);
         return `<div class="row-card" onclick="App.go('circle',{id:'${c.id}'})">${avatarStack(members, 34, 3)}<div class="body"><div class="t">${esc(c.name)}</div><div class="m">${ri && ri.place ? `מקום ${ri.place} מתוך ${ri.total} · ` : ''}יום ${rd.dayIndex}${Mila.isAdmin(c.id) ? ' · את מנהלת' : ''}</div></div>${icon('chev', 20)}</div>`;
-      }).join('') : emptyState({ mood: 'wink', title: 'עם חברות קל יותר לעמוד במילה', text: 'פותחת קבוצה ומזמינה חברות. כל אחת בוחרת אתגרים משלה, ורואות יחד מי מתמידה.', actions: `<button class="btn primary" onclick="App.go('circleNew')">פותחת קבוצה</button><button class="btn ghost" onclick="App.joinByCodeSheet()">יש לי קוד מחברה</button>` })}
+      }).join('') : emptyState({ mood: 'wink', title: 'עם חברות קל יותר לעמוד במילה', text: 'פותחת קבוצה ומזמינה חברות. כל אחת בוחרת הרגלים משלה, ורואות יחד מי מתמידה.', actions: `<button class="btn primary" onclick="App.go('circleNew')">פותחת קבוצה</button><button class="btn ghost" onclick="App.joinByCodeSheet()">יש לי קוד מחברה</button>` })}
 
-      ${proposals.length ? `<div class="section-title">אתגרים שמחכים לך</div>${proposals.map(({ d, c }) => `<div class="word-row" onclick="App.go('groupWord',{id:'${d.id}'})">${wordTile(d)}<div class="body"><div class="name">${esc(d.title)}</div><div class="meta"><span class="chip outline">${esc(c.name)}</span><span class="chip lav">${Mila.adopters(d.id).length} בפנים</span></div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
+      ${proposals.length ? `<div class="section-title">הרגלים שמחכים לך</div>${proposals.map(({ d, c }) => `<div class="word-row" onclick="App.go('groupWord',{id:'${d.id}'})">${wordTile(d)}<div class="body"><div class="name">${esc(d.title)}</div><div class="meta"><span class="chip outline">${esc(c.name)}</span><span class="chip lav">${Mila.adopters(d.id).length} בפנים</span></div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
 `;
   };
   function circleAddSheet() {
@@ -1102,7 +1102,7 @@ const App = (() => {
       <div class="field"><label for="cw-name">שם הקבוצה</label><input class="input" id="cw-name" placeholder="למשל: הבנות מהמשרד" maxlength="50" value="${esc(cwiz.name)}" oninput="App.cwSet('name', this.value)" onkeydown="if(event.key==='Enter')App.cwCreate()"></div>
       <div class="hint">אפשר לשנות אחר כך בניהול הקבוצה.</div>
       ${seats([Mila.me(), ...friends.filter(u => (cwiz.friends || []).includes(u.id))])}
-      <div class="tiny muted">עד ${cwiz.maxMembers} חברות בקבוצה. כל אחת בוחרת אתגרים משלה.</div>
+      <div class="tiny muted">עד ${cwiz.maxMembers} חברות בקבוצה. כל אחת בוחרת הרגלים משלה.</div>
       ${friends.length ? `<div class="section-title">מי בקבוצה? <small>חברות שכבר איתך במילה</small></div>
         ${friends.map(u => friendRow(u, (cwiz.friends || []).includes(u.id), `App.cwFriend('${u.id}')`)).join('')}
         <div class="tiny muted mt">הן יקבלו הזמנה בתוך האפליקציה. חברות חדשות מזמינים אחר כך עם קישור.</div>` : ''}
@@ -1139,7 +1139,7 @@ const App = (() => {
     const round = Mila.circleRound(id);
     const left = Math.max(0, Mila.RULES.ROUND_DAYS - round.dayIndex);
     const today = Mila.today();
-    // מי עשתה מה היום: לכל חברה, האתגרים שלה בקבוצה הזו ומה דיווחה
+    // מי עשתה מה היום: לכל חברה, ההרגלים שלה בקבוצה הזו ומה דיווחה
     const todayObs = Object.values(S.obligations).filter(o => o.localDate === today && o.status !== 'cancelled');
     const itemsOf = (uid) => todayObs.filter(o => o.userId === uid).map(o => { const k = Mila.commitment(o.commitmentId); const d = k && Mila.wordDef(k.defId); return d && Mila.inCircle(d, id) ? { o, d } : null; }).filter(Boolean);
     const stateOf = (o) => o.outcome === 'success' ? ['done', 'עמדה'] : o.outcome === 'miss' ? ['miss', 'פספסה'] : o.outcome === 'excused' ? ['skip', 'יום חריג'] : ['wait', 'עוד לא דיווחה'];
@@ -1172,28 +1172,28 @@ const App = (() => {
         const loved = cheered(o.id);
         return `<button class="tg-item ${cls} ${loved ? 'loved' : ''}" ${loved ? 'disabled' : ''} aria-label="${esc(d.title)}: ${txt}. ${loved ? 'פירגנת' : `לפרגן ל${esc(u.name)}`}" onclick="App.cheer('${id}','${u.id}','${o.id}')">${mark(o)}${title}${o.outcome === 'miss' ? `<span class="tg-s">${txt}</span>` : ''}<span class="tg-a">${icon('heart', 16)}</span></button>`;
       }).join('')
-        : `<div class="tg-none">${mine ? `עוד אין לך אתגר. <a href="#" onclick="event.preventDefault(); App.openPick([], { circleId: '${id}' })">לבחור</a>` : 'עוד אין לה אתגר'}</div>`;
-      // הפרצוף קטן ויושב ליד השם, כדי שהשורות של האתגרים יקבלו את כל הרוחב
+        : `<div class="tg-none">${mine ? `עוד אין לך הרגל. <a href="#" onclick="event.preventDefault(); App.openPick([], { circleId: '${id}' })">לבחור</a>` : 'עוד אין לה הרגל'}</div>`;
+      // הפרצוף קטן ויושב ליד השם, כדי שהשורות של ההרגלים יקבלו את כל הרוחב
       return `<div class="tg-row ${mine ? 'me' : ''}"><div class="tg-body"><div class="tg-name"><span class="tg-who">${avatar(u, 22, items.length && doneN === items.length ? 'happy' : '')}${mine ? 'את' : esc(u.name)}</span>${items.length ? `<span class="tg-sum">${doneN} מתוך ${items.length}</span>` : ''}</div>${list}</div></div>`;
     }).join('');
     // דירוג פשוט
     const { rows } = Mila.leaderboard(id);
     const ranked = rows.filter(r => r.ranked);
     const rankHtml = ranked.length ? ranked.map(r => `<div class="rk2 ${r.user.id === meId ? 'me' : ''}"><span class="rk2-p ${r.place === 1 ? 'first' : ''}">${r.place}</span><span class="rk2-n">${r.user.id === meId ? 'את' : esc(r.user.name)}</span><span class="rk2-pts">${r.success} נק׳</span><span class="rk2-v">${Math.round(r.rate * 100)}%</span></div>`).join('')
-      : `<div class="tiny muted">הדירוג מתחיל אחרי ${Mila.RULES.MIN_RANKED_EVENTS} דיווחים של כל אחת.</div>`;
-    // אתגר משותף שמחכה לי
+      : `<div class="tiny muted">טבלת ההתמדה מתחילה אחרי ${Mila.RULES.MIN_RANKED_EVENTS} דיווחים של כל אחת.</div>`;
+    // הרגל משותף שמחכה לי
     const groupWords = Object.values(S.wordDefs).filter(d => d.circleId === id && d.kind === 'group' && d.status !== 'cancelled' && (d.endDate || '9999') >= today);
-    const waiting = groupWords.filter(d => !Mila.myAdoption(d.id) && (Mila.adopters(d.id).length > 0 || d.ownerId === meId));   // אתגר שכולן עזבו לא מוצע יותר
+    const waiting = groupWords.filter(d => !Mila.myAdoption(d.id) && (Mila.adopters(d.id).length > 0 || d.ownerId === meId));   // הרגל שכולן עזבו לא מוצע יותר
     const waitHtml = waiting.slice(0, 2).map(sharedInviteCard).join('');
     const feed = Mila.feed(id, 30).filter(e => !(e.type === 'encouragement' && e.payload && e.payload.obligationId)).slice(0, 6);   // לב על יום מסוים נשאר בין שתיהן, לא ממלא את העדכונים
     return `${topbar({ title: c.name, subtitle: left === 0 ? `יום ${round.dayIndex} · היום האחרון` : `יום ${round.dayIndex} · נשארו ${left} ימים`, end: `<button class="icon-btn lime" aria-label="להזמין חברות" onclick="App.inviteFlow({ circleId: '${id}' })">${icon('plus', 20)}</button><button class="icon-btn" aria-label="עוד" onclick="App.circleMenu('${id}')">${icon('more', 22)}</button>` })}
       ${waitHtml}
       <div class="section-title">היום בקבוצה</div>
       <div class="card tight tg-card">${todayRows}</div>
-      <div class="section-title">מי מובילה?</div>
+      <div class="section-title">מי מתמידה?</div>
       <div class="card tight">${rankHtml}</div>
       ${feed.length ? `<div class="section-title">מה קרה לאחרונה</div><div class="card tight">${feed.map(e => `<div class="feed-item">${avatar(e.actor, 32)}<div class="body"><div class="t">${feedText(e)}</div><div class="m">${timeAgo(e.createdAt)}</div></div></div>`).join('')}</div>` : ''}
-      <div class="btn-row mt"><button class="btn soft" onclick="App.inviteFlow({ circleId: '${id}' })">${icon('plus', 18)} להזמין חברות</button>${(c.whoCanPropose === 'all' || Mila.isAdmin(id)) ? `<button class="btn soft" onclick="App.openGroupWizard('${id}')">${icon('users', 18)} אתגר משותף</button>` : ''}</div>
+      <div class="btn-row mt"><button class="btn soft" onclick="App.inviteFlow({ circleId: '${id}' })">${icon('plus', 18)} להזמין חברות</button>${(c.whoCanPropose === 'all' || Mila.isAdmin(id)) ? `<button class="btn soft" onclick="App.openGroupWizard('${id}')">${icon('users', 18)} הרגל משותף</button>` : ''}</div>
     `;
   };
 
@@ -1207,7 +1207,7 @@ const App = (() => {
         case 'day_excused': return `<b>יום חריג</b> שלך: ${t}`;
         case 'overtake': { const p = Mila.user(e.payload.passedUserId); return `<b>עקפת</b> את ${p ? esc(p.name) : 'חברה'} ${icon('trophy', 14)}`; }
         case 'streak': return `<b>${e.payload.streak} ימים ברצף</b> שלך: ${t} ${icon('flame', 14)}`;
-        case 'group_word_proposed': return `<b>פתחת</b> אתגר משותף: ${t}`;
+        case 'group_word_proposed': return `<b>פתחת</b> הרגל משותף: ${t}`;
         case 'group_word_adopted': return `<b>הצטרפת</b> ל${t}`;
         case 'word_committed': return `<b>התחלת</b> את ${t}`;
         case 'member_joined': { const by = e.payload && e.payload.inviterId && Mila.user(e.payload.inviterId); return `<b>הצטרפת</b> לקבוצה${by ? `. ${esc(by.name)} הזמינה אותך` : ''}`; }
@@ -1223,7 +1223,7 @@ const App = (() => {
       case 'overtake': { const p = Mila.user(e.payload.passedUserId); return `${n} עקפה את ${p ? esc(p.name) : 'חברה'} ${icon('trophy', 14)}`; }
       case 'day_excused': return `${n} יום חריג: ${t}`;
       case 'streak': return `${n} ${e.payload.streak} ימים ברצף: ${t} ${icon('flame', 14)}`;
-      case 'group_word_proposed': return `${n} פתחה אתגר משותף: ${t}`;
+      case 'group_word_proposed': return `${n} פתחה הרגל משותף: ${t}`;
       case 'group_word_adopted': return `${n} הצטרפה ל${t}`;
       case 'word_committed': return `${n} התחילה את ${t}`;
       case 'member_joined': { const by = e.payload && e.payload.inviterId && Mila.user(e.payload.inviterId); return `${n} הצטרפה${by ? (Mila.me() && by.id === Mila.me().id ? '. את הזמנת אותה' : `. ${esc(by.name)} הזמינה אותה`) : ''}`; }
@@ -1250,13 +1250,13 @@ const App = (() => {
       <div class="list-row clickable" onclick="App.encourageSheet('${circleId}','${userId}')"><span class="tile sm lime">${icon('clap', 18)}</span><div class="body"><div class="t">מילה טובה</div><div class="m">עידוד קטן</div></div></div>
       ${admin && u.role !== 'admin' ? `<div class="list-row clickable" onclick="App.setRole('${circleId}','${userId}','admin')"><span class="tile sm lav">${icon('star', 18)}</span><div class="body"><div class="t">להפוך למנהלת</div><div class="m">תוכל לנהל את הקבוצה איתך</div></div></div>` : ''}
       ${admin && u.role === 'admin' ? `<div class="list-row clickable" onclick="App.setRole('${circleId}','${userId}','member')"><span class="tile sm gray">${icon('user', 18)}</span><div class="body"><div class="t">להחזיר לחברה רגילה</div><div class="m">בלי הרשאות ניהול</div></div></div>` : ''}
-      ${admin ? `<div class="list-row clickable" onclick="App.removeMember('${circleId}','${userId}')"><span class="tile sm pink">${icon('x', 18)}</span><div class="body"><div class="t">להסיר מהקבוצה</div><div class="m">האתגרים שלה כאן ייעצרו. הנקודות נשארות שלה.</div></div></div>` : ''}
+      ${admin ? `<div class="list-row clickable" onclick="App.removeMember('${circleId}','${userId}')"><span class="tile sm pink">${icon('x', 18)}</span><div class="body"><div class="t">להסיר מהקבוצה</div><div class="m">ההרגלים שלה כאן ייעצרו. ימי ההתמדה נשארים שלה.</div></div></div>` : ''}
       <div class="list-row clickable" onclick="App.safetySheet('${userId}','${circleId}')"><span class="tile sm gray">${icon('shield', 18)}</span><div class="body"><div class="t">דיווח או חסימה</div><div class="m">אם משהו לא בסדר</div></div></div>`);
   }
   async function setRole(circleId, userId, role) { try { await Store().setMemberRole(circleId, userId, role); closeSheet(true); render(); toast(role === 'admin' ? 'עכשיו היא מנהלת.' : 'חזרה להיות חברה.'); } catch (e) { fail(e); } }
   function removeMember(circleId, userId) {
     const u = Mila.user(userId);
-    confirmSheet({ title: `להסיר את ${u.name}?`, sub: 'היא לא תראה יותר את הקבוצה, והאתגרים שלה כאן ייעצרו. הנקודות שלה נשארות שלה.', okText: 'להסיר', okClass: 'pink', onOk: async () => { await Store().removeMember(circleId, userId); closeSheet(true); render(); toast('הוסרה מהקבוצה'); } });
+    confirmSheet({ title: `להסיר את ${u.name}?`, sub: 'היא לא תראה יותר את הקבוצה, וההרגלים שלה כאן ייעצרו. ימי ההתמדה שלה נשארים שלה.', okText: 'להסיר', okClass: 'pink', onOk: async () => { await Store().removeMember(circleId, userId); closeSheet(true); render(); toast('הוסרה מהקבוצה'); } });
   }
   function encourageSheet(circleId, toUserId) {
     const u = Mila.user(toUserId);
@@ -1269,20 +1269,20 @@ const App = (() => {
     const admin = Mila.isAdmin(id);
     const c = Mila.getState().circles[id];
     sheet(`<div class="sheet-title">${esc(c.name)}</div>
-      ${c.whoCanPropose === 'all' || admin ? `<div class="list-row clickable" onclick="App.closeSheet(); App.openGroupWizard('${id}')"><span class="tile sm lav">${icon('pencil', 18)}</span><div class="body"><div class="t">אתגר משותף</div><div class="m">כל חברה בוחרת אם להצטרף</div></div></div>` : ''}
+      ${c.whoCanPropose === 'all' || admin ? `<div class="list-row clickable" onclick="App.closeSheet(); App.openGroupWizard('${id}')"><span class="tile sm lav">${icon('pencil', 18)}</span><div class="body"><div class="t">הרגל משותף</div><div class="m">כל חברה בוחרת אם להצטרף</div></div></div>` : ''}
       <div class="list-row clickable" onclick="App.closeSheet(); App.inviteFlow({ circleId: '${id}' })"><span class="tile sm lime">${icon('share', 18)}</span><div class="body"><div class="t">להזמין חברות</div><div class="m">קישור אחד לכולן</div></div></div>
       ${admin ? `<div class="list-row clickable" onclick="App.closeSheet(); App.go('circleManage',{id:'${id}'})"><span class="tile sm lav">${icon('settings', 18)}</span><div class="body"><div class="t">ניהול הקבוצה</div><div class="m">שם, חברות, הרשאות, סגירה</div></div></div>` : ''}
       <div class="list-row clickable" onclick="App.closeSheet(); App.safetySheet(null,'${id}')"><span class="tile sm gray">${icon('flag', 18)}</span><div class="body"><div class="t">דיווח</div><div class="m">תוכן פוגעני או לחץ</div></div></div>
-      <div class="list-row clickable" onclick="App.leaveCircle('${id}')"><span class="tile sm pink">${icon('logout', 18)}</span><div class="body"><div class="t">לעזוב את הקבוצה</div><div class="m">האתגרים שלך כאן ייעצרו</div></div></div>`);
+      <div class="list-row clickable" onclick="App.leaveCircle('${id}')"><span class="tile sm pink">${icon('logout', 18)}</span><div class="body"><div class="t">לעזוב את הקבוצה</div><div class="m">ההרגלים שלך כאן ייעצרו</div></div></div>`);
   }
   function leaveCircle(id) {
-    confirmSheet({ title: 'לעזוב את הקבוצה?', sub: 'האתגרים שלך בקבוצה הזו ייעצרו. הנקודות נשארות שלך.', okText: 'לעזוב', okClass: 'pink', onOk: async () => { await Store().leaveCircle(id); closeSheet(true); tab('circles'); toast('עזבת.'); } });
+    confirmSheet({ title: 'לעזוב את הקבוצה?', sub: 'ההרגלים שלך בקבוצה הזו ייעצרו. ימי ההתמדה נשארים שלך.', okText: 'לעזוב', okClass: 'pink', onOk: async () => { await Store().leaveCircle(id); closeSheet(true); tab('circles'); toast('עזבת.'); } });
   }
   /* שלושה סוגי הזמנה. הטקסט נבנה מתבניות (בלי בינה מלאכותית) ואפשר לערוך לפני השליחה. */
   const INVITE_KINDS = {
     follow: { title: 'בואי תעזרי לי לעמוד במילה שלי', sub: 'חברה רואה את ההתקדמות שלך.', cta: 'אני רוצה להזמין חברה', icon: 'eye', tile: 'lav' },
-    compete: { title: 'נראה אותך עומדת בזה יותר ממני', sub: 'חברה בוחרת 3 אתגרים משלה. מתחרות על התמדה.', cta: 'אני רוצה להזמין לתחרות', icon: 'trophy', tile: 'lime' },
-    same: { title: 'בואי, שתינו צריכות את זה', sub: 'חברה לוקחת את אותו אתגר.', cta: 'אני רוצה לאתגר חברה', icon: 'users', tile: 'pink' },
+    compete: { title: 'נראה אותך עומדת בזה יותר ממני', sub: 'חברה בוחרת 3 הרגלים משלה. מתחרות על התמדה.', cta: 'אני רוצה להזמין לתחרות', icon: 'trophy', tile: 'lime' },
+    same: { title: 'בואי, שתינו צריכות את זה', sub: 'חברה לוקחת את אותו הרגל.', cta: 'אני רוצה להרגל חברה', icon: 'users', tile: 'pink' },
   };
   /* הודעות מוכנות להזמנה. הטון: חברה שמבקשת עזרה לעמוד במילה שלה, בביטחון. לא ״תראי אם אני נכשלת״. */
   const HELP_ME = 'בואי תעזרי לי לעמוד במילה שלי.';
@@ -1295,18 +1295,18 @@ const App = (() => {
   };
   function inviteMessages(kind, w, libraryId, group, days = 14) {
     const out = inviteMessages14(kind, w, libraryId, group);
-    return days === 14 ? out : out.map(t => t.replace(/ל-14\b/g, `ל-${days}`).replace(/\b14 (ימים|יום|לילות)/g, `${days} $1`));   // אתגר של 21 יום: אותם נוסחים, עם המספר שלו
+    return days === 14 ? out : out.map(t => t.replace(/ל-14\b/g, `ל-${days}`).replace(/\b14 (ימים|יום|לילות)/g, `${days} $1`));   // הרגל של 21 יום: אותם נוסחים, עם המספר שלו
   }
   function inviteMessages14(kind, w, libraryId, group) {
-    const n = Math.min(Math.max(Mila.me() ? Mila.activeCommitments().length : 3, 1), 3); const nA = n === 1 ? 'אתגר אחד' : `${n} אתגרים`;
+    const n = Math.min(Math.max(Mila.me() ? Mila.activeCommitments().length : 3, 1), 3); const nA = n === 1 ? 'הרגל אחד' : `${n} הרגלים`;
     if (group) {   // הזמנה לקבוצה: אותו קישור הולך לכמה חברות, אז ההודעה פונה לכולן
-      if (kind === 'compete') return ['פתחתי לנו קבוצה במילה. 14 ימים, כל אחת בוחרת עד 3 אתגרים. מי בפנים?', '14 ימים, 3 אתגרים, ואחת מאיתנו מנצחת. מי באה?', 'אני בטוחה שאני מתמידה יותר מכולכן. תוכיחו שלא.'];
-      if (kind === 'same') return w ? [`14 ימים של ${w}. אני בפנים. מי באה?`, `${w} ל-14 ימים. בואו נראה מי מתמידה יותר.`] : ['אותו אתגר, 14 ימים, כולנו. מי באה?'];
+      if (kind === 'compete') return ['פתחתי לנו קבוצה במילה. 14 ימים, כל אחת בוחרת עד 3 הרגלים. מי בפנים?', '14 ימים, 3 הרגלים, ואחת מאיתנו מנצחת. מי באה?', 'אני בטוחה שאני מתמידה יותר מכולכן. תוכיחו שלא.'];
+      if (kind === 'same') return w ? [`14 ימים של ${w}. אני בפנים. מי באה?`, `${w} ל-14 ימים. בואו נראה מי מתמידה יותר.`] : ['אותו הרגל, 14 ימים, כולנו. מי באה?'];
       return w ? [`נתתי מילה: ${w}, 14 ימים. בואו תעזרו לי לעמוד במילה שלי.`, `${w}, 14 ימים. אמרתי, ואני עושה. בואו תהיו עדות.`] : [`לקחתי על עצמי ${nA} ל-14 ימים. בואו תעזרו לי לעמוד במילה שלי.`, 'אמרתי, ואני עושה. בואו תהיו עדות.'];
     }
     const special = (libraryId && INVITE_BY_LIBRARY[libraryId]) || {};
-    if (kind === 'compete') return [`אני בחרתי ${nA} ל-14 ימים. בואי תבחרי גם. נראה מי מתמידה יותר.`, '14 ימים, 3 אתגרים, אחת מאיתנו מנצחת. באה?', 'אני בטוחה שאני מתמידה יותר ממך. תוכיחי שלא.'];
-    if (kind === 'same') return [...(special.same || []), ...(w ? [`14 ימים של ${w}. אני בפנים. את באה?`, `${w}. שתינו יודעות שאנחנו צריכות את זה.`, `${w} ל-14 ימים. בואי נראה מי מתמידה יותר.`] : ['אותו אתגר, 14 ימים, שתינו. באה?'])];
+    if (kind === 'compete') return [`אני בחרתי ${nA} ל-14 ימים. בואי תבחרי גם. נראה מי מתמידה יותר.`, '14 ימים, 3 הרגלים, אחת מאיתנו מנצחת. באה?', 'אני בטוחה שאני מתמידה יותר ממך. תוכיחי שלא.'];
+    if (kind === 'same') return [...(special.same || []), ...(w ? [`14 ימים של ${w}. אני בפנים. את באה?`, `${w}. שתינו יודעות שאנחנו צריכות את זה.`, `${w} ל-14 ימים. בואי נראה מי מתמידה יותר.`] : ['אותו הרגל, 14 ימים, שתינו. באה?'])];
     return [...(special.follow || []), ...(w ? [`נתתי מילה: ${w}, 14 ימים. ${HELP_ME}`, `14 ימים של ${w}. בואי תראי אם עמדתי במילה שלי.`, `${w}, 14 ימים. אמרתי, ואני עושה. בואי תהיי עדה.`] : [`לקחתי על עצמי ${nA} ל-14 ימים. ${HELP_ME}`, `לקחתי על עצמי ${nA} ל-14 ימים. בואי תראי אם עמדתי במילה שלי.`, 'אמרתי, ואני עושה. בואי תהיי עדה.'])];
   }
   /* ============================================================
@@ -1315,10 +1315,10 @@ const App = (() => {
   const KIND_PLAIN = {
     follow: { emoji: '👀', title: 'שתראה אותי עומדת במילה שלי', what: 'היא מצטרפת לקבוצה ורואה כל יום אם עמדת במילה שלך.', step3: 'רואה את ההתקדמות שלך',
       titleG: 'שיראו אותי עומדת במילה שלי', whatG: 'הן מצטרפות לקבוצה ורואות כל יום אם עמדת במילה שלך.', step3G: 'רואות את ההתקדמות שלך' },
-    compete: { emoji: '🏁', title: 'שנתחרה', what: 'היא בוחרת עד 3 אתגרים משלה, ושתיכן נכנסות לדירוג.', step3: 'בוחרת עד 3 אתגרים משלה ונכנסת לדירוג',
-      titleG: 'שנתחרה', whatG: 'כל אחת בוחרת עד 3 אתגרים משלה, וכולכן נכנסות לדירוג.', step3G: 'בוחרות עד 3 אתגרים ונכנסות לדירוג' },
-    same: { emoji: '🤝', title: 'שנעשה את אותו אתגר', what: 'היא לוקחת אתגר שלך ל-14 יום, ומתחרות עליו.', step3: 'מתחילה את אותו אתגר ל-14 יום',
-      titleG: 'שנעשה את אותו אתגר', whatG: 'הן לוקחות אתגר שלך ל-14 יום, וכולכן מתחרות עליו.', step3G: 'מתחילות את אותו אתגר ל-14 יום' },
+    compete: { emoji: '🏁', title: 'שנתחרה', what: 'היא בוחרת עד 3 הרגלים משלה, ושתיכן נכנסות לטבלת ההתמדה.', step3: 'בוחרת עד 3 הרגלים משלה ונכנסת לטבלת ההתמדה',
+      titleG: 'שנתחרה', whatG: 'כל אחת בוחרת עד 3 הרגלים משלה, וכולכן נכנסות לטבלת ההתמדה.', step3G: 'בוחרות עד 3 הרגלים ונכנסות לטבלת ההתמדה' },
+    same: { emoji: '🤝', title: 'שנעשה את אותו הרגל', what: 'היא לוקחת הרגל שלך ל-14 יום, ומתחרות עליו.', step3: 'מתחילה את אותו הרגל ל-14 יום',
+      titleG: 'שנעשה את אותו הרגל', whatG: 'הן לוקחות הרגל שלך ל-14 יום, וכולכן מתחרות עליו.', step3G: 'מתחילות את אותו הרגל ל-14 יום' },
   };
   function newInv(opts = {}) {
     const circles = Mila.myCircles();
@@ -1334,7 +1334,7 @@ const App = (() => {
     if (!inv) inv = newInv();   // בלי go() בתוך ציור המסך
     const circles = Mila.myCircles();
     const dots = `<div class="steps">${[1, 2, 3].map(i => `<i class="${i <= inv.step ? 'on' : ''}"></i>`).join('')}</div>`;
-    const g = inv.group;   // הזמנה לקבוצה (לא לאתגר מסוים): מדברות ברבים
+    const g = inv.group;   // הזמנה לקבוצה (לא להרגל מסוים): מדברות ברבים
     const head = topbar({ title: g ? 'הזמנת חברות' : 'הזמנת חברה', start: `<button class="icon-btn" aria-label="חזרה" onclick="App.invHeadBack()">${icon('back', 24)}</button>`, back: false, end: `<button class="icon-btn" aria-label="סגירה" onclick="App.inviteClose()">${icon('x', 22)}</button>` });
     const circleName = inv.circleId ? (Mila.getState().circles[inv.circleId] || {}).name : inv.newCircle;
     // אחרי פתיחת קבוצה: להבהיר שזה השלב הבא בכוונה, ושאפשר לדלג
@@ -1347,7 +1347,7 @@ const App = (() => {
         ${inv.circleId && myFriends(inv.circleId).length ? `<button class="btn soft mb" onclick="App.friendsSheet('${inv.circleId}')">${icon('users', 18)} חברות שכבר במילה: להזמין בלחיצה</button>` : ''}
         <div class="step-title">${g ? 'מה את רוצה שהן יעשו?' : 'מה את רוצה שהיא תעשה?'}</div><div class="step-sub">${g ? 'בוחרת, ואז כותבת להן הודעה.' : 'בוחרת, ואז כותבת לה הודעה אישית.'}</div>
         ${Object.entries(KIND_PLAIN).map(([k, v]) => `<div class="choice inv-kind ${inv.kind === k ? 'on' : ''}" onclick="App.invSet('kind','${k}')"><span class="radio">${inv.kind === k ? icon('check', 14) : ''}</span><div class="body"><div class="t">${v.emoji} ${g ? v.titleG : v.title}</div><div class="m">${g ? v.whatG : v.what}</div></div></div>`).join('')}
-        ${inv.kind === 'same' ? `<div class="field mt"><label>איזה אתגר?</label>${words.length ? `<div class="chips">${words.map(({ d }) => `<button class="chip select ${inv.wordTitle === d.title ? 'on' : ''}" onclick="App.invWord('${d.id}')">${icon(d.icon, 15)} ${esc(d.title)}</button>`).join('')}</div>` : `<div class="note">${icon('info', 18)}<span>עוד אין לך אתגר פעיל. בחרי אתגר קודם, או הזמיני ${g ? 'אותן' : 'אותה'} לתחרות.</span></div>`}</div>` : ''}
+        ${inv.kind === 'same' ? `<div class="field mt"><label>איזה הרגל?</label>${words.length ? `<div class="chips">${words.map(({ d }) => `<button class="chip select ${inv.wordTitle === d.title ? 'on' : ''}" onclick="App.invWord('${d.id}')">${icon(d.icon, 15)} ${esc(d.title)}</button>`).join('')}</div>` : `<div class="note">${icon('info', 18)}<span>עוד אין לך הרגל פעיל. בחרי הרגל קודם, או הזמיני ${g ? 'אותן' : 'אותה'} לתחרות.</span></div>`}</div>` : ''}
         ${inv.created ? '' : `<div class="field mt"><label>${g ? 'לאיזו קבוצה הן מצטרפות?' : 'לאיזו קבוצה היא מצטרפת?'}</label>
           ${circles.length ? `<div class="chips">${circles.map(c => `<button class="chip select ${inv.circleId === c.id ? 'on' : ''}" onclick="App.invSet('circleId','${c.id}')">${esc(c.name)}</button>`).join('')}<button class="chip select ${!inv.circleId ? 'on' : ''}" onclick="App.invSet('circleId', null)">${icon('plus', 14)} קבוצה חדשה</button></div>` : ''}
           ${!inv.circleId ? `<input class="input ${circles.length ? 'mt' : ''}" maxlength="50" placeholder="שם לקבוצה שלכן" value="${esc(inv.newCircle)}" oninput="App.invNewCircle(this.value)"><div class="hint">נפתח קבוצה חדשה. את המנהלת.</div>` : ''}
@@ -1430,20 +1430,20 @@ const App = (() => {
         <button class="btn ghost sm mt" onclick="App.inviteFlow({ circleId: '${id}' })">${icon('plus', 16)} להזמין חברות</button></div>
       <div class="section-title">חוקים</div>
       <div class="card tight">
-        <div class="field"><label>מי פותחת אתגר משותף?</label><div class="seg"><button class="${c.whoCanPropose === 'all' ? 'on' : ''}" onclick="App.cmSet('${id}','whoCanPropose','all')">כל אחת</button><button class="${c.whoCanPropose === 'admins' ? 'on' : ''}" onclick="App.cmSet('${id}','whoCanPropose','admins')">רק מנהלות</button></div><div class="hint">כל חברה בוחרת אם להצטרף.</div></div>
+        <div class="field"><label>מי פותחת הרגל משותף?</label><div class="seg"><button class="${c.whoCanPropose === 'all' ? 'on' : ''}" onclick="App.cmSet('${id}','whoCanPropose','all')">כל אחת</button><button class="${c.whoCanPropose === 'admins' ? 'on' : ''}" onclick="App.cmSet('${id}','whoCanPropose','admins')">רק מנהלות</button></div><div class="hint">כל חברה בוחרת אם להצטרף.</div></div>
         <div class="field" style="margin-bottom:4px"><label>כמה חברות לכל היותר?</label><div class="chips">${[4, 6, 8, 12, 20].map(n => `<button class="chip select ${c.maxMembers === n ? 'on' : ''}" ${n < members.length ? 'disabled' : ''} onclick="App.cmSet('${id}','maxMembers',${n})">${n}</button>`).join('')}</div></div>
       </div>
       <div class="section-title">קוד הזמנה</div>
       <div class="card tight">${iv ? `<div class="kv"><span class="k">קוד</span><span class="v ltr" style="letter-spacing:.15em">${iv.token || (iv.hint + '····')}</span></div><div class="kv"><span class="k">בתוקף עד</span><span class="v">${Mila.fmtDate(Mila.toLocalDate(new Date(iv.expiresAt)))}</span></div><div class="kv"><span class="k">הצטרפו דרכו</span><span class="v">${iv.uses}</span></div>` : '<div class="small muted">אין קוד פעיל.</div>'}
         <button class="btn soft sm mt" onclick="App.rotateInvite('${id}')">קוד חדש (הישנים מתבטלים)</button></div>
       <div class="section-title">סגירת הקבוצה</div>
-      <div class="card tight danger-zone"><div class="small muted mb">האתגרים בקבוצה ייעצרו אצל כולן, וכולן ייצאו ממנה. הנקודות וההיסטוריה של כל אחת נשארות.</div>
+      <div class="card tight danger-zone"><div class="small muted mb">ההרגלים בקבוצה ייעצרו אצל כולן, וכולן ייצאו ממנה. ימי ההתמדה וההיסטוריה של כל אחת נשארים.</div>
         <button class="btn danger" onclick="App.deleteCircle('${id}')">${icon('trash', 18)} לסגור את הקבוצה</button></div>`;
   };
   function deleteCircle(id) {
     const c = Mila.getState().circles[id];
     const n = Mila.circleMembers(id).length - 1;
-    confirmSheet({ title: `לסגור את ${c.name}?`, sub: `${n > 0 ? `${n === 1 ? 'חברה אחת יוצאת מהקבוצה ומקבלת' : `${n} חברות יוצאות מהקבוצה ומקבלות`} הודעה. ` : ''}האתגרים בקבוצה נעצרים. אי אפשר לבטל.`, okText: 'לסגור את הקבוצה', okClass: 'danger', onOk: async () => { await Store().deleteCircle(id); closeSheet(true); stack = []; go('circles', {}, { reset: true }); toast('הקבוצה נסגרה.'); } });
+    confirmSheet({ title: `לסגור את ${c.name}?`, sub: `${n > 0 ? `${n === 1 ? 'חברה אחת יוצאת מהקבוצה ומקבלת' : `${n} חברות יוצאות מהקבוצה ומקבלות`} הודעה. ` : ''}ההרגלים בקבוצה נעצרים. אי אפשר לבטל.`, okText: 'לסגור את הקבוצה', okClass: 'danger', onOk: async () => { await Store().deleteCircle(id); closeSheet(true); stack = []; go('circles', {}, { reset: true }); toast('הקבוצה נסגרה.'); } });
   }
   async function cmSet(id, k, v) { try { await Store().updateCircle(id, { [k]: v }); render(); } catch (e) { fail(e); } }
 
@@ -1456,9 +1456,9 @@ const App = (() => {
     const kind = INVITE_KINDS[p.kind] ? p.kind : 'follow';
     const title = p.wordTitle || (p.challenge && p.challenge.title) || '';
     const hero = { inviter: p.inviter, circleName: p.circle.name, members: p.memberCount, message: p.message || '', kind, wordTitle: title };
-    // כבר יש לה אתגרים: הם מופיעים בכל קבוצה שלה, ולכן אומרות לה את זה לפני שהיא מצטרפת (ולא מבקשות לבחור שוב)
+    // כבר יש לה הרגלים: הם מופיעים בכל קבוצה שלה, ולכן אומרות לה את זה לפני שהיא מצטרפת (ולא מבקשות לבחור שוב)
     const shared = Mila.me() ? Mila.activeCommitments().filter(k => { const d = Mila.wordDef(k.defId); return d && d.kind === 'personal' && d.visibility !== 'private'; }).length : 0;
-    const next = shared && kind !== 'same' ? `${shared === 1 ? 'האתגר שלך יופיע' : `${shared} האתגרים שלך יופיעו`} בקבוצה, והחברות יראו את הדיווחים שלך.` : kind === 'follow' ? `תראי כל יום אם ${esc(String(p.inviter.name || '').split(' ')[0])} עמדה במילה שלה. בלי התחייבות מצדך.` : kind === 'compete' ? 'אחרי ההצטרפות בוחרת עד 3 אתגרים משלך, ונכנסת לדירוג.' : `אחרי ההצטרפות מתחילה את ${title ? `״${esc(title)}״` : 'אותו אתגר'} ל-14 יום.`;
+    const next = shared && kind !== 'same' ? `${shared === 1 ? 'ההרגל שלך יופיע' : `${shared} ההרגלים שלך יופיעו`} בקבוצה, והחברות יראו את הדיווחים שלך.` : kind === 'follow' ? `תראי כל יום אם ${esc(String(p.inviter.name || '').split(' ')[0])} עמדה במילה שלה. בלי התחייבות מצדך.` : kind === 'compete' ? 'אחרי ההצטרפות בוחרת עד 3 הרגלים משלך, ונכנסת לטבלת ההתמדה.' : `אחרי ההצטרפות מתחילה את ${title ? `״${esc(title)}״` : 'אותו הרגל'} ל-14 יום.`;
     return `${topbar({ title: 'הזמנה' })}
       <div class="inv-screen">${inviteHero(hero, { what: false })}</div>
       <div class="note lime">${icon('info', 18)}<span>${next}</span></div>
@@ -1471,8 +1471,8 @@ const App = (() => {
       const c = await Store().acceptInvite(token);
       clearInvite();
       stack = [{ name: 'circles', params: {} }, { name: 'circle', params: { id: c.id } }];
-      if (Mila.activeCommitments().length && p.kind !== 'same') { render(); window.scrollTo({ top: 0 }); toast('את בפנים. האתגרים שלך כבר בקבוצה.', 'lime'); return; }   // אין מה לבחור או להביא: הם מופיעים בכל קבוצה שלה
-      if (p.kind === 'compete') { render(); openPick([], { circleId: c.id }); toast('את בפנים. עכשיו האתגרים שלך.', 'lime'); return; }
+      if (Mila.activeCommitments().length && p.kind !== 'same') { render(); window.scrollTo({ top: 0 }); toast('את בפנים. ההרגלים שלך כבר בקבוצה.', 'lime'); return; }   // אין מה לבחור או להביא: הם מופיעים בכל קבוצה שלה
+      if (p.kind === 'compete') { render(); openPick([], { circleId: c.id }); toast('את בפנים. עכשיו ההרגלים שלך.', 'lime'); return; }
       if (p.kind === 'same') {
         if (p.libraryId) { render(); openPick([p.libraryId], { circleId: c.id }); }
         else { render(); openWordWizard({ title: p.wordTitle || '', circleId: c.id }); }
@@ -1525,23 +1525,23 @@ const App = (() => {
   function openGroupWizard(circleId) { ideasOpen = false; ideasCat = 0; const r = Mila.circleRound(circleId); gwiz = { circleId, title: '', rule: '', icon: 'leaf', startDate: Mila.today(), visibility: 'status' }; go('groupWordNew'); }
   SCREENS.groupWordNew = () => {
     const c = gwiz && Mila.getState().circles[gwiz.circleId];
-    if (!c) return `${topbar({ title: 'אתגר משותף' })}${emptyState({ title: 'הקבוצה לא זמינה כרגע', actions: `<button class="btn soft" onclick="App.tab('circles')">לקבוצות</button>` })}`;   // הקבוצה נמחקה או שיצאה ממנה בזמן שהמסך פתוח
+    if (!c) return `${topbar({ title: 'הרגל משותף' })}${emptyState({ title: 'הקבוצה לא זמינה כרגע', actions: `<button class="btn soft" onclick="App.tab('circles')">לקבוצות</button>` })}`;   // הקבוצה נמחקה או שיצאה ממנה בזמן שהמסך פתוח
     const others = Mila.circleMembers(gwiz.circleId).length - 1;
     const cap = Mila.capCheck(Mila.me().id, Mila.today());
-    return `${topbar({ title: 'אתגר משותף', subtitle: c.name })}
-      <div class="step-title">איזה אתגר עושות יחד?</div><div class="step-sub">את מתחילה אותו היום, ל-14 יום. ${others ? `${others === 1 ? 'החברה בקבוצה מקבלת' : `${others} החברות בקבוצה מקבלות`} הזמנה להצטרף, ורואים מי מתמידה יותר.` : 'אחר כך תזמיני חברה לעשות אותו איתך.'}</div>
+    return `${topbar({ title: 'הרגל משותף', subtitle: c.name })}
+      <div class="step-title">איזה הרגל עושות יחד?</div><div class="step-sub">את מתחילה אותו היום, ל-14 יום. ${others ? `${others === 1 ? 'החברה בקבוצה מקבלת' : `${others} החברות בקבוצה מקבלות`} הזמנה להצטרף, ורואים מי מתמידה יותר.` : 'אחר כך תזמיני חברה לעשות אותו איתך.'}</div>
       ${templateChips('gwTemplate', gwiz.title)}
-      <div class="field"><label>שם האתגר</label><input class="input" placeholder="למשל: 8,000 צעדים ביום" maxlength="60" value="${esc(gwiz.title)}" oninput="App.gwSet('title', this.value)"></div>
+      <div class="field"><label>שם ההרגל</label><input class="input" placeholder="למשל: 8,000 צעדים ביום" maxlength="60" value="${esc(gwiz.title)}" oninput="App.gwSet('title', this.value)"></div>
       <div class="field"><label>מה נחשב הצלחה?</label><textarea class="input" maxlength="200" placeholder="כלל שכולן יכולות למדוד" oninput="App.gwSet('rule', this.value)">${esc(gwiz.rule)}</textarea></div>
       <div class="field"><label>אייקון</label><div class="icon-picker">${Mila.WORD_ICONS.map(ic => `<span class="tile ${tileColorFor(gwiz.title || ic)} ${gwiz.icon === ic ? 'on' : ''}" aria-label="${ICON_HE[ic] || ic}" aria-pressed="${gwiz.icon === ic}" onclick="App.gwSet('icon','${ic}'); App.refresh()">${icon(ic, 24)}</span>`).join('')}</div></div>
-      ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 אתגרים, וזה המקסימום. כשאחד מהם נגמר אפשר לפתוח אתגר משותף.</span></div>` : ''}
+      ${!cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 הרגלים, וזה המקסימום. כשאחד מהם נגמר אפשר לפתוח הרגל משותף.</span></div>` : ''}
       <div class="mt-lg"><button class="btn primary" ${cap.ok ? '' : 'disabled'} onclick="App.gwPropose()">${others ? 'מתחילה ומזמינה את הקבוצה' : 'מתחילה'}</button></div>`;
   };
   function gwSet(k, v) { gwiz[k] = v; }
   function gwTemplate(i) { const t = Mila.TEMPLATES[i]; gwiz.title = t.title; gwiz.rule = t.rule; gwiz.icon = t.icon; ideasOpen = false; render(); }
   const gwPropose = once(async () => {
     try {
-      if (!String(gwiz.title || '').trim()) return toast('איך קוראים לאתגר?');
+      if (!String(gwiz.title || '').trim()) return toast('איך קוראים להרגל?');
       if (!String(gwiz.rule || '').trim()) return toast('מה נחשב הצלחה?');
       const def = await Store().proposeGroupWord(gwiz.circleId, gwiz); const cid = gwiz.circleId; gwiz = null;
       const alone = Mila.circleMembers(cid).length <= 1;
@@ -1572,12 +1572,12 @@ const App = (() => {
     await acceptInvite(n.ref.token);
   }
 
-  /* הזמנה לאתגר משותף (בקבוצה ובמסך היום): מי פתחה, מי כבר בפנים, והצטרפות בלחיצה אחת */
+  /* הזמנה להרגל משותף (בקבוצה ובמסך היום): מי פתחה, מי כבר בפנים, והצטרפות בלחיצה אחת */
   function sharedInviteCard(d) {
     const meId = Mila.me().id; const owner = Mila.user(d.ownerId); const ad = Mila.adopters(d.id);
     const names = ad.map(u => esc(u.name.split(' ')[0]));
     const who = !ad.length ? '' : names.length === 1 ? `${names[0]} כבר בפנים` : names.length === 2 ? `${names[0]} ו${names[1]} כבר בפנים` : `${names[0]}, ${names[1]} ועוד ${names.length - 2} כבר בפנים`;
-    const head = d.ownerId === meId ? 'האתגר המשותף שפתחת' : `${esc(owner ? owner.name.split(' ')[0] : 'חברה')} מזמינה אותך לאתגר משותף`;
+    const head = d.ownerId === meId ? 'ההרגל המשותף שפתחת' : `${esc(owner ? owner.name.split(' ')[0] : 'חברה')} מזמינה אותך להרגל משותף`;
     return `<div class="card tight pastel-lime tg-invite"><div class="tg-inv-body" role="button" tabindex="0" onclick="App.go('groupWord',{id:'${d.id}'})"><div class="small muted">${head}</div><div class="bold">${esc(d.title)}</div>${who ? `<div class="tiny muted">${who}</div>` : ''}</div><button class="btn primary sm" onclick="App.adopt('${d.id}')">אני בפנים</button></div>`;
   }
 
@@ -1586,7 +1586,7 @@ const App = (() => {
      ============================================================ */
   SCREENS.groupWord = ({ id, fresh }) => {
     const def = Mila.wordDef(id);
-    if (!def || !Mila.isMember(def.circleId)) return `${topbar({ title: 'אתגר' })}${emptyState({ mood: 'oops', title: 'האתגר הזה לא בקבוצות שלך', actions: backBtn(), card: false })}`;
+    if (!def || !Mila.isMember(def.circleId)) return `${topbar({ title: 'הרגל' })}${emptyState({ mood: 'oops', title: 'ההרגל הזה לא בקבוצות שלך', actions: backBtn(), card: false })}`;
     const circle = Mila.getState().circles[def.circleId];
     const ad = Mila.adopters(id);
     const mine = Mila.myAdoption(id);
@@ -1597,18 +1597,18 @@ const App = (() => {
     const canCancel = !ad.length && (def.ownerId === Mila.me().id || Mila.isAdmin(def.circleId)) && def.status === 'proposed';
     const members = Mila.circleMembers(def.circleId); const inIds = new Set(ad.map(u => u.id));
     const notYet = members.filter(u => !inIds.has(u.id));
-    return `${topbar({ title: 'אתגר משותף', subtitle: circle.name })}
+    return `${topbar({ title: 'הרגל משותף', subtitle: circle.name })}
       <div class="sheet-hero">${wordTile(def, 'lg')}<div class="sheet-title">${esc(def.title)}</div><div class="sheet-sub" style="margin-bottom:8px">${esc(def.rule)}</div></div>
-      <div class="note lime">${icon('users', 18)}<span>אותו אתגר לכל מי שמצטרפת. כל אחת מדווחת על עצמה, ובקבוצה רואים מי מתמידה יותר.</span></div>
+      <div class="note lime">${icon('users', 18)}<span>אותו הרגל לכל מי שמצטרפת. כל אחת מדווחת על עצמה, ובקבוצה רואים מי מתמידה יותר.</span></div>
       <div class="card tight"><div class="card-title">מי בפנים</div>
-        ${ad.length ? ad.map(u => { const st = Mila.commitmentStats(u.commitmentId); return `<div class="list-row">${avatar(u, 36)}<div class="body"><div class="t">${u.id === Mila.me().id ? 'את' : esc(u.name)}${u.id === def.ownerId ? ' · פתחה את האתגר' : ''}</div><div class="m">${st.resolved ? `${st.success} מתוך ${st.resolved} ימים${st.current >= 2 ? ` · ${st.current} ברצף` : ''}` : 'עוד לא דיווחה'}</div></div></div>`; }).join('') : '<div class="tiny muted">עוד אף אחת.</div>'}
+        ${ad.length ? ad.map(u => { const st = Mila.commitmentStats(u.commitmentId); return `<div class="list-row">${avatar(u, 36)}<div class="body"><div class="t">${u.id === Mila.me().id ? 'את' : esc(u.name)}${u.id === def.ownerId ? ' · פתחה את ההרגל' : ''}</div><div class="m">${st.resolved ? `${st.success} מתוך ${st.resolved} ימים${st.current >= 2 ? ` · ${st.current} ברצף` : ''}` : 'עוד לא דיווחה'}</div></div></div>`; }).join('') : '<div class="tiny muted">עוד אף אחת.</div>'}
         ${notYet.length && !over ? `<div class="tiny muted" style="padding-top:8px">עוד לא הצטרפו: ${notYet.map(u => u.id === Mila.me().id ? 'את' : esc(u.name.split(' ')[0])).join(', ')}</div>` : ''}
       </div>
-      ${mine ? `<button class="btn ghost" onclick="App.go('word',{id:'${mine.id}'})">הימים שלי באתגר</button>${members.length < 2 ? `<button class="btn primary mt" onclick="App.inviteFlow({ commitmentId: '${mine.id}', kind: 'same' })">להזמין חברה לאתגר הזה</button>` : ''}` :
-        over ? `<div class="note">${icon('info', 18)}<span>האתגר הזה נגמר.</span></div>` :
-        !cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 אתגרים, וזה המקסימום. כשאחד מהם נגמר אפשר להצטרף.</span></div>` :
+      ${mine ? `<button class="btn ghost" onclick="App.go('word',{id:'${mine.id}'})">הימים שלי בהרגל</button>${members.length < 2 ? `<button class="btn primary mt" onclick="App.inviteFlow({ commitmentId: '${mine.id}', kind: 'same' })">להזמין חברה להרגל הזה</button>` : ''}` :
+        over ? `<div class="note">${icon('info', 18)}<span>ההרגל הזה נגמר.</span></div>` :
+        !cap.ok ? `<div class="note warn">${icon('info', 18)}<span>יש לך כבר 3 הרגלים, וזה המקסימום. כשאחד מהם נגמר אפשר להצטרף.</span></div>` :
         `<button class="btn primary" onclick="App.adopt('${id}')">אני בפנים</button><div class="tiny muted center mt">מתחילה היום, עד ${Mila.fmtDate(def.endDate)}.</div>`}
-      ${canCancel ? `<button class="btn text mt" onclick="App.cancelProposal('${id}')">לבטל את האתגר</button>` : ''}`;
+      ${canCancel ? `<button class="btn text mt" onclick="App.cancelProposal('${id}')">לבטל את ההרגל</button>` : ''}`;
   };
   const adopt = once(async (id) => {
     try {
@@ -1621,23 +1621,23 @@ const App = (() => {
   function cancelProposal(id) { confirmSheet({ title: 'לבטל?', sub: 'עוד אף אחת לא בפנים.', okText: 'לבטל', okClass: 'pink', onOk: async () => { await Store().cancelProposal(id); closeSheet(true); back(); toast('בוטל.'); } }); }
 
   /* ============================================================
-     S14 — הנקודות שלי
+     S14 — ימי ההתמדה שלי
      ============================================================ */
   SCREENS.bank = () => {
     const b = Mila.bankSummary();
     const S = Mila.getState();
     const circles = Object.keys(b.byCircle).filter(k => k !== 'personal').map(k => S.circles[k]).filter(Boolean);
     const txs = b.transactions.filter(t => bankFilter === 'all' || (bankFilter === 'earn' ? t.type === 'EARN' : t.type !== 'EARN'));
-    return `${topbar({ title: 'הנקודות שלי' })}
-      <div class="card balance-card pastel-lime"><div class="label">נקודות בסך הכול</div><div class="amount">${icon('star', 40)}<span class="num">${b.earnedTotal}</span><span class="cur">נק׳</span></div><div class="note" style="display:inline-flex;margin:6px 0 0;padding:6px 12px">נקודה על כל יום שעמדת בו.</div></div>
+    return `${topbar({ title: 'ימי ההתמדה שלי' })}
+      <div class="card balance-card pastel-lime"><div class="label">ימי התמדה בסך הכול</div><div class="amount">${icon('star', 40)}<span class="num">${b.earnedTotal}</span><span class="cur">ימים</span></div><div class="note" style="display:inline-flex;margin:6px 0 0;padding:6px 12px">כל יום שעמדת בו נספר.</div></div>
       <div class="stat-grid mb"><div class="stat lime"><div class="n">${b.earnedCurrentRound}</div><div class="l">בסבב הזה</div></div><div class="stat pink"><div class="n">${b.missedCurrentRound}</div><div class="l">פספוסים</div></div><div class="stat lav"><div class="n">${b.pendingSlots}</div><div class="l">עוד אפשר לצבור</div></div></div>
       ${circles.length || b.byCircle.personal ? `<div class="card tight"><div class="card-title">לפי קבוצה</div>${circles.map(c => `<div class="kv"><span class="k">${circleTile(c, 'sm')} ${esc(c.name)}</span><span class="v"><span class="chip lime">${b.byCircle[c.id].earned} נק׳</span> <span class="chip pink">${b.byCircle[c.id].missed} פספוסים</span></span></div>`).join('')}${b.byCircle.personal ? `<div class="kv"><span class="k"><span class="tile sm gray">${icon('lock', 18)}</span> רק אני</span><span class="v"><span class="chip lime">הרווחת ${b.byCircle.personal.earned}</span> <span class="chip pink">פספסתי ${b.byCircle.personal.missed}</span></span></div>` : ''}</div>` : ''}
       <div class="section-title">יום אחרי יום</div>
-      <div class="seg mb"><button class="${bankFilter === 'all' ? 'on' : ''}" onclick="App.bankFilter('all')">הכול</button><button class="${bankFilter === 'earn' ? 'on' : ''}" onclick="App.bankFilter('earn')">נקודות</button><button class="${bankFilter === 'miss' ? 'on' : ''}" onclick="App.bankFilter('miss')">פספוסים</button></div>
+      <div class="seg mb"><button class="${bankFilter === 'all' ? 'on' : ''}" onclick="App.bankFilter('all')">הכול</button><button class="${bankFilter === 'earn' ? 'on' : ''}" onclick="App.bankFilter('earn')">עמדתי</button><button class="${bankFilter === 'miss' ? 'on' : ''}" onclick="App.bankFilter('miss')">פספוסים</button></div>
       ${txs.length ? `<div class="card tight">${txs.slice(0, 60).map(t => {
         const plus = t.type === 'EARN'; const rev = t.type === 'REVERSE';
         return `<div class="tx ${t.reversed ? 'reversed' : ''}"><span class="amt ${rev ? 'zero' : plus ? 'plus' : 'minus'}">${rev ? '↺' : plus ? '+1' : '0'}</span><div class="body"><div class="t">${esc(t.title || 'מילה')}</div><div class="m">${rev ? 'תיקון' : plus ? 'אמרת ועשית' : t.type === 'MISS_TO_CIRCLE' ? `פספוס · ${esc(t.circleName || 'הקבוצה')}` : 'פספוס'} · ${Mila.relDay(t.localDate)}${t.reversed ? ' · בוטל' : ''}</div></div>${wordTile({ title: t.title, icon: t.icon }, 'sm')}</div>`;
-      }).join('')}</div>` : emptyState({ mood: 'sleepy', title: 'עוד אין כאן נקודות', text: 'כל יום שעמדת בו שווה נקודה, והיא תופיע כאן.', actions: `<button class="btn primary" onclick="App.tab('today')">לדווח על היום</button>`, card: false })}`;
+      }).join('')}</div>` : emptyState({ mood: 'sleepy', title: 'עוד אין כאן ימי התמדה', text: 'כל יום שעמדת בו נרשם כאן.', actions: `<button class="btn primary" onclick="App.tab('today')">לדווח על היום</button>`, card: false })}`;
   };
   function setBankFilter(f) { bankFilter = f; render(); }
 
@@ -1652,13 +1652,13 @@ const App = (() => {
     const active = Mila.activeCommitments();
     const completed = hist.filter(h => h.status === 'completed').length;
     return `${topbar({ title: 'אני', back: false, end: `<button class="icon-btn" aria-label="הגדרות" onclick="App.go('settings')">${icon('settings', 24)}</button>` })}
-      <div class="sheet-hero" style="margin-top:0">${avatar(u, 84)}<div class="sheet-title" style="margin-top:10px">${esc(u.name)}</div><div class="sheet-sub">${completed ? `${hebrewPlural(completed, 'סבב אחד', 'סבבים')} · ` : ''}${hebrewPlural(active.length, 'אתגר אחד עכשיו', 'אתגרים עכשיו')}</div></div>
-      <div class="card tight clickable pastel-lime" onclick="App.go('bank')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lime">${icon('star')}</span><div style="flex:1"><div class="bold">${b.earnedTotal} נקודות</div><div class="small muted">הנקודות שלי</div></div>${icon('chev', 20)}</div></div>
-      <div class="stat-grid mb"><div class="stat lime"><div class="n">${b.earnedTotal}</div><div class="l">נקודות</div></div><div class="stat pink"><div class="n">${b.missedTotal}</div><div class="l">פספסת</div></div><div class="stat lav"><div class="n">${ach.filter(a => a.earned).length}</div><div class="l">הישגים</div></div></div>
+      <div class="sheet-hero" style="margin-top:0">${avatar(u, 84)}<div class="sheet-title" style="margin-top:10px">${esc(u.name)}</div><div class="sheet-sub">${completed ? `${hebrewPlural(completed, 'סבב אחד', 'סבבים')} · ` : ''}${hebrewPlural(active.length, 'הרגל אחד עכשיו', 'הרגלים עכשיו')}</div></div>
+      <div class="card tight clickable pastel-lime" onclick="App.go('bank')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lime">${icon('star')}</span><div style="flex:1"><div class="bold">${b.earnedTotal} ${b.earnedTotal === 1 ? 'יום התמדה' : 'ימי התמדה'}</div><div class="small muted">ימי ההתמדה שלי</div></div>${icon('chev', 20)}</div></div>
+      <div class="stat-grid mb"><div class="stat lime"><div class="n">${b.earnedTotal}</div><div class="l">ימי התמדה</div></div><div class="stat pink"><div class="n">${b.missedTotal}</div><div class="l">פספסת</div></div><div class="stat lav"><div class="n">${ach.filter(a => a.earned).length}</div><div class="l">הישגים</div></div></div>
       <div class="section-title">הישגים <small>${ach.filter(a => a.earned).length}/${ach.length}</small></div>
       <div class="ach-grid">${ach.map(a => `<div class="ach ${a.earned ? '' : 'locked'}"><span class="tile sm ${a.earned ? 'lime' : 'gray'}">${icon(a.icon, 20)}</span><div><div class="t">${esc(a.title)}</div><div class="m">${esc(a.desc)}</div></div></div>`).join('')}</div>
-      ${active.length ? `<div class="section-title">האתגרים שלי</div>${active.map(c => { const d = Mila.wordDef(c.defId); const st = Mila.commitmentStats(c.id); return `<div class="word-row" onclick="App.go('word',{id:'${c.id}'})">${wordTile(d, 'sm')}<div class="body"><div class="name">${esc(d.title)}</div><div class="meta">יום ${Math.max(st.dayIndex, 1)} · ${st.success} הצלחות${st.current ? ` · ${st.current} ברצף` : ''}</div></div>${icon('chev', 18)}</div>`; }).join('')}` : ''}
-      ${hist.length ? `<div class="section-title">אתגרים שהסתיימו</div>${hist.map(h => `<div class="word-row" onclick="App.go('summary',{id:'${h.id}'})">${wordTile(h.def, 'sm')}<div class="body"><div class="name">${esc(h.def.title)}</div><div class="meta">${Mila.fmtDate(h.startDate)} – ${Mila.fmtDate(h.endDate)} · ${h.stats.rate !== null ? pct(h.stats.rate) : ''}${h.status === 'ended_early' ? ' · נעצר' : ''}</div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
+      ${active.length ? `<div class="section-title">ההרגלים שלי</div>${active.map(c => { const d = Mila.wordDef(c.defId); const st = Mila.commitmentStats(c.id); return `<div class="word-row" onclick="App.go('word',{id:'${c.id}'})">${wordTile(d, 'sm')}<div class="body"><div class="name">${esc(d.title)}</div><div class="meta">יום ${Math.max(st.dayIndex, 1)} · ${st.success} הצלחות${st.current ? ` · ${st.current} ברצף` : ''}</div></div>${icon('chev', 18)}</div>`; }).join('')}` : ''}
+      ${hist.length ? `<div class="section-title">הרגלים שהסתיימו</div>${hist.map(h => `<div class="word-row" onclick="App.go('summary',{id:'${h.id}'})">${wordTile(h.def, 'sm')}<div class="body"><div class="name">${esc(h.def.title)}</div><div class="meta">${Mila.fmtDate(h.startDate)} – ${Mila.fmtDate(h.endDate)} · ${h.stats.rate !== null ? pct(h.stats.rate) : ''}${h.status === 'ended_early' ? ' · נעצר' : ''}</div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
 `;
   };
 
@@ -1784,7 +1784,7 @@ const App = (() => {
       <div class="list-row clickable" onclick="App.installSheet()"><span class="tile sm lime">${icon('bell', 18)}</span><div class="body"><div class="t">התראות במכשיר הזה</div><div class="m">${pushTxt}</div></div>${icon('chev', 18)}</div>
       <div class="list-row clickable" onclick="App.shareStory()"><span class="tile sm peach">${icon('share', 18)}</span><div class="body"><div class="t">תמונה לסטורי</div><div class="m">לשתף את מילה בוואטסאפ או באינסטגרם</div></div>${icon('chev', 18)}</div></div>`;
   }
-  /* אחרי האתגר הראשון: הזמן הכי טוב להציע (פעם אחת) */
+  /* אחרי ההרגל הראשון: הזמן הכי טוב להציע (פעם אחת) */
   function afterFirstCommit() {
     if (!isCloud() || !I()) return; const d = I().detect(); const st = I().get();
     if (st.askedAfterFirst) return;
@@ -1814,16 +1814,16 @@ const App = (() => {
     const blocked = Mila.blockedUsers();
     const tog = (k, t, m) => `<div class="toggle-row"><div><div class="t">${t}</div><div class="m">${m}</div></div><button class="switch ${s[k] ? 'on' : ''}" role="switch" aria-checked="${!!s[k]}" aria-label="${t}" onclick="App.setSetting('${k}', ${!s[k]})"></button></div>`;
     return `${topbar({ title: 'הגדרות' })}
-      ${isCloud() && Api.canReview && typeof MilaReview !== 'undefined' ? `<div class="card tight clickable" onclick="App.go('review')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lav">${icon('shield', 20)}</span><div class="body"><div class="bold">מרכז הסקירה המקצועית</div><div class="tiny muted">ידע, מדיניות, אתגרים, SOS ותרחישי בטיחות — לאישור לפי גרסה</div></div></div></div>` : ''}
-      ${isCloud() && Api.me && Api.me.isAdmin ? `<div class="card tight clickable admin-entry" onclick="App.go('admin')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lime">${icon('chart', 22)}</span><div style="flex:1"><div class="bold">אנליטיקה</div><div class="small muted">צמיחה, הזמנות, שימור, אתגרים וקבוצות</div></div>${icon('chev', 20)}</div></div>` : ''}
+      ${isCloud() && Api.canReview && typeof MilaReview !== 'undefined' ? `<div class="card tight clickable" onclick="App.go('review')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lav">${icon('shield', 20)}</span><div class="body"><div class="bold">מרכז הסקירה המקצועית</div><div class="tiny muted">ידע, מדיניות, הרגלים, SOS ותרחישי בטיחות — לאישור לפי גרסה</div></div></div></div>` : ''}
+      ${isCloud() && Api.me && Api.me.isAdmin ? `<div class="card tight clickable admin-entry" onclick="App.go('admin')"><div style="display:flex;align-items:center;gap:12px"><span class="tile lime">${icon('chart', 22)}</span><div style="flex:1"><div class="bold">אנליטיקה</div><div class="small muted">צמיחה, הזמנות, שימור, הרגלים וקבוצות</div></div>${icon('chev', 20)}</div></div>` : ''}
       <div class="card tight clickable treat-entry" onclick="App.go('treat')"><div style="display:flex;align-items:center;gap:12px">${heartArt(44)}<div style="flex:1"><div class="bold">רוצה לפרגן? 💛</div><div class="small muted">עוזרת לנבחרת לטוס לתחרות בפורטוגל</div></div>${icon('chev', 20)}</div></div>
       ${phoneCard()}
       <div class="card tight"><div class="field" style="margin:6px 0 10px"><label>שם תצוגה</label><input class="input" aria-label="שם תצוגה" value="${esc(u.name)}" maxlength="30" onchange="App.rename(this.value)"></div>
         <div class="kv"><span class="k">${icon('clock', 18)} אזור זמן</span><span class="v">${u.timezone === 'Asia/Jerusalem' ? 'ישראל' : esc(String(u.timezone || '').split('/').pop().replace(/_/g, ' '))}</span></div>
         <div class="kv"><span class="k">${icon('bell', 18)} שעת תזכורת</span><input class="input ltr" type="time" aria-label="שעת תזכורת" value="${s.reminderTime}" style="width:auto;padding:8px 12px" onchange="App.setSetting('reminderTime', this.value)"></div></div>
-      <div class="card tight">${tog('pushReminders', 'תזכורת לדווח', `ב-${esc(s.reminderTime || '20:00')} אם עוד לא דיווחת, וב-9:00 אם אתמול נשאר פתוח`)}${tog('socialDigest', 'עדכונים מהחברות', 'מי עקפה אותך, מי הצטרפה, מילה טובה')}${tog('hideFromLeaderboard', 'בלי אותי בדירוג', 'משחקת, לא מתחרה')}${tog('lockScreenPrivacy', 'מסך נעילה דיסקרטי', 'בלי שמות של אתגרים בהתראות')}</div>
+      <div class="card tight">${tog('pushReminders', 'תזכורת לדווח', `ב-${esc(s.reminderTime || '20:00')} אם עוד לא דיווחת, וב-9:00 אם אתמול נשאר פתוח`)}${tog('socialDigest', 'עדכונים מהחברות', 'מי עקפה אותך, מי הצטרפה, מילה טובה')}${tog('hideFromLeaderboard', 'בלי אותי בטבלת ההתמדה', 'משחקת, לא מתחרה')}${tog('lockScreenPrivacy', 'מסך נעילה דיסקרטי', 'בלי שמות של הרגלים בהתראות')}</div>
       <div class="card tight"><div class="card-title">בטיחות</div>${blocked.length ? blocked.map(b => `<div class="list-row">${avatar(b, 32)}<div class="body"><div class="t">${esc(b.name)}</div><div class="m">חסומה</div></div><button class="btn xs soft" onclick="App.unblock('${b.id}')">ביטול חסימה</button></div>`).join('') : '<div class="small muted">אף אחת לא חסומה.</div>'}</div>
-      <div class="card tight"><div class="card-title">איך זה עובד</div><div class="small muted">עד 3 אתגרים ל-14 יום. כל ערב מסמנת אם עמדת באתגר.<br>עמדת? נקודה. פספסת? הרצף של האתגר מתאפס, הנקודות נשארות.<br>הדירוג בקבוצה לפי אחוז ההתמדה, מ-${Mila.RULES.MIN_RANKED_EVENTS} דיווחים ומעלה. בסוף 14 הימים יש מנצחת.</div></div>
+      <div class="card tight"><div class="card-title">איך זה עובד</div><div class="small muted">עד 3 הרגלים ל-14 יום. כל ערב מסמנת אם עמדת בהרגל.<br>עמדת? יום התמדה. פספסת? הרצף של ההרגל מתאפס, ימי ההתמדה נשארים.<br>הטבלה בקבוצה לפי אחוז ההתמדה, מ-${Mila.RULES.MIN_RANKED_EVENTS} דיווחים ומעלה. בסוף 14 הימים חוגגות את מי שהכי התמידה.</div></div>
       <div class="card tight"><div class="card-title">נגישות ומידע משפטי</div>
         <div class="list-row clickable" onclick="MilaA11y.open()"><span class="tile sm sky">${icon('eye', 18)}</span><div class="body"><div class="t">תפריט נגישות</div><div class="m">טקסט גדול, ניגודיות, בלי אנימציות</div></div>${icon('chev', 18)}</div>
         <a class="list-row clickable" href="/accessibility"><span class="tile sm gray">${icon('info', 18)}</span><div class="body"><div class="t">הצהרת נגישות</div></div>${icon('chev', 18)}</a>
@@ -1842,14 +1842,14 @@ const App = (() => {
   async function exportData() { const data = isCloud() ? JSON.stringify(await Api.cloud.exportData(), null, 2) : Mila.exportData(); const blob = new Blob([data], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mila-export.json'; a.click(); URL.revokeObjectURL(a.href); toast('הקובץ ירד'); }
   function exitDemo() { Mila.reset(); stack = []; go('welcome', {}, { reset: true }); }
   function resetDemo() { confirmSheet({ title: 'לאפס את הדוגמה?', sub: 'חוזרת למסך הפתיחה.', okText: 'איפוס', okClass: 'pink', onOk: () => { Mila.reset(); closeSheet(true); go('welcome', {}, { reset: true }); } }); }
-  function deleteAccount() { confirmSheet({ title: 'למחוק את החשבון?', sub: 'סופי. האתגרים, הדיווחים וההישגים נמחקים. בקבוצות נשאר רישום אנונימי.', okText: 'למחוק', okClass: 'danger', onOk: async () => { await Store().deleteAccount(); closeSheet(true); go('welcome', {}, { reset: true }); toast('נמחק.'); } }); }
+  function deleteAccount() { confirmSheet({ title: 'למחוק את החשבון?', sub: 'סופי. ההרגלים, הדיווחים וההישגים נמחקים. בקבוצות נשאר רישום אנונימי.', okText: 'למחוק', okClass: 'danger', onOk: async () => { await Store().deleteAccount(); closeSheet(true); go('welcome', {}, { reset: true }); toast('נמחק.'); } }); }
 
   /* ============================================================
      אנליטיקה (מנהלת המערכת בלבד; השרת בודק הרשאה)
      טווח 7/30/90 יום עם השוואה לתקופה הקודמת. כל גרף עם קריאה במעבר עכבר/נגיעה וטבלה.
      ============================================================ */
   let adminData = null, adminErr = null, adminLoading = false, adminDays = 30, adminTab = 'overview';
-  const AD_TABS = [['control', 'מרכז שליטה'], ['coach', 'מאמנת'], ['overview', 'סקירה'], ['growth', 'צמיחה והזמנות'], ['engage', 'מעורבות'], ['retain', 'שימור'], ['challenges', 'אתגרים'], ['groups', 'קבוצות וחברתי'], ['app', 'אפליקציה והתראות'], ['more', 'פרגון ובטיחות']];
+  const AD_TABS = [['control', 'מרכז שליטה'], ['coach', 'מאמנת'], ['overview', 'סקירה'], ['growth', 'צמיחה והזמנות'], ['engage', 'מעורבות'], ['retain', 'שימור'], ['challenges', 'הרגלים'], ['groups', 'קבוצות וחברתי'], ['app', 'אפליקציה והתראות'], ['more', 'פרגון ובטיחות']];
   const AD_C = { blue: '#2a78d6', orange: '#eb6834', teal: '#1baf7a' };
   const adCharts = {};
   /* רוחב אמיתי בפיקסלים (בלי מתיחה של טקסט): שני גרפים בשורה במחשב, אחד בטלפון */
@@ -1963,13 +1963,13 @@ const App = (() => {
         ${adLine('ov-signups', 'הרשמות ביום', sd, [{ name: 'כל ההרשמות', color: AD_C.blue, data: d.series.signups }, { name: 'כניסות לאתר', color: AD_C.orange, data: d.series.visits }])}</div>
         <div class="ad-grid">
           ${adTile('דביקות', adP(k.stickiness), { help: 'פעילות היום מתוך פעילות החודש. 20%+ זה טוב.' })}
-          ${adTile('אתגרים פעילים', adN(k.challengesActive))}
+          ${adTile('הרגלים פעילים', adN(k.challengesActive))}
           ${adTile('קבוצות פעילות', adN(k.groupsActive))}
           ${adTile('נרשמו ולא השלימו', adN(k.pending), { help: 'נכנסו עם Google ולא אישרו פרטים' })}
         </div>`;
     } else if (adminTab === 'growth') {
       const f = d.funnel, top = f[0].n || f.find(x => x.n).n || 1;
-      const v = d.viral, kinds = { follow: 'לעזור לי לעמוד במילה', compete: 'להתחרות', same: 'אותו אתגר' }; const fi = d.friendInvites || { sent: 0, joins: 0, rate: null };
+      const v = d.viral, kinds = { follow: 'לעזור לי לעמוד במילה', compete: 'להתחרות', same: 'אותו הרגל' }; const fi = d.friendInvites || { sent: 0, joins: 0, rate: null };
       const src = d.sources, srcTot = src.invite + src.direct;
       body = `${adSec('משפך הרשמה', `בנות שנכנסו ב${per}, ומה הן עשו. האחוז בכל שלב: מתוך השלב הקודם, ובסוגריים מתוך הכניסה לאתר.`)}
         ${(() => { const en = d.entry || {}; const bits = [en.inapp ? `${adN(en.inapp)} נכנסו מתוך אפליקציה אחרת (אינסטגרם, פייסבוק ודומות)${en.inappOpen ? `, ${adN(en.inappOpen)} מהן עברו לדפדפן הרגיל` : ''}` : '', en.googleCancel ? `${adN(en.googleCancel)} ביטלו במסך של Google` : '', en.googleFail ? `${adN(en.googleFail)} חזרו מ-Google בלי להיכנס` : ''].filter(Boolean); return bits.length ? `<div class="note mb">${icon('info', 18)}<span>${bits.join(' · ')}.</span></div>` : ''; })()}
@@ -2005,7 +2005,7 @@ const App = (() => {
           ${adTile('נסגרו בלי דיווח', adN(k.autoClosed.cur), { delta: adDelta(k.autoClosed.cur, k.autoClosed.prev, { upGood: false }), sub: `אחוז דיווח: ${adP(k.reportRate.cur)}`, help: 'ימים שלא דווחו עד 10:00 למחרת ונסגרו אוטומטית כפספוס' })}
         </div>
         <div class="ad-charts">${adLine('en-rep', 'דיווחים ביום', sd, [{ name: 'דיווחו', color: AD_C.blue, data: d.series.reports }, { name: 'נסגרו בלי דיווח', color: AD_C.orange, data: d.series.autoClosed }])}
-        ${adCols('en-per', 'כמה אתגרים פעילים יש לכל אחת', e.perUser.map(x => (x.n === 3 ? '3' : String(x.n))), e.perUser.map(x => x.users), { note: 'משתמשות רשומות' })}
+        ${adCols('en-per', 'כמה הרגלים פעילים יש לכל אחת', e.perUser.map(x => (x.n === 3 ? '3' : String(x.n))), e.perUser.map(x => x.users), { note: 'משתמשות רשומות' })}
         ${adCols('en-hour', 'מתי מדווחות (שעה ביום)', Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}`), e.hours, { color: AD_C.teal, note: 'שעון ישראל' })}
         ${adCols('en-wd', 'דיווחים לפי יום בשבוע', [...wd].reverse(), [...e.weekdays].reverse(), { color: AD_C.teal })}</div>`;
     } else if (adminTab === 'retain') {
@@ -2015,7 +2015,7 @@ const App = (() => {
           ${adTile('חזרו למחרת', adP(r.d1.pct), { sub: `${adN(r.d1.n)} מתוך ${adN(r.d1.of)}` })}
           ${adTile('פעילות ביום 7', adP(r.d7.pct), { sub: `${adN(r.d7.n)} מתוך ${adN(r.d7.of)}` })}
           ${adTile('פעילות ביום 14', adP(r.d14.pct), { sub: `${adN(r.d14.n)} מתוך ${adN(r.d14.of)}` })}
-          ${adTile('סבבים שהושלמו', adP(r.rounds.rate), { sub: `${adN(r.rounds.completed)} הושלמו · ${adN(r.rounds.ended)} נעצרו באמצע`, help: 'אתגרים שהסתיימו בתקופה' })}
+          ${adTile('סבבים שהושלמו', adP(r.rounds.rate), { sub: `${adN(r.rounds.completed)} הושלמו · ${adN(r.rounds.ended)} נעצרו באמצע`, help: 'הרגלים שהסתיימו בתקופה' })}
         </div>
         ${adSec('לפי שבוע הרשמה', 'כל שורה: בנות שנרשמו באותו שבוע. כל תא: כמה אחוז מהן פתחו את האפליקציה בשבוע 1, 2, 3, 4 אחרי ההרשמה. כהה יותר = יותר חוזרות.')}
         <div class="card tight ad-cohort"><table><thead><tr><th>שבוע הרשמה</th><th>נרשמו</th><th>שבוע 1</th><th>שבוע 2</th><th>שבוע 3</th><th>שבוע 4</th></tr></thead><tbody>
@@ -2024,12 +2024,12 @@ const App = (() => {
         ${adWithTable('cohorts', [[c => `${c.start}–${c.end}`, 'שבוע הרשמה'], ['size', 'נרשמו'], ...[0, 1, 2, 3].map(i => [c => (c.cells[i] ? c.cells[i].pct + '%' : ''), `שבוע ${i + 1}`])], r.cohorts)}</div>`;
     } else if (adminTab === 'challenges') {
       const cats = d.categories;
-      body = `${adSec('קטגוריות', `כמה אתגרים נבחרו ב${per}, ואחוז ההצלחה בהם.`)}
+      body = `${adSec('קטגוריות', `כמה הרגלים נבחרו ב${per}, ואחוז ההצלחה בהם.`)}
         <div class="card">${adHBars('cats', cats.map(c => ({ label: c.name, n: c.chosen })), { sub: (r, i) => `${adN(cats[i].active)} פעילים עכשיו · הצלחה ${adP(cats[i].success)}` })}</div>
-        ${adSec('כל האתגרים', 'נבחרו בתקופה, פעילים עכשיו, אחוז הצלחה בימים שדווחו, ואחוז הסבבים שהושלמו (מתוך אלה שהסתיימו בתקופה).')}
-        <div class="card tight"><div class="ad-table c6 wide1"><div class="ad-row h"><span>אתגר</span><span>נבחרו</span><span>פעילים</span><span>הצלחה</span><span>הושלמו</span><span>נעצרו</span></div>
+        ${adSec('כל ההרגלים', 'נבחרו בתקופה, פעילים עכשיו, אחוז הצלחה בימים שדווחו, ואחוז הסבבים שהושלמו (מתוך אלה שהסתיימו בתקופה).')}
+        <div class="card tight"><div class="ad-table c6 wide1"><div class="ad-row h"><span>הרגל</span><span>נבחרו</span><span>פעילים</span><span>הצלחה</span><span>הושלמו</span><span>נעצרו</span></div>
           ${d.challenges.slice(0, 50).map(c => `<div class="ad-row"><span>${esc(c.title)}</span><span>${adN(c.chosen)}</span><span>${adN(c.active)}</span><span>${adP(c.success)}</span><span>${adP(c.completionRate)}</span><span>${adN(c.ended)}</span></div>`).join('')}</div>
-          ${adWithTable('challenges', [['title', 'אתגר'], [c => (cats.find(x => x.cat === c.cat) || {}).name || '', 'קטגוריה'], ['chosen', 'נבחרו'], ['active', 'פעילים'], [c => adP(c.success), 'הצלחה'], ['reports', 'דיווחים'], [c => adP(c.completionRate), 'הושלמו'], ['ended', 'נעצרו']], d.challenges)}</div>`;
+          ${adWithTable('challenges', [['title', 'הרגל'], [c => (cats.find(x => x.cat === c.cat) || {}).name || '', 'קטגוריה'], ['chosen', 'נבחרו'], ['active', 'פעילים'], [c => adP(c.success), 'הצלחה'], ['reports', 'דיווחים'], [c => adP(c.completionRate), 'הושלמו'], ['ended', 'נעצרו']], d.challenges)}</div>`;
     } else if (adminTab === 'groups') {
       const g = d.groups, s = d.social;
       body = `${adSec('קבוצות', 'כמה קבוצות יש, כמה גדולות, וכמה מהבנות משחקות עם חברות.')}
@@ -2044,12 +2044,12 @@ const App = (() => {
         <div class="ad-grid">
           ${adTile('מילים טובות', adN(s.encouragements + s.reactions), { sub: `${adN(s.encouragements)} עידודים · ${adN(s.reactions)} תגובות` })}
           ${adTile('עקיפות בדירוג', adN(s.overtakes))}
-          ${adTile('אתגרים משותפים', adN(s.shared), { sub: `${adN(s.sharedJoins)} חברות הצטרפו`, help: 'מי שפותחת כבר בפנים; כאן נספרות רק החברות שהצטרפו אחריה' })}
+          ${adTile('הרגלים משותפים', adN(s.shared), { sub: `${adN(s.sharedJoins)} חברות הצטרפו`, help: 'מי שפותחת כבר בפנים; כאן נספרות רק החברות שהצטרפו אחריה' })}
           ${adTile('הצטרפו לקבוצות', adN(s.joins))}
         </div>
         ${adSec('הקבוצות הכי פעילות', `לפי מספר הדיווחים ב${per}.`)}
-        <div class="card tight">${g.top.length ? `<div class="ad-table c5 wide1"><div class="ad-row h"><span>קבוצה</span><span>חברות</span><span>אתגרים</span><span>דיווחים</span><span>הצלחה</span></div>${g.top.map(x => `<div class="ad-row"><span>${esc(x.name)}</span><span>${adN(x.members)}</span><span>${adN(x.challenges)}</span><span>${adN(x.reports)}</span><span>${adP(x.success)}</span></div>`).join('')}</div>
-          ${adWithTable('groups', [['name', 'קבוצה'], ['members', 'חברות'], ['challenges', 'אתגרים פעילים'], ['reports', 'דיווחים'], [x => adP(x.success), 'הצלחה'], ['created', 'נפתחה']], g.top)}` : '<div class="small muted">עוד אין קבוצות.</div>'}</div>`;
+        <div class="card tight">${g.top.length ? `<div class="ad-table c5 wide1"><div class="ad-row h"><span>קבוצה</span><span>חברות</span><span>הרגלים</span><span>דיווחים</span><span>הצלחה</span></div>${g.top.map(x => `<div class="ad-row"><span>${esc(x.name)}</span><span>${adN(x.members)}</span><span>${adN(x.challenges)}</span><span>${adN(x.reports)}</span><span>${adP(x.success)}</span></div>`).join('')}</div>
+          ${adWithTable('groups', [['name', 'קבוצה'], ['members', 'חברות'], ['challenges', 'הרגלים פעילים'], ['reports', 'דיווחים'], [x => adP(x.success), 'הצלחה'], ['created', 'נפתחה']], g.top)}` : '<div class="small muted">עוד אין קבוצות.</div>'}</div>`;
     } else if (adminTab === 'app') {
       const a = d.app || { platforms: [] };
       body = `${adSec('על המסך הראשי', `מכשירים ייחודיים ב${per}. ״נפתחה מהמסך הראשי״ = פתיחה כאפליקציה מותקנת (לפחות פעם אחת).`)}
@@ -2122,7 +2122,7 @@ const App = (() => {
     </button>`).join('')}
       <button class="tier other" style="--i:${TIERS.length}" onclick="App.treatPick(0, this)"><span class="tier-emo" aria-hidden="true">🤍</span><span class="tier-body"><span class="tier-name">סכום אחר</span><span class="tier-sub">כל סכום עוזר</span></span></button>
     </div>
-    <div class="tiny muted center mt">הפרגון עובר ב-${PAYBOX_LINK ? 'PayBox או ב' : ''}ביט, מחוץ לאפליקציה. הוא לא משפיע על המשחק, על הנקודות או על הדירוג.</div>`;
+    <div class="tiny muted center mt">הפרגון עובר ב-${PAYBOX_LINK ? 'PayBox או ב' : ''}ביט, מחוץ לאפליקציה. הוא לא משפיע על המשחק, על ימי ההתמדה או על הטבלה.</div>`;
   function treatPick(amt, el) {
     Api.track(`support:${amt || 'other'}`);
     if (el) {

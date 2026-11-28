@@ -3,7 +3,7 @@
    - אחר כך היא לומדת אותה בהדרגה: שאלה אחת ביום לכל היותר, לפי תחומי הפרופיל שעוד לא ידועים.
    - שיחה: מודל דרך ה-Gateway (כשפתוח ויש תקציב) עם הקשר מלא: פרופיל, חוזה, אסטרטגיה, עובדות של השבוע, סתירות,
      הצעות שמחכות ומה לא להציע שוב. בלי מודל: כללים קבועים, ואומרות את זה בגלוי.
-   - אחריות: 3 פספוסים בשבוע באותו אתגר → בירור "למה" ושינוי אסטרטגיה, לא אותו דבר שוב.
+   - אחריות: 3 פספוסים בשבוע באותו הרגל → בירור "למה" ושינוי אסטרטגיה, לא אותו דבר שוב.
    - בטיחות לפני ואחרי כל תשובה. כל פעולה = הצעה שהמשתמשת מאשרת. */
 import '../../public/js/library.js';
 import { err, uid, nowISO, localDate, addDays } from '../util.js';
@@ -86,7 +86,7 @@ export async function coachState(env, user) {
   if (!feats.coach) return { enabled: false, features: feats };
   const today = localDate(user.timezone);
   let profile = await profileOf(env, user.id);
-  // פעם ביום: בדיקה אם יש אתגר שפספסה בו 3 פעמים השבוע — אז לא ממשיכות כרגיל, בודקות למה
+  // פעם ביום: בדיקה אם יש הרגל שפספסה בו 3 פעמים השבוע — אז לא ממשיכות כרגיל, בודקות למה
   if (profile && profile.status === 'active' && await onceToday(env, user.id, today, 'review')) {
     const k = await dueReview(env, user); if (k) { const r = await openReview(env, user, k); if (r) await say(env, user.id, `זה הפספוס ה-${r.misses} השבוע ב"${r.title}". לא נמשיך לנסות את אותו דבר באותה דרך — זה לא עוזר לך.\nמה הכי נכון?`, { meta: { review: r.id, quick: r.quick } }); }
   }
@@ -397,7 +397,7 @@ async function reviewAnswer(env, user, reviewId, reason) {
   const o = await reviewOptions(env, user, reviewId, reason);
   if (!o) { await say(env, user.id, 'לא מצאתי את הבירור הזה. בואי נדבר עליו במילים.'); return { ok: true }; }
   const c = await contractOf(env, user.id); const line = contractLine(c, 'review');
-  const why = { time: 'אם אין זמן, האתגר צריך להיכנס לזמן שכבר קיים, לא לייצר זמן חדש.', energy: 'אם אין כוח בשעה הזו, נזיז אותו לשעה שיש בה כוח, או נקטין אותו.', big: 'אם זה גדול מדי, מתחילות קטן. קטן שקורה עדיף על גדול שלא קורה.', forgot: 'אם את שוכחת, נצמיד אותו למשהו שאת כבר עושה כל יום.', irrelevant: 'אם זה כבר לא מתאים, לא נחזיק בו בכוח.' }[reason];
+  const why = { time: 'אם אין זמן, ההרגל צריך להיכנס לזמן שכבר קיים, לא לייצר זמן חדש.', energy: 'אם אין כוח בשעה הזו, נזיז אותו לשעה שיש בה כוח, או נקטין אותו.', big: 'אם זה גדול מדי, מתחילות קטן. קטן שקורה עדיף על גדול שלא קורה.', forgot: 'אם את שוכחת, נצמיד אותו למשהו שאת כבר עושה כל יום.', irrelevant: 'אם זה כבר לא מתאים, לא נחזיק בו בכוח.' }[reason];
   const id = await say(env, user.id, [`הבנתי: ${MISS_REASONS[reason]}.`, why, line, o.end ? 'אני מציעה לסיים אותו ולבחור משהו שמתאים לך עכשיו.' : `אני מציעה גרסה קטנה יותר: "${o.easier.title}". את "${o.review.title}" באותה צורה לא אציע לך שוב.`].filter(Boolean).join('\n'));
   if (o.end) await tools.propose(env, user, 'end_commitment', { commitmentId: o.review.commitment_id, title: o.review.title, reason: MISS_REASONS[reason] }, id);
   else await tools.propose(env, user, 'create_challenge', { ...o.easier, days: 14, reason: `${MISS_REASONS[reason]} — אז מקטינות`, meta: { kind: 'ease', tried: [`"${o.review.title}" — ${o.review.misses} פספוסים בשבוע`], evidence: [`אמרה: ${MISS_REASONS[reason]}`], baseline: { misses: o.review.misses } } }, id);
@@ -493,11 +493,11 @@ async function rulesTurn(env, user, p, text, msgId, lastMeta) {
     const id = await say(env, user.id, 'רוצה שארשום את זה ביומן האוכל? רק תיאור, בלי מספרים.');
     await tools.propose(env, user, 'log_meal', { meal: mealByHour(user), description: text }, id); return;
   }
-  if (/(אתגר|להתחיל משהו|צעד הבא|הרגל חדש|תציעי לי|תני לי משהו|לוח זמנים)/.test(text)) {
+  if (/(אתגר|הרגל|להתחיל משהו|צעד הבא|תציעי לי|תני לי משהו|לוח זמנים)/.test(text)) {
     // "לא בערב" / "בבוקר" — מכבדות את הזמן שביקשה
     const notEvening = /(לא (?:עוד משהו )?(?:לעשות )?בערב|לא בערבים|בבוקר)/.test(text);
     const rec = await recommend(env, user, { limit: 6 }); const top = rec.items.find(i => !notEvening || (LIB_META[i.libraryId] || {}).time !== 'evening');
-    const id = await say(env, user.id, top ? 'הנה הצעה, ולמה דווקא היא:' : rec.full ? 'יש לך כבר שלושה אתגרים פעילים, וזה המקסימום. כשאחד מסתיים, נבחר את הבא.' : 'לא מצאתי עכשיו הצעה שלא ניסינו כבר. ספרי לי מה היית רוצה לשנות, ונבנה משהו משלך.');
+    const id = await say(env, user.id, top ? 'הנה הצעה, ולמה דווקא היא:' : rec.full ? 'יש לך כבר שלושה הרגלים פעילים, וזה המקסימום. כשאחד מסתיים, נבחר את הבא.' : 'לא מצאתי עכשיו הצעה שלא ניסינו כבר. ספרי לי מה היית רוצה לשנות, ונבנה משהו משלך.');
     if (top) await tools.propose(env, user, 'create_challenge', { libraryId: top.libraryId, days: 14, reason: top.reason }, id); return;
   }
   if (/(?:^|\s)(הפסקה|די עם ההודעות|תפסיקי לשלוח|אל תשלחי)/.test(text)) { const id = await say(env, user.id, 'בטח. כמה זמן הפסקה?'); await tools.propose(env, user, 'pause_coach', { days: 3 }, id); return; }
@@ -507,7 +507,7 @@ async function rulesTurn(env, user, p, text, msgId, lastMeta) {
   // שאלת היכרות אחת ביום לכל היותר; ההערה על מצב הכללים — פעם ביום, לא בכל הודעה
   const q = (await askedToday(env, user)) ? null : await nextQuestion(env, user);
   const note = await onceToday(env, user.id, localDate(user.timezone), 'rules_note');
-  await say(env, user.id, [acked ? 'תודה, רשמתי את זה.' : `שמעתי.`, q && !acked ? `שאלה אחת, כדי להכיר אותך: ${q.q}` : pers.hi, note && '(כרגע אני עונה לפי כללים קבועים, אז לא כל דבר אבין. אפשר לבקש "אתגר", "סיכום", "מה את יודעת עליי", או ללחוץ על "אני צריכה אותך עכשיו".)'].filter(Boolean).join('\n'), { meta: { mode: 'rules', ...(q && !acked ? { ask: q.key, quick: q.quick.length ? q.quick : undefined } : {}) } });
+  await say(env, user.id, [acked ? 'תודה, רשמתי את זה.' : `שמעתי.`, q && !acked ? `שאלה אחת, כדי להכיר אותך: ${q.q}` : pers.hi, note && '(כרגע אני עונה לפי כללים קבועים, אז לא כל דבר אבין. אפשר לבקש "הרגל", "סיכום", "מה את יודעת עליי", או ללחוץ על "אני צריכה אותך עכשיו".)'].filter(Boolean).join('\n'), { meta: { mode: 'rules', ...(q && !acked ? { ask: q.key, quick: q.quick.length ? q.quick : undefined } : {}) } });
 }
 function mealByHour(user) {
   const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: user.timezone, hourCycle: 'h23', hour: 'numeric' }).format(new Date())) % 24;
@@ -539,7 +539,7 @@ export function systemPrompt(user, p, ctx, toolList, extra = {}) {
   const caps = extra.caps || Object.fromEntries(Object.keys(CAPABILITIES).map(id => [id, { allowed: ['wellness_coaching', 'behavioral_accountability', 'nutrition_education', 'escalation'].includes(id), reasons: ['flag_off'] }]));
   return buildPrompt({ user, p, ctx, toolList, caps, kb: extra.kb || [], pre: extra.pre || activePrecautions(p.care), risk: extra.risk || null, lib: extra.lib || policyLibrary(), production: !!extra.production }).text;
 }
-/* אתגרי ספרייה שהמאמנת רשאית להציע: אוכל ותנועה, לא הוסרו, ועוברים את מדיניות האתגרים בהקשר של הצעת AI */
+/* הרגלי ספרייה שהמאמנת רשאית להציע: אוכל ותנועה, לא הוסרו, ועוברים את מדיניות ההרגלים בהקשר של הצעת AI */
 export function policyLibrary() { return MilaLibrary.CHALLENGES.filter(l => ['food', 'move'].includes(l.cat) && !l.retired && checkChallenge(l, { context: 'ai' }).allowed); }
 async function aiTurn(env, user, p, plan, userMsgId, risk = null) {
   const ctx = await contextFor(env, user, p);
@@ -612,12 +612,12 @@ export async function checkin(env, user, b) {
   const pers = p.personality === 'adaptive' ? (mood <= 2 ? 'friend' : mood >= 4 ? 'boss' : 'strategist') : p.personality;
   const open = (await first(env, `select count(*) as n from daily_obligations o join word_commitments k on k.id = o.commitment_id where o.user_id = ? and o.local_date = ? and o.outcome is null and o.status in ('scheduled','open') and k.status = 'active'`, user.id, today)).n;
   const line = mood <= 2
-    ? { boss: 'יום קשה. אז רק דבר אחד היום, הכי קטן שיש.', expert: 'בימים קשים, צעד קטן שומר על הרצף טוב יותר מתוכנית גדולה.', friend: 'אוף, מרגישה אותך. היום מותר להוריד הילוך. מה הכי קטן שיעשה לך טוב?', strategist: 'יום קשה: נבחר את האתגר הכי קל ונעשה רק אותו.' }[pers]
+    ? { boss: 'יום קשה. אז רק דבר אחד היום, הכי קטן שיש.', expert: 'בימים קשים, צעד קטן שומר על הרצף טוב יותר מתוכנית גדולה.', friend: 'אוף, מרגישה אותך. היום מותר להוריד הילוך. מה הכי קטן שיעשה לך טוב?', strategist: 'יום קשה: נבחר את ההרגל הכי קל ונעשה רק אותו.' }[pers]
     : mood >= 4
-      ? { boss: 'מעולה. זה יום לעמוד בכל מה שהבטחת.', expert: 'אנרגיה טובה היא הזמן לעשות את החלק הקשה קודם.', friend: 'איזה כיף לשמוע! יאללה, היום שלך 💪', strategist: 'יום טוב: תעשי קודם את האתגר שבדרך כלל הכי קשה לך.' }[pers]
+      ? { boss: 'מעולה. זה יום לעמוד בכל מה שהבטחת.', expert: 'אנרגיה טובה היא הזמן לעשות את החלק הקשה קודם.', friend: 'איזה כיף לשמוע! יאללה, היום שלך 💪', strategist: 'יום טוב: תעשי קודם את ההרגל שבדרך כלל הכי קשה לך.' }[pers]
       : { boss: 'בסדר. עכשיו לעבודה.', expert: 'יום רגיל הוא בדיוק המקום שבו הרגלים נבנים.', friend: 'יום רגיל זה גם יופי. אני איתך.', strategist: 'מה עלול להפריע היום? תחשבי על תוכנית ב׳ אחת.' }[pers];
   const c = mood <= 2 ? contractLine(await contractOf(env, user.id), 'hard') : null;
-  await say(env, user.id, [line, c, open ? `נשארו לך היום ${open === 1 ? 'אתגר אחד' : open + ' אתגרים'} לדווח.` : null].filter(Boolean).join('\n'), { meta: { checkin: true } });
+  await say(env, user.id, [line, c, open ? `נשארו לך היום ${open === 1 ? 'הרגל אחד' : open + ' הרגלים'} לדווח.` : null].filter(Boolean).join('\n'), { meta: { checkin: true } });
   return { ok: true };
 }
 
@@ -653,7 +653,7 @@ export const decide = async (env, user, b) => {
   if (r.action && r.action.status === 'executed' && !r.duplicate) {
     const row = await first(env, `select tool, args, result from coach_actions where id = ?`, String(b.actionId || '')); const a = safeJson(row && row.args); const res = safeJson(row && row.result);
     if (row && row.tool === 'create_challenge') await recordDecision(env, user, { kind: (a.meta && a.meta.kind) || 'add', what: a.title, why: a.reason || 'בחירה שלה', evidence: (a.meta && a.meta.evidence) || [], tried: (a.meta && a.meta.tried) || [], measure: 'לעמוד בו לפחות 5 מתוך 7 הימים הראשונים', ref: res.commitmentId, baseline: a.meta && a.meta.baseline, reviewDays: 7 });
-    if (row && row.tool === 'end_commitment') await recordDecision(env, user, { kind: 'end', what: `סיום "${a.title || 'אתגר'}"`, why: a.reason || 'בחירה שלה', measure: 'בעוד שבוע: האם הפינוי עזר לאתגרים האחרים', ref: null, reviewDays: 7 });
+    if (row && row.tool === 'end_commitment') await recordDecision(env, user, { kind: 'end', what: `סיום "${a.title || 'הרגל'}"`, why: a.reason || 'בחירה שלה', measure: 'בעוד שבוע: האם הפינוי עזר להרגלים האחרים', ref: null, reviewDays: 7 });
   }
   if (r.action && r.action.status !== 'proposed') await refreshStrategy(env, user);
   if (r.action && !r.duplicate) await afterFirstStep(env, user, r.action, String(b.actionId || ''));
@@ -701,7 +701,7 @@ async function afterFirstStep(env, user, action, actionId) {
   if (!p || p.onboarding_step !== 8) return;
   const row = await first(env, `select tool, args, message_id from coach_actions where id = ?`, actionId);
   if (!row || row.tool !== 'create_challenge') return;
-  // רק ההצעה של סוף ההיכרות (או החלופה שלה), לא כל אתגר שהמאמנת תציע אחר כך
+  // רק ההצעה של סוף ההיכרות (או החלופה שלה), לא כל הרגל שהמאמנת תציע אחר כך
   const msg = row.message_id ? await first(env, `select meta from coach_messages where id = ?`, row.message_id) : null;
   if (!safeJson(msg && msg.meta).firstStep) return;
   const a = safeJson(row.args); const title = a.title || (action && action.label) || 'הצעד הראשון';
@@ -750,7 +750,7 @@ export async function planAdd(env, user, b) {
 }
 export async function planDelete(env, user, b) { await need(env, user); await S(env, `delete from coach_plans where id = ? and user_id = ?`, String(b.id || ''), user.id).run(); return { ok: true }; }
 
-/* "תשכחי הכול": מוחק את כל מה שהמאמנת שמרה. האתגרים, הנקודות והקבוצות נשארים. */
+/* "תשכחי הכול": מוחק את כל מה שהמאמנת שמרה. ההרגלים, הנקודות והקבוצות נשארים. */
 export async function forgetAll(env, user) { await env.DB.batch(coachDeleteStmts(env, user.id)); return { ok: true }; }
 export async function hypothesis(env, user, b) { await needProfile(env, user); await resolveHypothesis(env, user, String(b.id || ''), b.yes === true); return { ok: true }; }
 export async function decisionOutcome(env, user, b) { await needProfile(env, user); await setDecisionOutcome(env, user, String(b.id || ''), String(b.outcome || ''), b.note); await refreshStrategy(env, user); return { ok: true }; }
@@ -848,7 +848,7 @@ export async function journeyStart(env, user, b) {
   const focus = j.focus[b.focus] ? b.focus : Object.keys(j.focus)[0];
   const prev = await first(env, `select focus from journeys where user_id = ? and status = 'active' order by started_at desc limit 1`, user.id);
   await startJourneyRow(env, user, b.key, focus);
-  if (prev && prev.focus !== focus) await recordDecision(env, user, { kind: 'focus', what: `מיקוד חדש: ${j.focus[focus].label}`, why: String(b.why || 'בחירה שלה').slice(0, 200), tried: prev.focus && j.focus[prev.focus] ? [`מיקוד קודם: ${j.focus[prev.focus].label}`] : [], measure: 'בעוד שבועיים: האם האתגרים במיקוד החדש מחזיקים', reviewDays: 14 });
+  if (prev && prev.focus !== focus) await recordDecision(env, user, { kind: 'focus', what: `מיקוד חדש: ${j.focus[focus].label}`, why: String(b.why || 'בחירה שלה').slice(0, 200), tried: prev.focus && j.focus[prev.focus] ? [`מיקוד קודם: ${j.focus[prev.focus].label}`] : [], measure: 'בעוד שבועיים: האם ההרגלים במיקוד החדש מחזיקים', reviewDays: 14 });
   await refreshStrategy(env, user);
   return { ok: true };
 }

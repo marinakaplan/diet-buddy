@@ -179,7 +179,7 @@ const invariants = async (c) => {
   /* ---------- מילה 2.0: ספרייה, פרס אישי, סוגי הזמנה, ״המהפך״ ---------- */
   const C = new Client('C'), D = new Client('D'), E = new Client('E');
   let c2, tokCompete;
-  await test('ספרייה: אתגר נשמר לפי מזהה יציב (כותרת מהשרת, לא מהלקוח); מזהה לא קיים נדחה; פרס אישי נשמר', async () => {
+  await test('ספרייה: הרגל נשמר לפי מזהה יציב (כותרת מהשרת, לא מהלקוח); מזהה לא קיים נדחה; פרס אישי נשמר', async () => {
     await C.login(`c.${stamp}@test.mila`, 'דנה'); await C.profile('דנה');
     c2 = (await C.ok('createCircle', { name: 'ליגה' })).circleId;
     await C.fail('createPersonalWord', { libraryId: 'nope', startDate: today() }, 'VALIDATION');
@@ -190,7 +190,7 @@ const invariants = async (c) => {
     await C.ok('createPersonalWord', { libraryId: 'hab_coffee_home', circleId: c2, startDate: today() });
     await C.ok('createPersonalWord', { libraryId: 'hab_read_10', circleId: c2, startDate: today() });
   });
-  await test('ספרייה: אתגר רגיש (זוגיות) נשאר פרטי גם עם circleId; בלי shareSensitive לא נכנס לקבוצה', async () => {
+  await test('ספרייה: הרגל רגיש (זוגיות) נשאר פרטי גם עם circleId; בלי shareSensitive לא נכנס לקבוצה', async () => {
     await E.login(`e.${stamp}@test.mila`, 'רות'); await E.profile('רות');
     // התחום מגיל 18: בלי תאריך לידה נחסם; צעירה נשארת חסומה ולא יכולה להזין תאריך אחר; בוגרת נכנסת. תאריך הלידה לא נשמר.
     await E.fail('createPersonalWord', { libraryId: 'cpl_hug_20', startDate: today() }, 'ADULT_ONLY');
@@ -206,7 +206,7 @@ const invariants = async (c) => {
     assert.strictEqual((await E.ok('setBirthDate', { birthDate: '1990-05-05' })).adult, true);
     sE0 = await E.state(); assert.strictEqual(sE0.users[sE0.me].adult, true); assert.ok(!JSON.stringify(sE0).includes('1990-05-05'));
     assert.strictEqual(sE0.users[Object.keys(sE0.users).find(k => k !== sE0.me)] && sE0.users[Object.keys(sE0.users).find(k => k !== sE0.me)].adult, undefined, 'על אחרות לא נשלח');
-    const r = await E.ok('createPersonalWord', { libraryId: 'cpl_hug_20', circleId: c2, startDate: today() });   // ר לא חברה בליגה; האתגר הרגיש נופל לפרטי לפני בדיקת החברות
+    const r = await E.ok('createPersonalWord', { libraryId: 'cpl_hug_20', circleId: c2, startDate: today() });   // ר לא חברה בליגה; ההרגל הרגיש נופל לפרטי לפני בדיקת החברות
     const s = await E.state(); assert.strictEqual(s.wordDefs[r.defId].circleId, null); assert.strictEqual(s.wordDefs[r.defId].visibility, 'private');
     const sC = await C.state(); assert.ok(!sC.wordDefs[r.defId], 'לא נחשף לחברות הליגה');
   });
@@ -269,7 +269,7 @@ const invariants = async (c) => {
     assert.strictEqual(joined.payload.inviterId, (await C.state()).me, 'אירוע ההצטרפות זוכר מי הזמינה');
     const r = await C.req('/api/admin/stats'); assert.strictEqual(r.status, 403, 'פאנל ניהול רק למנהלת מערכת');
   });
-  await test('קבוצות: מנהלת נוספת, סגירת קבוצה (רק מנהלת) מוציאה את כולן, עוצרת רק אתגר משותף ושומרת נקודות', async () => {
+  await test('קבוצות: מנהלת נוספת, סגירת קבוצה (רק מנהלת) מוציאה את כולן, עוצרת רק הרגל משותף ושומרת נקודות', async () => {
     await D.fail('setMemberRole', { circleId: c2, userId: (await C.state()).me, role: 'member' }, 'FORBIDDEN');
     const sD0 = await D.state(); const dId = sD0.me; const cId = (await C.state()).me;
     await C.ok('setMemberRole', { circleId: c2, userId: dId, role: 'admin' });
@@ -282,8 +282,8 @@ const invariants = async (c) => {
     await C.ok('deleteCircle', { circleId: c2 });
     const sC = await C.state(); const sD = await D.state();
     assert.ok(!sC.circles[c2] && !sD.circles[c2], 'הקבוצה לא מופיעה יותר');
-    assert.ok(Object.values(sD.commitments).filter(k => k.userId === dId && sD.wordDefs[k.defId].kind === 'group' && sD.wordDefs[k.defId].circleId === c2).every(k => k.status !== 'active'), 'האתגר המשותף של הקבוצה שנסגרה נעצר');
-    assert.ok(personalBefore.every(id => sD.commitments[id] && sD.commitments[id].status === 'active'), 'האתגרים האישיים של מ ממשיכים');
+    assert.ok(Object.values(sD.commitments).filter(k => k.userId === dId && sD.wordDefs[k.defId].kind === 'group' && sD.wordDefs[k.defId].circleId === c2).every(k => k.status !== 'active'), 'ההרגל המשותף של הקבוצה שנסגרה נעצר');
+    assert.ok(personalBefore.every(id => sD.commitments[id] && sD.commitments[id].status === 'active'), 'ההרגלים האישיים של מ ממשיכים');
     assert.strictEqual(sD.ledger.filter(t => t.userId === dId && t.type === 'EARN').length, pointsD, 'הנקודות נשארות');
     assert.ok(sD.notifications.some(n => n.type === 'circle_closed'), 'מ קיבלה הודעה שהקבוצה נסגרה');
     assert.strictEqual((await D.ok('previewInvite', { token: tokCompete })).ok, false, 'ההזמנות בוטלו');
@@ -319,14 +319,14 @@ const invariants = async (c) => {
     const t2 = (await E.ok('createInvite', { circleId: g3 })).token;
     await G.ok('acceptInvite', { token: t2 });
     assert.ok((await G.state()).circles[g3], 'חזרה עם הזמנה חדשה');
-    // מי שפתחה אתגר משותף ועזבה: לא רואה יותר את הדיווחים של מי שנשארה, ולא יכולה לבטל אותו
+    // מי שפתחה הרגל משותף ועזבה: לא רואה יותר את הדיווחים של מי שנשארה, ולא יכולה לבטל אותו
     const gd = (await G.ok('proposeGroupWord', { circleId: g3, title: 'הליכה יחד', rule: '20 דקות', startDate: today() })).defId;
     await E.ok('adoptGroupWord', { defId: gd });
     const eId = (await E.state()).me;
     assert.ok(Object.values((await G.state()).commitments).some(k => k.userId === eId), 'כשהיא בקבוצה היא רואה');
     await G.ok('leaveCircle', { circleId: g3 });
     const sG = await G.state();
-    assert.ok(!Object.values(sG.commitments).some(k => k.userId === eId), 'אחרי שעזבה היא לא רואה את האתגר של רות');
+    assert.ok(!Object.values(sG.commitments).some(k => k.userId === eId), 'אחרי שעזבה היא לא רואה את ההרגל של רות');
     assert.ok(!Object.values(sG.obligations).some(o => o.userId === eId), 'ולא את הימים שלה');
     await G.fail('cancelProposal', { defId: gd }, 'FORBIDDEN');
     // פרטים של אחרות: בלי אזור זמן ובלי סיבת סיום
@@ -370,7 +370,7 @@ const invariants = async (c) => {
     await Q.ok('block', { userId: (await Pp.state()).me });
     assert.strictEqual((await Pp.ok('inviteFriends', { circleId: g3, userIds: [qId] })).invited, 0);
   });
-  await test('אתגר אישי מופיע בכל קבוצה שאני חברה בה: בלי להביא ובלי לבחור; ״רק אני״ ותחום רגיש נשארים פרטיים; עזיבה לא עוצרת אותו', async () => {
+  await test('הרגל אישי מופיע בכל קבוצה שאני חברה בה: בלי להביא ובלי לבחור; ״רק אני״ ותחום רגיש נשארים פרטיים; עזיבה לא עוצרת אותו', async () => {
     const H = new Client('H'), J = new Client('J'), K = new Client('K');
     await H.login(`h.${stamp}@test.mila`, 'הילה'); await H.profile('הילה'); await J.login(`j.${stamp}@test.mila`, 'יעלי'); await J.profile('יעלי'); await K.login(`k.${stamp}@test.mila`, 'כרמל'); await K.profile('כרמל');
     const g = (await H.ok('createCircle', { name: 'של הילה' })).circleId;
@@ -380,28 +380,28 @@ const invariants = async (c) => {
     assert.ok(!(await sees(H, w.defId)), 'לפני שיש קבוצה משותפת, אף אחת לא רואה');
     await J.ok('acceptInvite', { token: (await H.ok('createInvite', { circleId: g })).token });
     const sH = await H.state();
-    assert.ok(sH.wordDefs[w.defId], 'הצטרפה, והאתגר שלה כבר מופיע אצל החברה');
+    assert.ok(sH.wordDefs[w.defId], 'הצטרפה, וההרגל שלה כבר מופיע אצל החברה');
     assert.ok(Object.values(sH.commitments).some(k => k.defId === w.defId) && Object.values(sH.obligations).some(o => o.userId === (sH.memberships.find(m => m.userId !== sH.me) || {}).userId), 'כולל הימים שלו');
     assert.ok(!sH.wordDefs[mine.defId], '״רק אני״ נשאר פרטי');
-    // קבוצה שנייה: אותו אתגר מופיע גם בה, והדיווח מגיע לעדכונים של שתיהן
+    // קבוצה שנייה: אותו הרגל מופיע גם בה, והדיווח מגיע לעדכונים של שתיהן
     const g2 = (await K.ok('createCircle', { name: 'של כרמל' })).circleId;
     await J.ok('acceptInvite', { token: (await K.ok('createInvite', { circleId: g2 })).token });
     assert.ok(await sees(K, w.defId), 'מופיע גם בקבוצה השנייה'); assert.ok(!(await sees(K, mine.defId)));
     const sJ = await J.state(); const ob = Object.values(sJ.obligations).find(o => o.userId === sJ.me && o.commitmentId === w.commitmentId && o.status === 'open');
     await J.ok('report', { obligationId: ob.id, outcome: 'success' });
     for (const cl of [H, K]) assert.ok((await cl.state()).socialEvents.some(e => e.type === 'day_success' && e.payload.defId === w.defId), 'הדיווח מופיע בעדכונים של כל קבוצה');
-    // לב מהקבוצה השנייה עובד (האתגר לא ״שייך״ רק לקבוצה אחת)
+    // לב מהקבוצה השנייה עובד (ההרגל לא ״שייך״ רק לקבוצה אחת)
     await K.ok('sendEncouragement', { circleId: g2, toUserId: sJ.me, reaction: 'heart', obligationId: ob.id });
-    // עזיבת קבוצה: האתגר ממשיך, והחברה שם כבר לא רואה אותו
+    // עזיבת קבוצה: ההרגל ממשיך, והחברה שם כבר לא רואה אותו
     await J.ok('leaveCircle', { circleId: g });
-    assert.strictEqual((await J.state()).commitments[w.commitmentId].status, 'active', 'עזיבה לא עוצרת אתגר אישי');
+    assert.strictEqual((await J.state()).commitments[w.commitmentId].status, 'active', 'עזיבה לא עוצרת הרגל אישי');
     assert.ok(!(await sees(H, w.defId)), 'מי שנשארה בקבוצה שעזבתי כבר לא רואה אותו'); assert.ok(await sees(K, w.defId));
-    // אתגר של 21 יום: 21 ימים בדיוק; ערך אחר נשאר 14
+    // הרגל של 21 יום: 21 ימים בדיוק; ערך אחר נשאר 14
     const w21 = await K.ok('createPersonalWord', { title: 'הליכה כל יום', rule: 'לפחות 20 דקות', days: 21 });
     const sK = await K.state(); assert.strictEqual(Object.values(sK.obligations).filter(o => o.commitmentId === w21.commitmentId).length, 21);
     const w14 = await K.ok('createPersonalWord', { title: 'מים', rule: '8 כוסות', days: 99 });
     assert.strictEqual(Object.values((await K.state()).obligations).filter(o => o.commitmentId === w14.commitmentId).length, 14);
-    // אתגר חדש נוצר גלוי לחברות גם בלי לציין קבוצה
+    // הרגל חדש נוצר גלוי לחברות גם בלי לציין קבוצה
     const w2 = await J.ok('createPersonalWord', { libraryId: 'food_8_water' });
     assert.ok(await sees(K, w2.defId));
   });

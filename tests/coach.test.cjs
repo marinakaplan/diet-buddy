@@ -63,7 +63,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const q = A.last(s); assert.ok(q.meta.quick && q.meta.quick.length >= 5, 'שאלה ראשונה עם תשובות מהירות');
   });
   let proposal;
-  await test('שיחת היכרות: מיקוד, למה, מה חשוב, סגנון, בריאות → חוזה אישי → הצעת אתגר עם נימוק', async () => {
+  await test('שיחת היכרות: מיקוד, למה, מה חשוב, סגנון, בריאות → חוזה אישי → הצעת הרגל עם נימוק', async () => {
     await A.ok('send', { value: 'focus:movement', label: 'לזוז יותר' });
     await A.ok('send', { text: 'אני רוצה להרגיש חזקה עם הילדים' });
     await A.ok('send', { text: 'המשפחה שלי והבריאות' });
@@ -76,11 +76,11 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     assert.strictEqual(s.profile.status, 'active'); assert.strictEqual(s.profile.personality, 'friend');
     assert.strictEqual(s.journey.focus, 'movement'); assert.ok(s.contract.signed_at); assert.strictEqual(s.contract.matters, 'המשפחה שלי והבריאות');
     assert.ok(s.memory.some(m => m.domain === 'why' && m.source === 'onboarding' && m.certainty === 'confirmed'));
-    proposal = s.actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge'); assert.ok(proposal, 'יש הצעת אתגר');
+    proposal = s.actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge'); assert.ok(proposal, 'יש הצעת הרגל');
     assert.match(proposal.label, /הליכה 30 דקות/); assert.ok(proposal.why && proposal.why.length > 5, 'יש נימוק');
     assert.ok(s.strategy && s.strategy.goal, 'נבנתה אסטרטגיה');
   });
-  await test('אישור הצעה יוצר אתגר אמיתי, ואישור כפול לא יוצר שני', async () => {
+  await test('אישור הצעה יוצר הרגל אמיתי, ואישור כפול לא יוצר שני', async () => {
     const r1 = await A.ok('decide', { actionId: proposal.id, accept: true }); assert.strictEqual(r1.action.status, 'executed');
     const r2 = await A.ok('decide', { actionId: proposal.id, accept: true }); assert.strictEqual(r2.duplicate, true);
     const st = (await A.req('/api/state')).data;
@@ -136,7 +136,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     assert.ok(sql(`select count(*) as n from safety_events where user_id = '${A.id}' and rule like 'sh_%'`)[0].n >= 1);
   });
   await test('מודל (ספק בדיקה): תשובה, זיכרון שהוסק בוודאות חלקית, והצעה שמחכה לאישור', async () => {
-    await A.ok('send', { text: 'אני אוהבת ללכת בבוקר, תציעי לי אתגר' });
+    await A.ok('send', { text: 'אני אוהבת ללכת בבוקר, תציעי לי הרגל' });
     const s = await A.st(); const r = A.last(s);
     assert.strictEqual(r.source, 'ai'); assert.match(r.text, /תשובת בדיקה/);
     const inf = s.memory.find(m => m.source === 'coach_inferred'); assert.ok(inf); assert.notStrictEqual(inf.certainty, 'confirmed'); assert.strictEqual(inf.domain, 'food');
@@ -167,11 +167,11 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const s = await A.st(); assert.strictEqual(s.meals.length, 2); assert.ok(!('calories' in s.meals[0]));
     await A.ok('mealDelete', { id: r1.id }); assert.strictEqual((await A.st()).meals.length, 1);
   });
-  await test('תקרת 3 אתגרים נשמרת גם כשהמאמנת מציעה', async () => {
+  await test('תקרת 3 הרגלים נשמרת גם כשהמאמנת מציעה', async () => {
     const mk = (t) => A.req('/api/action/createPersonalWord', { method: 'POST', body: { title: t, rule: 'כל יום', icon: 'leaf' } });
     assert.strictEqual((await mk('מים')).status, 200);   // שני הרגלים מההיכרות + זה = 3
     const p = (await A.st()).actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge');
-    const r = await A.ok('decide', { actionId: p.id, accept: true }); assert.strictEqual(r.action.status, 'failed'); assert.match(r.action.result.hint, /3 אתגרים/);
+    const r = await A.ok('decide', { actionId: p.id, accept: true }); assert.strictEqual(r.action.status, 'failed'); assert.match(r.action.result.hint, /3 הרגלים/);
   });
   await test('סקירה שבועית וסיכום קבוצה (בלי מידע בריאותי)', async () => {
     const w = await A.ok('weekly'); assert.ok(typeof w.text === 'string' && w.text.length > 10);

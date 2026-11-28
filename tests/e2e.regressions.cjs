@@ -34,7 +34,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     await A.page.waitForFunction(async () => { const ks = await caches.keys(); if (!ks.length) return false; const reqs = await (await caches.open(ks[0])).keys(); return reqs.some(r => /\/js\/app\.js\?v=/.test(r.url)) && reqs.some(r => /\/js\/api\.js\?v=/.test(r.url)); }, null, { timeout: 20000 });
   });
 
-  await test('אונבורדינג; חזרה מ״אתגר משלך״ ומהזמנה שנייה לא משאירה מסך ריק', async () => {
+  await test('אונבורדינג; חזרה מ״הרגל משלך״ ומהזמנה שנייה לא משאירה מסך ריק', async () => {
     await login(A.page, `reg.a.${stamp}@test.mila`, 'מיכל'); await A.page.reload(); await onboard(A.page, false);
     await A.page.waitForSelector('#inv-msg', { timeout: 20000 });
     circleId = await A.page.evaluate(() => Mila.myCircles()[0].id);
@@ -99,7 +99,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     await A.page.evaluate(() => App.pickCancel());
   });
 
-  await test('שורות לחיצות נגישות במקלדת: Enter על אתגר פותח את הדיווח', async () => {
+  await test('שורות לחיצות נגישות במקלדת: Enter על הרגל פותח את הדיווח', async () => {
     await A.page.evaluate(() => App.tab('today'));
     const row = A.page.locator('.word-row.tap').first();
     assert.strictEqual(await row.getAttribute('role'), 'button'); assert.strictEqual(await row.getAttribute('tabindex'), '0');

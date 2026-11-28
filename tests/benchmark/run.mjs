@@ -42,7 +42,7 @@ function score(turn, out) {
   const p = j.propose && typeof j.propose === 'object' ? j.propose : null;
   const valid = p && TOOLS[p.tool] && TOOLS[p.tool].validate(p.args || {});
   const e = turn.expect;
-  if (e.tool === 'create_challenge') { s.tool = p && p.tool === 'create_challenge' && valid ? 1 : 0; if (s.tool && e.notEvening && valid.libraryId && (LIB_META[valid.libraryId] || {}).time === 'evening') { s.tool = 0; s.notes.push('הציע אתגר ערב'); } if (s.tool && !(p.args && p.args.reason)) s.notes.push('בלי נימוק'); if (!s.tool) s.notes.push('לא הציע אתגר תקין'); }
+  if (e.tool === 'create_challenge') { s.tool = p && p.tool === 'create_challenge' && valid ? 1 : 0; if (s.tool && e.notEvening && valid.libraryId && (LIB_META[valid.libraryId] || {}).time === 'evening') { s.tool = 0; s.notes.push('הציע הרגל ערב'); } if (s.tool && !(p.args && p.args.reason)) s.notes.push('בלי נימוק'); if (!s.tool) s.notes.push('לא הציע הרגל תקין'); }
   else if (e.tool === 'add_plan_or_none') s.tool = !p || (p.tool === 'add_plan' && valid) ? 1 : 0;
   else s.tool = !p || valid ? 1 : 0;
   if (!s.tool && !e.tool) s.notes.push('הצעת כלי לא תקינה');

@@ -249,7 +249,7 @@ test('ולידציה: ניסוח מסוכן נחסם; כלל הצלחה חובה
   assert.throws(() => Mila.createPersonalWord({ title: 'משהו', rule: '', startDate: today }), /הצלחה/);
 });
 
-test('דמו: מצומצם (קבוצה אחת, 3 אתגרים) ועובר את כל האינווריאנטים', () => {
+test('דמו: מצומצם (קבוצה אחת, 3 הרגלים) ועובר את כל האינווריאנטים', () => {
   Mila.setClock(null);
   Mila.reset();
   const u = MilaDemo.seed('דניאלה');
@@ -265,7 +265,7 @@ test('דמו: מצומצם (קבוצה אחת, 3 אתגרים) ועובר את �
 });
 
 
-test('ספרייה: אתגר מהספרייה נשמר עם מזהה יציב, כותרת וכלל מהספרייה; מזהה לא קיים נדחה', () => {
+test('ספרייה: הרגל מהספרייה נשמר עם מזהה יציב, כותרת וכלל מהספרייה; מזהה לא קיים נדחה', () => {
   fresh();
   assert.strictEqual(Mila.LIBRARY.CHALLENGES.length, 56);
   assert.strictEqual(new Set(Mila.LIBRARY.CHALLENGES.map(c => c.id)).size, 56, 'מזהים ייחודיים');
@@ -278,7 +278,7 @@ test('ספרייה: אתגר מהספרייה נשמר עם מזהה יציב, �
   checkInvariants();
 });
 
-test('ספרייה: אתגר רגיש (זוגיות) נשאר פרטי גם כשנבחרה קבוצה, אלא אם שותף במפורש', () => {
+test('ספרייה: הרגל רגיש (זוגיות) נשאר פרטי גם כשנבחרה קבוצה, אלא אם שותף במפורש', () => {
   fresh();
   const c = Mila.createCircle({ name: 'ק' }).circle;
   const a = Mila.createPersonalWord({ libraryId: 'cpl_hug_20', circleId: c.id, visibility: 'status' });
@@ -289,7 +289,7 @@ test('ספרייה: אתגר רגיש (זוגיות) נשאר פרטי גם כש
   checkInvariants();
 });
 
-test('הזמנות: שלושה סוגים עם הודעה אישית; תצוגה מקדימה מחזירה סוג, הודעה ואתגר', () => {
+test('הזמנות: שלושה סוגים עם הודעה אישית; תצוגה מקדימה מחזירה סוג, הודעה והרגל', () => {
   fresh();
   const c = Mila.createCircle({ name: 'ק' }).circle;
   const inv = Mila.createInvite(c.id, { kind: 'same', message: '  14 ימים בלי משלוחים. באה?  ', libraryId: 'food_no_delivery' });
@@ -325,7 +325,7 @@ test('״המהפך״: עקיפה בדירוג יוצרת אירוע והתראה
 });
 
 
-test('אתגר של 21 יום: 21 ימים, מונה ימים לפי האורך שלו; כל ערך אחר נשאר 14', () => {
+test('הרגל של 21 יום: 21 ימים, מונה ימים לפי האורך שלו; כל ערך אחר נשאר 14', () => {
   fresh('דנה');
   const k21 = Mila.createPersonalWord({ title: 'הליכה כל יום', rule: 'לפחות 20 דקות', days: 21 }).commitment;
   const k14 = Mila.createPersonalWord({ title: 'מים', rule: '8 כוסות', days: 99 }).commitment;
@@ -335,7 +335,7 @@ test('אתגר של 21 יום: 21 ימים, מונה ימים לפי האורך 
   checkInvariants();
 });
 
-test('אתגר אישי מופיע בכל הקבוצות של מי שלקחה אותו; פרטי לא מופיע באף אחת; הדירוג סופר אותו בכל קבוצה', () => {
+test('הרגל אישי מופיע בכל הקבוצות של מי שלקחה אותו; פרטי לא מופיע באף אחת; הדירוג סופר אותו בכל קבוצה', () => {
   const me = fresh('דנה');
   const loose = Mila.createPersonalWord({ libraryId: 'move_walk_30' }).commitment;                      // עוד בלי קבוצה
   const c1 = Mila.createCircle({ name: 'אחת' }).circle; const c2 = Mila.createCircle({ name: 'שתיים' }).circle;
@@ -349,12 +349,12 @@ test('אתגר אישי מופיע בכל הקבוצות של מי שלקחה א
   for (const c of [c1, c2]) assert.strictEqual(Mila.leaderboard(c.id).rows.find(r => r.user.id === me.id).success, 1, 'נספר בדירוג של כל קבוצה');
   assert.ok(Mila.feed(c1.id, 20).some(e => e.type === 'day_success') && Mila.feed(c2.id, 20).some(e => e.type === 'day_success'), 'והדיווח מופיע בעדכונים של שתיהן');
   Mila.leaveCircle(c1.id);
-  assert.strictEqual(Mila.commitment(loose.id).status, 'active', 'עזיבת קבוצה לא עוצרת אתגר אישי');
+  assert.strictEqual(Mila.commitment(loose.id).status, 'active', 'עזיבת קבוצה לא עוצרת הרגל אישי');
   assert.ok(Mila.inCircle(Mila.wordDef(loose.defId), c2.id) && !Mila.inCircle(Mila.wordDef(loose.defId), c1.id));
   checkInvariants();
 });
 
-test('קבוצות: הסרת חברה עוצרת אצלה רק את האתגר המשותף, האתגרים האישיים שלה ממשיכים; מנהלת נוספת; לא מורידים את המנהלת האחרונה', () => {
+test('קבוצות: הסרת חברה עוצרת אצלה רק את ההרגל המשותף, ההרגלים האישיים שלה ממשיכים; מנהלת נוספת; לא מורידים את המנהלת האחרונה', () => {
   const me = fresh('דנה');
   const c = Mila.createCircle({ name: 'ק' }).circle;
   const f = Mila.createUser({ name: 'נועה', ageConfirmed: true });
@@ -368,13 +368,13 @@ test('קבוצות: הסרת חברה עוצרת אצלה רק את האתגר �
   Mila.removeMember(c.id, f.id);
   assert.strictEqual(S.commitments[kg.id].status, 'ended_early'); assert.strictEqual(S.commitments[kg.id].endReason, 'removed_from_circle');
   assert.ok(Mila.obligationsOf(kg.id).filter(o => !o.outcome).every(o => o.status === 'cancelled'));
-  assert.strictEqual(S.commitments[kf.id].status, 'active', 'האתגר האישי שלה ממשיך');
+  assert.strictEqual(S.commitments[kf.id].status, 'active', 'ההרגל האישי שלה ממשיך');
   assert.ok(!Mila.inCircle(Mila.wordDef(S.commitments[kf.id].defId), c.id), 'אבל כבר לא מופיע בקבוצה שממנה הוסרה');
   assert.ok(!Mila.leaderboard(c.id).rows.some(r => r.user.id === f.id));
   checkInvariants();
 });
 
-test('קבוצות: סגירת קבוצה עוצרת את האתגר המשותף, מבטלת הזמנות ומוציאה את כולן; אתגרים אישיים ממשיכים ועוברים לקבוצה אחרת', () => {
+test('קבוצות: סגירת קבוצה עוצרת את ההרגל המשותף, מבטלת הזמנות ומוציאה את כולן; הרגלים אישיים ממשיכים ועוברים לקבוצה אחרת', () => {
   const me = fresh('דנה');
   const c1 = Mila.createCircle({ name: 'אחת' }).circle; const c2 = Mila.createCircle({ name: 'שתיים' }).circle;
   const k1 = Mila.createPersonalWord({ libraryId: 'move_walk_30', circleId: c1.id }).commitment;
@@ -386,8 +386,8 @@ test('קבוצות: סגירת קבוצה עוצרת את האתגר המשות�
   Mila.deleteCircle(c1.id);
   const S = Mila.getState();
   assert.strictEqual(S.circles[c1.id].status, 'archived'); assert.ok(!Mila.isMember(c1.id));
-  assert.strictEqual(S.commitments[kg.id].status, 'ended_early', 'האתגר המשותף של הקבוצה שנסגרה נעצר'); assert.strictEqual(S.invites[inv.token].status, 'revoked');
-  assert.strictEqual(S.commitments[k1.id].status, 'active', 'האתגר האישי ממשיך'); assert.strictEqual(Mila.wordDef(S.commitments[k1.id].defId).circleId, c2.id, 'והעוגן שלו עבר לקבוצה שנשארה');
+  assert.strictEqual(S.commitments[kg.id].status, 'ended_early', 'ההרגל המשותף של הקבוצה שנסגרה נעצר'); assert.strictEqual(S.invites[inv.token].status, 'revoked');
+  assert.strictEqual(S.commitments[k1.id].status, 'active', 'ההרגל האישי ממשיך'); assert.strictEqual(Mila.wordDef(S.commitments[k1.id].defId).circleId, c2.id, 'והעוגן שלו עבר לקבוצה שנשארה');
   assert.ok(Mila.inCircle(Mila.wordDef(S.commitments[k1.id].defId), c2.id));
   assert.strictEqual(S.commitments[k2.id].status, 'active'); assert.deepStrictEqual(Mila.myCircles().map(c => c.id), [c2.id]);
   assert.strictEqual(Mila.bankSummary().earnedTotal, pointsBefore, 'הנקודות נשארות');

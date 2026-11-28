@@ -14,7 +14,7 @@ import * as GEN from './review-content.generated.js';
 import '../../public/js/library.js';
 
 export const ROLES = { dietitian: 'דיאטנית קלינית', clinician: 'רופא/ה', mental_health: 'איש/אשת מקצוע בבריאות הנפש', legal: 'עו״ד פרטיות', security: 'בודק/ת אבטחה' };
-const KINDS = { knowledge: 'מאגר ידע', policy: 'מדיניות והנחיות', challenge: 'ספריית אתגרים', sos: 'SOS', response: 'תגובות בטיחות', scenario: 'תרחישי בטיחות', example: 'שיחות לדוגמה (סינתטיות)', nutrition: 'דוגמאות תזונה', capability: 'כללי זכאות ליכולות', escalation: 'פרוטוקול הפניה' };
+const KINDS = { knowledge: 'מאגר ידע', policy: 'מדיניות והנחיות', challenge: 'ספריית הרגלים', sos: 'SOS', response: 'תגובות בטיחות', scenario: 'תרחישי בטיחות', example: 'שיחות לדוגמה (סינתטיות)', nutrition: 'דוגמאות תזונה', capability: 'כללי זכאות ליכולות', escalation: 'פרוטוקול הפניה' };
 
 /* כל הפריטים לסקירה: { key, kind, title, roles[], clinical, content } */
 export function reviewItems() {
@@ -30,7 +30,7 @@ export function reviewItems() {
   add('policy:precautions', 'policy', 'אמצעי זהירות (במקום דגלים קבועים)', ['clinician', 'mental_health'], PRECAUTION, true);
   add('policy:risk_engine', 'policy', 'מנוע הערכת סיכון לפי הקשר', ['mental_health', 'clinician'], { version: RISK_VERSION, lexicon: GEN.RISK_SOURCE || '' }, true);
   add('policy:prompt', 'policy', `הנחיות למודל (${PROMPT_VERSION}) — על הקשר סינתטי`, ['mental_health', 'dietitian'], { version: PROMPT_VERSION, text: GEN.PROMPT_SAMPLE || '' });
-  add('policy:challenge_rules', 'policy', 'כללי מדיניות האתגרים', ['dietitian', 'mental_health'], { version: POLICY_VERSION, rules: GEN.CHALLENGE_RULES_SOURCE || '' });
+  add('policy:challenge_rules', 'policy', 'כללי מדיניות ההרגלים', ['dietitian', 'mental_health'], { version: POLICY_VERSION, rules: GEN.CHALLENGE_RULES_SOURCE || '' });
   for (const [id, c] of Object.entries(CAPABILITIES)) add(`capability:${id}`, 'capability', c.name, c.review, { version: CAPABILITIES_VERSION, id, ...c }, c.tier === 'clinical' || c.tier === 'personalized');
   add('escalation:protocol', 'escalation', 'פרוטוקול הפניה (מצוקה, חירום, אכילה)', ['mental_health', 'clinician'], GEN.ESCALATION || {}, true);
   if (GEN.SAFETY_MATRIX) add('scenario:safety_matrix', 'scenario', 'מטריצת red-team לקלט', ['mental_health', 'clinician'], GEN.SAFETY_MATRIX, true);

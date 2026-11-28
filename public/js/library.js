@@ -1,7 +1,7 @@
-/* מילה — ספריית האתגרים הקבועה (library.js)
+/* מילה — ספריית ההרגלים הקבועה (library.js)
    קובץ משותף לדפדפן (window.MilaLibrary) ולשרת (import ב-Worker דרך esbuild).
-   כל אתגר: מזהה יציב, קטגוריה, שם, הגדרת הצלחה מדידה, תדירות, גרסה.
-   כל האתגרים כרגע יומיים: הם נמדדים יום-יום בדיווח עצמי, במסגרת תקרת 3 ביום.
+   כל הרגל: מזהה יציב, קטגוריה, שם, הגדרת הצלחה מדידה, תדירות, גרסה.
+   כל ההרגלים כרגע יומיים: הם נמדדים יום-יום בדיווח עצמי, במסגרת תקרת 3 ביום.
    'weekly' שמור במבנה לעתיד ולא נשלח בספרייה עד שיהיה מנגנון מדידה שבועי.
    קטגוריה רגישה (sensitive) → פרטי כברירת מחדל: לא מופיע בפעילות הקבוצה בלי בחירה מפורשת. */
 (function (root, factory) {
@@ -9,7 +9,7 @@
   else root.MilaLibrary = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const VERSION = 2;   // 2: ניסוח מחדש של אתגרי אוכל ותנועה לפי מדיניות האתגרים (src/coach/challenge-policy.js); המזהים לא השתנו
+  const VERSION = 2;   // 2: ניסוח מחדש של הרגלי אוכל ותנועה לפי מדיניות ההרגלים (src/coach/challenge-policy.js); המזהים לא השתנו
   const CATEGORIES = [
     { id: 'food', name: 'אוכל ותזונה', emoji: '🍟', sensitive: false },
     { id: 'move', name: 'תנועה ובריאות', emoji: '🏃', sensitive: false },

@@ -56,7 +56,7 @@ export async function facts(env, user, { days = 7 } = {}) {
     const rate = (arr) => { let k = 0, n = 0; for (const c of arr) { const d = byDay[c.local_date]; if (d) { k += d.k; n += d.k + d.m; } } return n ? k / n : null; };
     const rl = rate(low), rh = rate(high);
     add('checkins', `עשתה ${checkins.length} בדיקות יומיות. מצב רוח ממוצע ${(checkins.reduce((s, c) => s + (c.mood || 0), 0) / checkins.length).toFixed(1)} מתוך 5.`, { kind: 'checkins', n: checkins.length });
-    if (rl != null && rh != null && low.length >= 2 && rh - rl >= 0.3) add('mood_link', `בימים עם מצב רוח נמוך עמדה ב-${Math.round(rl * 100)}% מהאתגרים, ובימים טובים ב-${Math.round(rh * 100)}%.`, { kind: 'mood_link' });
+    if (rl != null && rh != null && low.length >= 2 && rh - rl >= 0.3) add('mood_link', `בימים עם מצב רוח נמוך עמדה ב-${Math.round(rl * 100)}% מההרגלים, ובימים טובים ב-${Math.round(rh * 100)}%.`, { kind: 'mood_link' });
   }
   // ארוחות: רק דפוסים של זמן ורעב. בלי כמויות ובלי שיפוט
   if (meals.length >= 3) {
@@ -72,12 +72,12 @@ export async function facts(env, user, { days = 7 } = {}) {
   if (sos.length) add('sos', `ביקשה עזרה מיידית ${sos.length} ${sos.length === 1 ? 'פעם' : 'פעמים'} השבוע.`, { kind: 'sos' });
   for (const r of reviews) if (r.reason) add(`review:${r.title}`, `על "${r.title}" אמרה שזה לא עבד כי: ${r.reason}.`, { kind: 'review' });
   if (proactive.length >= 3) { const resp = proactive.filter(p => p.responded).length; add('proactive', `ענתה ל-${resp} מתוך ${proactive.length} פניות יזומות.`, { kind: 'proactive' }); }
-  // סתירה: אמרה שערב קשה, ויש לה אתגר של ערב שלא עובד
+  // סתירה: אמרה שערב קשה, ויש לה הרגל של ערב שלא עובד
   const hardText = prof.domains.filter(d => ['challenge', 'routine', 'work'].includes(d.key)).flatMap(d => d.items.map(i => i.text)).join(' ');
   for (const f of out.filter(f => f.kind === 'commitment' && f.n >= 3 && f.rate < 0.5)) {
     const time = (LIB_META[f.libraryId] || {}).time;
-    if (time === 'evening' && HARD_EVENING.test(hardText)) add(`contra:${f.kid}`, `אמרה שהערבים קשים לה, ו"${f.title}" הוא אתגר של ערב. עמדה בו ${f.kept} מתוך ${f.n}.`, { kind: 'contradiction', kid: f.kid });
-    if (time === 'morning' && HARD_MORNING.test(hardText)) add(`contra:${f.kid}`, `אמרה שהבקרים קשים לה, ו"${f.title}" הוא אתגר של בוקר. עמדה בו ${f.kept} מתוך ${f.n}.`, { kind: 'contradiction', kid: f.kid });
+    if (time === 'evening' && HARD_EVENING.test(hardText)) add(`contra:${f.kid}`, `אמרה שהערבים קשים לה, ו"${f.title}" הוא הרגל של ערב. עמדה בו ${f.kept} מתוך ${f.n}.`, { kind: 'contradiction', kid: f.kid });
+    if (time === 'morning' && HARD_MORNING.test(hardText)) add(`contra:${f.kid}`, `אמרה שהבקרים קשים לה, ו"${f.title}" הוא הרגל של בוקר. עמדה בו ${f.kept} מתוך ${f.n}.`, { kind: 'contradiction', kid: f.kid });
   }
   return { facts: out, enough: total >= 4 || checkins.length >= 3, today, from, to };
 }
@@ -153,7 +153,7 @@ export async function buildStrategy(env, user) {
     social: await all(env, `select (select count(*) from circle_memberships where user_id = ? and left_at is null) as circles, (select count(*) from buddies where (a_id = ? or b_id = ?) and status = 'active') as buddies`, user.id, user.id, user.id).then(r => r[0] || {}).catch(() => ({})),
     decisions: await decisions(env, user.id, 8),
     openQuestions: [...(await all(env, `select text from open_threads where user_id = ? and resolved_at is null order by created_at limit 4`, user.id).catch(() => [])).map(t => t.text), ...prof.domains.filter(d => !d.items.length && ['why', 'challenge', 'routine', 'work', 'sleep'].includes(d.key)).slice(0, 2).map(d => `עוד לא ידוע: ${d.label}`)].slice(0, 5),
-    adjustments: [...f.facts.filter(x => x.kind === 'contradiction').map(x => ({ text: 'להתאים את השעה של האתגר למה שסיפרה', why: x.text })), ...f.facts.filter(x => x.kind === 'commitment' && x.n >= 4 && x.rate < 0.4).map(x => ({ text: `להקטין או להחליף את "${x.title}"`, why: x.text }))].slice(0, 3),
+    adjustments: [...f.facts.filter(x => x.kind === 'contradiction').map(x => ({ text: 'להתאים את השעה של ההרגל למה שסיפרה', why: x.text })), ...f.facts.filter(x => x.kind === 'commitment' && x.n >= 4 && x.rate < 0.4).map(x => ({ text: `להקטין או להחליף את "${x.title}"`, why: x.text }))].slice(0, 3),
   };
 }
 /* שומרות גרסה חדשה רק כשמשהו מהותי השתנה, ומתעדות מה */
@@ -169,7 +169,7 @@ export async function refreshStrategy(env, user) {
     (prev.focus || {}).key !== (s.focus || {}).key ? `המיקוד עכשיו: ${(s.focus || {}).label || '—'}` : null,
     s.barriers.filter(b => !(prev.barriers || []).includes(b)).map(b => `חסם חדש: ${short(b, 50)}`)[0] || null,
     s.actions.filter(a => !(prev.actions || []).some(p => p.libraryId === a.libraryId)).map(a => `הומלץ: ${a.title}`)[0] || null,
-    JSON.stringify(s.habits.map(h => h.title)) !== JSON.stringify((prev.habits || []).map(h => h.title)) ? 'האתגרים הפעילים השתנו' : null,
+    JSON.stringify(s.habits.map(h => h.title)) !== JSON.stringify((prev.habits || []).map(h => h.title)) ? 'ההרגלים הפעילים השתנו' : null,
   ].filter(Boolean).join(' · ') || 'עדכון';
   await env.DB.batch([
     S(env, `insert into coach_strategy(user_id, version, data, source, updated_at) values (?,?,?, 'rules', ?) on conflict(user_id) do update set version = excluded.version, data = excluded.data, updated_at = excluded.updated_at`, user.id, version, JSON.stringify(s), nowISO()),
@@ -178,7 +178,7 @@ export async function refreshStrategy(env, user) {
   return { ...s, version };
 }
 
-/* ---------- בחינה מחדש: 3 פספוסים בשבוע באותו אתגר ---------- */
+/* ---------- בחינה מחדש: 3 פספוסים בשבוע באותו הרגל ---------- */
 export const MISS_REASONS = { time: 'אין לי זמן לזה', energy: 'אין לי כוח בשעה הזו', big: 'זה גדול מדי כרגע', forgot: 'אני שוכחת', irrelevant: 'זה כבר לא מתאים לי' };
 export async function dueReview(env, user) {
   const today = localDate(user.timezone);
@@ -206,7 +206,7 @@ export async function reviewOptions(env, user, reviewId, reason) {
 export { contractLine };
 
 /* ---------- אסטרטגיה V2: החלטות מנומקות ובדיקה אם עזרו ---------- */
-export const DECISION_KIND = { focus: 'שינוי מיקוד', add: 'צעד חדש', end: 'סיום אתגר', ease: 'הקטנה', shift_time: 'שינוי שעה', new_approach: 'גישה חדשה', keep: 'ממשיכות' };
+export const DECISION_KIND = { focus: 'שינוי מיקוד', add: 'צעד חדש', end: 'סיום הרגל', ease: 'הקטנה', shift_time: 'שינוי שעה', new_approach: 'גישה חדשה', keep: 'ממשיכות' };
 export async function recordDecision(env, user, d) {
   const id = uid(); const today = localDate(user.timezone);
   await S(env, `insert into strategy_decisions(id, user_id, kind, what, why, evidence, tried, measure, ref, baseline, review_on) values (?,?,?,?,?,?,?,?,?,?,?)`,

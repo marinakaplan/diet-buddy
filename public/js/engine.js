@@ -140,8 +140,8 @@ const Mila = (() => {
   function isAdmin(circleId, userId = state.me) { const m = membership(circleId, userId); return !!m && m.role === 'admin'; }
   function circleMembers(circleId) { return activeMemberships(circleId).map(m => ({ ...state.users[m.userId], role: m.role, joinedAt: m.joinedAt })); }
 
-  /* ---------- אתגר אישי שייך למי שלקחה אותו, ומופיע בכל הקבוצות שהיא חברה בהן ----------
-     (אלא אם הוא פרטי.) circleId של אתגר אישי הוא רק ״עוגן״ לעדכונים; מי רואה אותו נקבע לפי חברות בקבוצה. */
+  /* ---------- הרגל אישי שייך למי שלקחה אותו, ומופיע בכל הקבוצות שהיא חברה בהן ----------
+     (אלא אם הוא פרטי.) circleId של הרגל אישי הוא רק ״עוגן״ לעדכונים; מי רואה אותו נקבע לפי חברות בקבוצה. */
   const PROGRESS_EVENTS = ['day_success', 'day_miss', 'day_excused', 'streak', 'word_committed'];
   function inCircle(def, circleId) { if (!def || !circleId) return false; return def.kind === 'group' ? def.circleId === circleId : def.visibility !== 'private' && !!membership(circleId, def.ownerId); }
   function defCircles(def) { if (!def) return []; if (def.kind === 'group') return def.circleId ? [def.circleId] : []; if (def.visibility === 'private') return []; return state.memberships.filter(m => m.userId === def.ownerId && !m.leftAt && state.circles[m.circleId] && state.circles[m.circleId].status === 'active').map(m => m.circleId); }
@@ -150,11 +150,11 @@ const Mila = (() => {
     const d = e.payload && e.payload.defId ? state.wordDefs[e.payload.defId] : null;
     return d ? inCircle(d, circleId) : e.circleId === circleId;
   }
-  /* נכנסתי לקבוצה: האתגרים האישיים שלי (שאינם פרטיים) מקבלים עוגן אם אין להם. ״רק אני״ נשאר פרטי תמיד. */
+  /* נכנסתי לקבוצה: ההרגלים האישיים שלי (שאינם פרטיים) מקבלים עוגן אם אין להם. ״רק אני״ נשאר פרטי תמיד. */
   function afterJoin(circleId) {
     Object.values(state.wordDefs).filter(d => d.kind === 'personal' && d.ownerId === state.me && d.status !== 'cancelled' && !d.circleId && d.visibility !== 'private').forEach(d => { d.circleId = circleId; });
   }
-  /* הקבוצה נעלמה מבחינתה: האתגרים האישיים ממשיכים, והעוגן עובר לקבוצה אחרת שלה (או מתרוקן) */
+  /* הקבוצה נעלמה מבחינתה: ההרגלים האישיים ממשיכים, והעוגן עובר לקבוצה אחרת שלה (או מתרוקן) */
   function rehome(circleId, userId = null) {
     Object.values(state.wordDefs).filter(d => d.kind === 'personal' && d.circleId === circleId && (!userId || d.ownerId === userId)).forEach(d => {
       const other = state.memberships.find(m => m.userId === d.ownerId && !m.leftAt && m.circleId !== circleId);
@@ -263,7 +263,7 @@ const Mila = (() => {
     }
     m.leftAt = nowISO();
     if (endWords) {
-      // האתגר המשותף של הקבוצה נעצר אצלי (ההיסטוריה נשמרת); האתגרים האישיים שלי ממשיכים
+      // ההרגל המשותף של הקבוצה נעצר אצלי (ההיסטוריה נשמרת); ההרגלים האישיים שלי ממשיכים
       myCommitments().filter(c => { const d = state.wordDefs[c.defId] || {}; return d.kind === 'group' && d.circleId === circleId && c.status === 'active'; }).forEach(c => endCommitment(c.id, 'left_circle'));
     }
     rehome(circleId, state.me);
@@ -281,7 +281,7 @@ const Mila = (() => {
     addEvent(circleId, state.me, 'member_removed', { userId });
     save();
   }
-  /* עוצרת את האתגרים המשותפים של הקבוצה (אצל משתמשת אחת, או אצל כולן). אתגרים אישיים ממשיכים. */
+  /* עוצרת את ההרגלים המשותפים של הקבוצה (אצל משתמשת אחת, או אצל כולן). הרגלים אישיים ממשיכים. */
   function endCircleCommitments(circleId, userId, reason) {
     Object.values(state.commitments).filter(c => { const d = state.wordDefs[c.defId] || {}; return c.status === 'active' && (!userId || c.userId === userId) && d.kind === 'group' && d.circleId === circleId; }).forEach(c => {
       c.status = 'ended_early'; c.endReason = reason;
@@ -296,7 +296,7 @@ const Mila = (() => {
     if (m.role !== role) { m.role = role; if (role === 'admin') addEvent(circleId, userId, 'admin_transferred', {}); }
     save();
   }
-  /* סגירת קבוצה: אתגרים נעצרים, הזמנות מבוטלות, כולן יוצאות, הקבוצה בארכיון. הנקודות נשארות. */
+  /* סגירת קבוצה: הרגלים נעצרים, הזמנות מבוטלות, כולן יוצאות, הקבוצה בארכיון. הנקודות נשארות. */
   function deleteCircle(circleId) {
     if (!isAdmin(circleId)) throw err('רק מנהלת יכולה לסגור את הקבוצה');
     endCircleCommitments(circleId, null, 'circle_deleted');
@@ -311,7 +311,7 @@ const Mila = (() => {
   /* ---------- מילים ---------- */
   const WORD_ICONS = ['walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 'sleep', 'moon', 'noSugar', 'leaf', 'meditate', 'pencil', 'heart', 'smile', 'home', 'users', 'coffee', 'call', 'tools', 'star'];
 
-  /* ספריית האתגרים הקבועה (library.js). TEMPLATES נשמר לתאימות: רשימה שטוחה עם שם קטגוריה. */
+  /* ספריית ההרגלים הקבועה (library.js). TEMPLATES נשמר לתאימות: רשימה שטוחה עם שם קטגוריה. */
   const LIB = typeof MilaLibrary !== 'undefined' ? MilaLibrary : { VERSION: 0, CATEGORIES: [], CHALLENGES: [], get: () => null, category: () => null, isSensitive: () => false, inCategory: () => [] };
   const TEMPLATES = LIB.CHALLENGES.map(ch => ({ id: ch.id, cat: (LIB.category(ch.cat) || {}).name || ch.cat, catId: ch.cat, title: ch.title, rule: ch.rule, icon: ch.icon, sensitive: LIB.isSensitive(ch.id) }));
 
@@ -356,11 +356,11 @@ const Mila = (() => {
   }
 
   function validateWordInput({ title, rule }) {
-    if (!title || !title.trim()) throw err('צריך שם לאתגר');
-    if (title.trim().length > 60) throw err('שם האתגר ארוך מדי (עד 60 תווים)');
+    if (!title || !title.trim()) throw err('צריך שם להרגל');
+    if (title.trim().length > 60) throw err('שם ההרגל ארוך מדי (עד 60 תווים)');
     if (!rule || !rule.trim()) throw err('צריך לכתוב מה נחשב הצלחה, כדי שתדעי על מה לדווח');
     const banned = /(הרעב|לא לאכול כלום|צום של|להקיא|לפגוע|חיתוך|סמים|לשתות עד|להשמין|להרזות ב\s*\d+\s*ק)/;
-    if (banned.test(title) || banned.test(rule)) throw err('הניסוח הזה עלול להיות מסוכן. נסי אתגר שמוסיף משהו טוב ליום, במקום להגביל בצורה קיצונית.');
+    if (banned.test(title) || banned.test(rule)) throw err('הניסוח הזה עלול להיות מסוכן. נסי הרגל שמוסיף משהו טוב ליום, במקום להגביל בצורה קיצונית.');
   }
 
   /* גיל: התחום הרגיש פתוח מגיל 18. תאריך הלידה עצמו לא נשמר (רק ״פתוח״ או מתי ייפתח). */
@@ -376,7 +376,7 @@ const Mila = (() => {
     return { adult, adultFrom: u.adultFrom };
   }
   /* יצירת מילה אישית (ואופציונלית – חשיפה לקבוצה אחד) */
-  /* להביא לקבוצה אתגרים אישיים שכבר רצים; אתגר שהיה בקבוצה אחרת שלי עובר לכאן */
+  /* להביא לקבוצה הרגלים אישיים שכבר רצים; הרגל שהיה בקבוצה אחרת שלי עובר לכאן */
   function shareToCircle(circleId, commitmentIds = []) {
     if (!isMember(circleId)) throw err('את לא חברה בקבוצה הזו');
     let shared = 0;
@@ -394,7 +394,7 @@ const Mila = (() => {
     let lib = null, category = null, sensitive = false;
     if (libraryId) {
       lib = LIB.get(libraryId);
-      if (!lib) throw err('האתגר לא נמצא בספרייה');
+      if (!lib) throw err('ההרגל לא נמצא בספרייה');
       title = lib.title; rule = lib.rule; icon = lib.icon; category = lib.cat; sensitive = LIB.isSensitive(libraryId);
       if (sensitive && !isAdult()) throw Object.assign(err('התחום הזה מגיל 18.'), { code: 'ADULT_ONLY' });
     }
@@ -407,7 +407,7 @@ const Mila = (() => {
     const visibility = priv ? 'private' : 'status';
     reward = String(reward || '').trim().slice(0, 80);
     const cap = capCheck(state.me, startDate, days);
-    if (!cap.ok) throw Object.assign(err('כבר יש לך 3 אתגרים בימים האלה'), { code: 'CAP', cap });
+    if (!cap.ok) throw Object.assign(err('כבר יש לך 3 הרגלים בימים האלה'), { code: 'CAP', cap });
     const def = { id: uid('w'), kind: 'personal', circleId, ownerId: state.me, title: title.trim(), rule: rule.trim(), icon, visibility, version: 1, startDate, status: 'active', createdAt: nowISO(), libraryId: libraryId || null, category, sensitive };
     state.wordDefs[def.id] = def;
     const c = createCommitment(def.id, state.me, startDate, days);
@@ -435,16 +435,16 @@ const Mila = (() => {
     const circle = state.circles[circleId];
     if (!circle) throw err('קבוצה לא נמצאה');
     if (!isMember(circleId)) throw err('את לא חברה בקבוצה הזו');
-    if (circle.whoCanPropose === 'admins' && !isAdmin(circleId)) throw err('בקבוצה הזו רק מנהלות פותחות אתגר משותף');
+    if (circle.whoCanPropose === 'admins' && !isAdmin(circleId)) throw err('בקבוצה הזו רק מנהלות פותחות הרגל משותף');
     validateWordInput({ title, rule });
     if (!startDate) startDate = today();
     const cap0 = capCheck(state.me, startDate);
-    if (!cap0.ok) throw Object.assign(err('יש לך כבר 3 אתגרים, וזה המקסימום. כשאחד מהם נגמר אפשר לפתוח אתגר משותף.'), { code: 'CAP', cap: cap0 });
+    if (!cap0.ok) throw Object.assign(err('יש לך כבר 3 הרגלים, וזה המקסימום. כשאחד מהם נגמר אפשר לפתוח הרגל משותף.'), { code: 'CAP', cap: cap0 });
     const def = { id: uid('w'), kind: 'group', circleId, ownerId: state.me, title: title.trim(), rule: rule.trim(), icon, visibility, version: 1, startDate, endDate: addDays(startDate, RULES.ROUND_DAYS - 1), status: 'proposed', createdAt: nowISO() };
     state.wordDefs[def.id] = def;
     addEvent(circleId, state.me, 'group_word_proposed', { defId: def.id, title: def.title });
     // התראה לחברות
-    for (const m of activeMemberships(circleId)) if (m.userId !== state.me) notify(m.userId, 'group_word', `באה איתי? · ${circle.name}`, `${me().name} פתחה אתגר משותף: ${def.title}`, { defId: def.id, circleId });
+    for (const m of activeMemberships(circleId)) if (m.userId !== state.me) notify(m.userId, 'group_word', `באה איתי? · ${circle.name}`, `${me().name} פתחה הרגל משותף: ${def.title}`, { defId: def.id, circleId });
     adoptGroupWord(def.id, { silent: true });   // מי שפותחת כבר בפנים
     save();
     return def;
@@ -456,14 +456,14 @@ const Mila = (() => {
 
   function adoptGroupWord(defId, { silent = false } = {}) {
     const def = state.wordDefs[defId];
-    if (!def || def.kind !== 'group') throw err('האתגר לא נמצא');
+    if (!def || def.kind !== 'group') throw err('ההרגל לא נמצא');
     if (!isMember(def.circleId)) throw err('את לא חברה בקבוצה הזו');
     if (def.status === 'cancelled') throw err('ההצעה בוטלה');
     if (myAdoption(defId)) return myAdoption(defId);
     const start = def.startDate < today() ? today() : def.startDate; // הצטרפות מאוחרת מתחילה מהיום
-    if (def.endDate && start > def.endDate) throw err('האתגר הזה כבר הסתיים. אפשר לפתוח אותו מחדש לסבב הבא.');
+    if (def.endDate && start > def.endDate) throw err('ההרגל הזה כבר הסתיים. אפשר לפתוח אותו מחדש לסבב הבא.');
     const cap = capCheck(state.me, start);
-    if (!cap.ok) throw Object.assign(err('כבר יש לך 3 אתגרים בימים האלה'), { code: 'CAP', cap });
+    if (!cap.ok) throw Object.assign(err('כבר יש לך 3 הרגלים בימים האלה'), { code: 'CAP', cap });
     const c = createCommitment(def.id, state.me, start);
     // התחייבות של מילה קבוצתית מסתיימת עם המילה הקבוצתית
     if (def.endDate && c.endDate > def.endDate) { c.endDate = def.endDate; obligationsOf(c.id).filter(o => o.localDate > def.endDate).forEach(o => { o.status = 'cancelled'; }); }
@@ -477,7 +477,7 @@ const Mila = (() => {
   function cancelProposal(defId) {
     const def = state.wordDefs[defId];
     if (def.ownerId !== state.me && !isAdmin(def.circleId)) throw err('אין הרשאה');
-    if (adopters(defId).length) throw err('חברות כבר הצטרפו לאתגר, אז אי אפשר לבטל אותו. אפשר לעצור את האתגר שלך.');
+    if (adopters(defId).length) throw err('חברות כבר הצטרפו להרגל, אז אי אפשר לבטל אותו. אפשר לעצור את ההרגל שלך.');
     def.status = 'cancelled';
     save();
   }
@@ -537,7 +537,7 @@ const Mila = (() => {
   function report(obligationId, outcome, { note = '' } = {}) {
     const o = state.obligations[obligationId];
     if (!o) throw err('היום הזה לא נמצא');
-    if (o.userId !== state.me) throw err('רק מי שלקחה את האתגר יכולה לדווח עליו');
+    if (o.userId !== state.me) throw err('רק מי שלקחה את ההרגל יכולה לדווח עליו');
     if (o.status === 'cancelled') throw err('היום הזה בוטל');
     if (o.outcome) return { obligation: o, duplicate: true };   // idempotent
     const at = now();
@@ -574,7 +574,7 @@ const Mila = (() => {
     const mine = rows.find(r => r.user.id === userId);
     if (!mine) return null;
     const pct = (x) => Math.round(x * 100);
-    if (!mine.ranked) { const left = Math.max(RULES.MIN_RANKED_EVENTS - mine.resolved, 1); return { place: null, total: ranked.length, text: mine.hidden ? 'את מחוץ לדירוג.' : `עוד ${left === 1 ? 'דיווח אחד' : `${left} דיווחים`} ואת בדירוג.` }; }
+    if (!mine.ranked) { const left = Math.max(RULES.MIN_RANKED_EVENTS - mine.resolved, 1); return { place: null, total: ranked.length, text: mine.hidden ? 'את מחוץ לטבלה.' : `עוד ${left === 1 ? 'דיווח אחד' : `${left} דיווחים`} ואת בטבלה.` }; }
     const i = ranked.findIndex(r => r.user.id === userId);
     const above = i > 0 ? ranked[i - 1] : null;
     const below = i < ranked.length - 1 ? ranked[i + 1] : null;
@@ -810,12 +810,12 @@ const Mila = (() => {
 
   /* ---------- הישגים ---------- */
   const ACHIEVEMENTS = {
-    first_word: { title: 'נתתי מילה', desc: 'האתגר הראשון שלך', icon: 'pencil' },
-    first_day: { title: 'חתום וסגור', desc: 'הנקודה הראשונה שלך', icon: 'check' },
-    streak_7: { title: 'מילה אחר מילה', desc: 'שבע הצלחות ברצף באותו אתגר', icon: 'flame' },
+    first_word: { title: 'נתתי מילה', desc: 'ההרגל הראשון שלך', icon: 'pencil' },
+    first_day: { title: 'חתום וסגור', desc: 'יום ההתמדה הראשון שלך', icon: 'check' },
+    streak_7: { title: 'מילה אחר מילה', desc: 'שבע הצלחות ברצף באותו הרגל', icon: 'flame' },
     streak_14: { title: 'מילה בסלע', desc: '14 הצלחות ברצף. סבב מושלם', icon: 'trophy' },
     first_circle: { title: 'קבוצה ראשונה', desc: 'הצטרפת לקבוצה', icon: 'users' },
-    first_group_word: { title: 'יש לך מילה', desc: 'הצטרפת לאתגר משותף', icon: 'link' },
+    first_group_word: { title: 'יש לך מילה', desc: 'הצטרפת להרגל משותף', icon: 'link' },
     first_encouragement: { title: 'מילה טובה', desc: 'עודדת חברה', icon: 'clap' },
     round_complete: { title: 'אמרת ועשית', desc: 'סיימת סבב שלם', icon: 'medal' },
     second_round: { title: 'עוד סיבוב?', desc: 'חזרת לסבב שני', icon: 'repeat' },

@@ -76,14 +76,14 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   await b.page.waitForSelector('text=בלי התחייבות מצדך', { timeout: 10000 });
   await shot(b, '04-b-invite-preview');
   await b.page.click('#screen button.btn.primary:has-text("אני בפנים")');
-  await b.page.waitForSelector('text=מי מובילה?', { timeout: 20000 });
+  await b.page.waitForSelector('text=מי מתמידה?', { timeout: 20000 });
   await sync(a);
   assert.ok(await a.page.evaluate(() => Mila.notifications().some(n => n.type === 'invite' && /נועה הצטרפה/.test(n.title))), 'א קיבלה עדכון שנועה הצטרפה');
   let sB = await state(b);
   assert.strictEqual(Object.values(sB.obligations).filter(o => o.userId === sB.me).length, 0, 'AT-02: הצטרפות יצרה אירועים');
   assert.strictEqual(sB.memberships.filter(m => !m.leftAt).length, 2);
 
-  console.log('4. א פותחת אתגר משותף: היא כבר בפנים, וב מקבלת הזמנה');
+  console.log('4. א פותחת הרגל משותף: היא כבר בפנים, וב מקבלת הזמנה');
   await a.page.evaluate((id) => App.openGroupWizard(id), circleId);
   await a.page.click('.ideas-open');   // הרעיונות סגורים כברירת מחדל
   await a.page.click('.ideas .chip.select >> nth=1');
@@ -97,8 +97,8 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   await sync(b);
   await b.page.evaluate(() => { App.closeSheet(); App.tab('today'); });
   await b.page.waitForSelector('.tg-invite', { timeout: 20000 }); await shot(b, '05-b-today-shared-invite');
-  assert.ok(/מזמינה אותך לאתגר משותף/.test(await b.page.innerText('.tg-invite')) && /כבר בפנים/.test(await b.page.innerText('.tg-invite')));
-  await b.page.evaluate(() => App.tab('circles')); await b.page.waitForSelector('text=אתגרים שמחכים לך', { timeout: 20000 });
+  assert.ok(/מזמינה אותך להרגל משותף/.test(await b.page.innerText('.tg-invite')) && /כבר בפנים/.test(await b.page.innerText('.tg-invite')));
+  await b.page.evaluate(() => App.tab('circles')); await b.page.waitForSelector('text=הרגלים שמחכים לך', { timeout: 20000 });
   await b.page.evaluate((id) => App.go('groupWord', { id }), defId); await shot(b, '05-b-shared');
   await b.page.click('#screen button:has-text("אני בפנים")');
   await b.page.waitForSelector('.stamp.show', { timeout: 20000 });
@@ -106,7 +106,7 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   assert.strictEqual(await b.page.evaluate((id) => Mila.adopters(id).length, defId), 2, 'AT-04');
   await b.page.waitForTimeout(2800);   // החותמת נעלמת
 
-  console.log('5b. ב בוחרת 2 אתגרים מהספרייה עם ״אם אצליח, אני…״ (מסך הבחירה בממשק)');
+  console.log('5b. ב בוחרת 2 הרגלים מהספרייה עם ״אם אצליח, אני…״ (מסך הבחירה בממשק)');
   await b.page.evaluate(() => App.openPick());
   await b.page.waitForSelector('text=אז במה את מתחילה?', { timeout: 20000 }); await shot(b, '05b-b-pick');
   await b.page.click('text=ארוחת ערב מתוכננת מראש'); await b.page.click('text=מים בהישג יד');
@@ -118,10 +118,10 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   await b.page.click('button:has-text("מתחילה")');
   await b.page.waitForFunction(() => Mila.activeCommitments().length === 3, null, { timeout: 30000 });
   const libDefs = await b.page.evaluate(() => Mila.activeCommitments().map(c => Mila.wordDef(c.defId)).filter(d => d.libraryId).map(d => d.libraryId + ':' + d.category + ':' + (d.circleId ? 'circle' : 'private')));
-  assert.deepStrictEqual(libDefs.sort(), ['food_8_water:food:circle', 'food_no_delivery:food:circle'], 'אתגרי ספרייה: ' + libDefs);
+  assert.deepStrictEqual(libDefs.sort(), ['food_8_water:food:circle', 'food_no_delivery:food:circle'], 'הרגלי ספרייה: ' + libDefs);
   assert.strictEqual(await b.page.evaluate(() => Mila.activeCommitments().find(c => Mila.wordDef(c.defId).libraryId === 'food_no_delivery').reward), 'ספר חדש');
 
-  console.log('5c. א שולחת הזמנה מסוג ״בואי, שתינו צריכות את זה״ מתוך האתגר; ב רואה את ההודעה האישית');
+  console.log('5c. א שולחת הזמנה מסוג ״בואי, שתינו צריכות את זה״ מתוך ההרגל; ב רואה את ההודעה האישית');
   const kAid = await a.page.evaluate((id) => Mila.myAdoption(id).id, defId);
   const groupTitle = await a.page.evaluate((id) => Mila.wordDef(id).title, defId);
   await a.page.evaluate((id) => App.go('word', { id }), kAid);
@@ -152,7 +152,7 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   await sync(a); await sync(b);
   const bankA = await a.page.evaluate(() => Mila.bankSummary()); const bankB = await b.page.evaluate(() => Mila.bankSummary());
   assert.strictEqual(bankA.earnedTotal, 1); assert.strictEqual(bankA.missedTotal, 0);
-  assert.strictEqual(bankB.earnedTotal, 0); assert.strictEqual(bankB.missedTotal, 1, 'רק הפספוס שדווח; אתגרי הספרייה של היום עדיין פתוחים');
+  assert.strictEqual(bankB.earnedTotal, 0); assert.strictEqual(bankB.missedTotal, 1, 'רק הפספוס שדווח; הרגלי הספרייה של היום עדיין פתוחים');
   // הדירוג אצל כל אחת משקף את הדיווח של השנייה
   const rowOf = (p, name) => p.page.evaluate(({ id, name }) => { const r = Mila.leaderboard(id).rows.find(x => x.user.name === name); return r ? { s: r.success, m: r.miss } : null; }, { id: circleId, name });
   assert.deepStrictEqual(await rowOf(a, 'נועה'), { s: 0, m: 1 }, 'א רואה את הפספוס של ב בדירוג');
@@ -161,7 +161,7 @@ const sync = (p) => p.page.evaluate(() => Api.sync());
   const feedB = await b.page.evaluate((id) => Mila.feed(id).map(e => e.type + ':' + e.actor.name), circleId);
   assert.ok(feedA.includes('day_miss:נועה'), 'א רואה את ב: ' + feedA); assert.ok(feedB.includes('day_success:יעל'), 'ב רואה את א: ' + feedB);
   await a.page.evaluate(() => App.go('bank')); await a.page.waitForTimeout(400); await shot(a, '07-a-bank');
-  await b.page.evaluate((id) => { App.go('circle', { id }); }, circleId); await b.page.waitForSelector('text=מי מובילה?', { timeout: 10000 }); await shot(b, '08-b-circle-rank');
+  await b.page.evaluate((id) => { App.go('circle', { id }); }, circleId); await b.page.waitForSelector('text=מי מתמידה?', { timeout: 10000 }); await shot(b, '08-b-circle-rank');
   await shot(b, '09-b-circle-feed');
 
   console.log('8. דיווח כפול מהדפדפן לא מכפיל; מניפולציה ביתרה לא נשמרת');

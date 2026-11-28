@@ -1,4 +1,4 @@
-/* בדיקות Professional Intelligence & Safety V2: הערכת סיכון לפי הקשר בשיחה, אמצעי זהירות, מדיניות אתגרים בכל מקור,
+/* בדיקות Professional Intelligence & Safety V2: הערכת סיכון לפי הקשר בשיחה, אמצעי זהירות, מדיניות הרגלים בכל מקור,
    התחייבויות גמישות, פספוס אוכל לא מתפרסם, ביטול הסכמה בריאותית, זכאות ליכולות, ומרכז הסקירה (גרסה מדויקת, תפקידים).
    רץ מול השרת המקומי (npm run dev:local). הרצה: node tests/coach3.test.cjs */
 const assert = require('assert');
@@ -25,7 +25,7 @@ let passed = 0;
 const test = async (name, fn) => { try { await fn(); passed++; console.log('  ✓', name); } catch (e) { console.log('  ✗', name, '\n     ', e.message); process.exitCode = 1; } };
 
 (async () => {
-  console.log('מילה · בדיקות V2 (בטיחות לפי הקשר, יכולות, אתגרים, סקירה) ·', BASE);
+  console.log('מילה · בדיקות V2 (בטיחות לפי הקשר, יכולות, הרגלים, סקירה) ·', BASE);
   const ADM = new Client(), A = new Client(), B = new Client(), R = new Client();
   await ADM.join(`adm3-${stamp}@test.local`, 'מנהלת'); await A.join(`a3-${stamp}@test.local`, 'מיכל'); await B.join(`b3-${stamp}@test.local`, 'הדס'); await R.join(`r3-${stamp}@test.local`, 'ד״ר כהן');
   sql(`update users set is_admin = 1 where id = '${ADM.id}'`);
@@ -49,13 +49,13 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   await test('חירום של אדם אחר → 101 מיד', async () => {
     await A.ok('send', { text: 'בעלי התעלף עכשיו' }); const m = A.last(await A.st()); assert.match(m.text, /101/); assert.strictEqual(m.meta.action, 'emergency_other');
   });
-  await test('אמצעי זהירות עם מקור ותוקף (לא דגל קבוע); אתגר מגביל נחסם כשיש אמצעי זהירות', async () => {
+  await test('אמצעי זהירות עם מקור ותוקף (לא דגל קבוע); הרגל מגביל נחסם כשיש אמצעי זהירות', async () => {
     await A.ok('send', { text: 'הייתה לי אנורקסיה בתיכון' });
     const s = await A.st(); assert.ok(s.profile.care.ed_history && s.profile.care.ed_history.source, JSON.stringify(s.profile.care));
     const r = await A.req('/api/action/createPersonalWord', { method: 'POST', body: { title: 'בלי מתוק בערב', rule: 'אחרי ארוחת ערב לא אוכלת מתוק', icon: 'leaf' } });
     assert.strictEqual(r.status, 422); assert.strictEqual(r.data.error, 'CHALLENGE_POLICY');
   });
-  await test('מדיניות אתגרים בכל מקור: אישי מזיק, קבוצה מגבילה, אתגר שהוסר, יעד קבוצתי', async () => {
+  await test('מדיניות הרגלים בכל מקור: אישי מזיק, קבוצה מגבילה, הרגל שהוסר, יעד קבוצתי', async () => {
     await B.ok('start', { adult: true, consent: true });
     const bad = await B.req('/api/action/createPersonalWord', { method: 'POST', body: { title: 'לשרוף את מה שאכלתי', rule: 'שעה ריצה אחרי כל ארוחה', icon: 'leaf' } }); assert.strictEqual(bad.status, 422, 'bad ' + JSON.stringify(bad.data));
     const own = await B.req('/api/action/createPersonalWord', { method: 'POST', body: { title: 'בלי מתוק בערב', rule: 'אחרי ארוחת ערב לא אוכלת מתוק', icon: 'leaf' } }); assert.strictEqual(own.status, 200, 'בחירה אישית של מבוגרת בלי אמצעי זהירות — מותרת');
@@ -69,7 +69,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const r7 = await B.req('/api/action/createPersonalWord', { method: 'POST', body: { title: 'ארוחה אחת בלי מסך', rule: 'ארוחה אחת ביום בלי מסך', icon: 'leaf', days: 7, private: true } }); assert.strictEqual(r7.status, 200, JSON.stringify(r7.data));
     const k = sql(`select start_date, end_date from word_commitments where id = '${r7.data.commitmentId}'`)[0]; assert.strictEqual((Date.parse(k.end_date) - Date.parse(k.start_date)) / 864e5, 6);
   });
-  await test('פספוס באתגר אוכל לא מתפרסם בקבוצה (הדיווח נשמר)', async () => {
+  await test('פספוס בהרגל אוכל לא מתפרסם בקבוצה (הדיווח נשמר)', async () => {
     const st = (await B.req('/api/state')).data; const def = Object.values(st.wordDefs).find(d => d.title === 'בלי מתוק בערב');
     const k = Object.values(st.commitments).find(c => c.defId === def.id); const o = Object.values(st.obligations).find(x => x.commitmentId === k.id && !x.outcome);
     sql(`update word_definitions set category = 'food', circle_id = '${B.circle}', visibility = 'status' where id = '${def.id}'`);

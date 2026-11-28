@@ -38,7 +38,7 @@ export async function adminStats(env, daysParam) {
     many(`select ${ilDay('created_at')} as d, count(*) as n from circles where ${inRange('created_at')} group by d`, S, today),
     many(`select ${ilDay('created_at')} as d, count(*) as n from users where status = 'active' and invited_by is not null and ${inRange('created_at')} group by d`, S, today),
     many(`select local_date as d, sum(transaction_type = 'EARN') as n, sum(transaction_type in ('MISS_TO_CIRCLE','MISS_PERSONAL')) as m from virtual_ledger where local_date between ? and ? group by local_date`, S, today),
-    // ימים שנסגרו אוטומטית כפספוס כי לא דווחו עד 10:00 למחרת (לפי היום של האתגר)
+    // ימים שנסגרו אוטומטית כפספוס כי לא דווחו עד 10:00 למחרת (לפי היום של ההרגל)
     many(`select local_date as d, count(*) as n from daily_obligations where resolve_reason = 'auto_unreported' and local_date between ? and ? group by local_date`, S, today),
   ]);
   const series = { days: dayList, visits: map(sVisits), signups: map(sSignups), active: map(sActive), reports: map(sReports), invites: map(sInvites), opens: map(sOpens), groups: map(sGroups), autoClosed: map(sAuto) };
@@ -91,7 +91,7 @@ export async function adminStats(env, daysParam) {
     { key: 'click', label: 'לחצו ״יאללה, אני בפנים״', n: clicks.n || 0 },
     { key: 'signed', label: 'נכנסו עם Google', n: f.signed || 0 },
     { key: 'profile', label: 'השלימו פרטים', n: f.profile || 0 },
-    { key: 'chose', label: 'בחרו אתגר', n: f.chose || 0 },
+    { key: 'chose', label: 'בחרו הרגל', n: f.chose || 0 },
     { key: 'reported', label: 'דיווחו לפחות פעם אחת', n: f.reported || 0 },
     { key: 'grouped', label: 'בקבוצה עם חברות', n: f.grouped || 0 },
   ];
@@ -166,7 +166,7 @@ export async function adminStats(env, daysParam) {
   const roundsRow = await one(`select sum(status = 'completed') as completed, sum(status = 'ended_early') as ended from word_commitments where end_date between ? and ?`, start, today);
   const retention = { cohorts, d1: dayN(1), d7: dayN(7), d14: dayN(14), rounds: { completed: roundsRow.completed || 0, ended: roundsRow.ended || 0, rate: pct(roundsRow.completed || 0, (roundsRow.completed || 0) + (roundsRow.ended || 0)) } };
 
-  // ---------- אתגרים ----------
+  // ---------- הרגלים ----------
   const [chChosen, chActive, chLedger, chEnd] = await Promise.all([
     many(`select coalesce(d.library_id, '_custom') as lid, count(*) as n from word_commitments k join word_definitions d on d.id = k.definition_id where ${inRange('k.created_at')} group by lid`, start, today),
     many(`select coalesce(d.library_id, '_custom') as lid, count(*) as n from word_commitments k join word_definitions d on d.id = k.definition_id where k.status = 'active' group by lid`),
@@ -178,10 +178,10 @@ export async function adminStats(env, daysParam) {
   const ids = [...new Set([...Object.keys(cC), ...Object.keys(cA), ...Object.keys(cL)])];
   const challenges = ids.map(id => {
     const lib = Lib.get(id); const l = cL[id] || { e: 0, m: 0 }; const e = cE[id] || { c: 0, x: 0 };
-    return { id, title: id === '_custom' ? 'אתגרים אישיים (לא מהספרייה)' : lib ? lib.title : id, cat: id === '_custom' ? 'custom' : lib ? lib.cat : '', chosen: cC[id] || 0, active: cA[id] || 0, success: pct(l.e, (l.e || 0) + (l.m || 0)), reports: (l.e || 0) + (l.m || 0), earn: l.e || 0, completed: e.c || 0, ended: e.x || 0, completionRate: pct(e.c || 0, (e.c || 0) + (e.x || 0)) };
+    return { id, title: id === '_custom' ? 'הרגלים אישיים (לא מהספרייה)' : lib ? lib.title : id, cat: id === '_custom' ? 'custom' : lib ? lib.cat : '', chosen: cC[id] || 0, active: cA[id] || 0, success: pct(l.e, (l.e || 0) + (l.m || 0)), reports: (l.e || 0) + (l.m || 0), earn: l.e || 0, completed: e.c || 0, ended: e.x || 0, completionRate: pct(e.c || 0, (e.c || 0) + (e.x || 0)) };
   }).sort((a, b) => b.chosen - a.chosen || b.active - a.active);
   const cats = {};
-  for (const c of challenges) { const k = c.cat || 'custom'; const t = cats[k] || (cats[k] = { cat: k, name: k === 'custom' ? 'אתגר אישי' : ((Lib.category(k) || {}).name || k), chosen: 0, active: 0, e: 0, r: 0 }); t.chosen += c.chosen; t.active += c.active; t.r += c.reports; t.e += c.earn; }
+  for (const c of challenges) { const k = c.cat || 'custom'; const t = cats[k] || (cats[k] = { cat: k, name: k === 'custom' ? 'הרגל אישי' : ((Lib.category(k) || {}).name || k), chosen: 0, active: 0, e: 0, r: 0 }); t.chosen += c.chosen; t.active += c.active; t.r += c.reports; t.e += c.earn; }
   const categories = Object.values(cats).map(c => ({ cat: c.cat, name: c.name, chosen: c.chosen, active: c.active, reports: c.r, success: pct(c.e, c.r) })).sort((a, b) => b.chosen - a.chosen || b.active - a.active);
 
   // ---------- קבוצות וחברתי ----------
