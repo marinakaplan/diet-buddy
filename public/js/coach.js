@@ -95,7 +95,7 @@ const MilaCoach = (() => {
     U().sheet(`<div class="sheet-title">${MEAL[k] === 'נשנוש' ? 'נשנוש' : 'ארוחת ' + MEAL[k]}</div><div class="sheet-sub">מה אכלת? במילים שלך, בלי כמויות.</div>
       <div class="input-row co-row"><input id="hm-t" class="input" maxlength="300" placeholder="למשל: שקשוקה עם לחם" onkeydown="if(event.key==='Enter')MilaCoach.homeMealSave('${k}')">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('hm-t', () => {})">${icon('mic', 20)}</button>` : ''}</div>
       <button class="btn primary mt" onclick="MilaCoach.homeMealSave('${k}')">רישום</button>
-      <button class="btn text sm mt" onclick="App.closeSheet(); MilaCoach.mealPick('${k}'); App.ui.go('coachMeals')">ליומן האוכל המלא</button>`);
+      <div class="btn-row mt">${F('nutrition_photo') ? `<button class="btn soft sm" onclick="App.closeSheet(); MilaCoach.homeCam()">${icon('camera', 16)} לצלם</button>` : ''}<button class="btn text sm" onclick="App.closeSheet(); App.ui.go('coachMeals')">היומן</button></div>`);
     setTimeout(() => { const el = document.getElementById('hm-t'); if (el) el.focus(); }, 300);
   }
   async function homeMealSave(k) {

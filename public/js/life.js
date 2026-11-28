@@ -24,33 +24,38 @@ const MilaLife = (() => {
   const short = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? `${+d.slice(8)}.${+d.slice(5, 7)}` : d;
 
   /* ---------- בית: רישום מהיר ---------- */
+  /* הבית, רגוע: כרטיס רישום אחד (ארוחות + מדדים שבחרה) וכרטיס התקדמות אחד. בלי שורות הסבר. */
+  const MEAL_HE = { breakfast: 'בוקר', lunch: 'צהריים', dinner: 'ערב', snack: 'נשנוש' };
   function homeLog() {
     const t = T(); const L = t && t.life; if (!L) return '';
-    const s = L.summary || {}; const m = L.prefs.metrics;
-    const waterN = Object.entries(s.water || {}).map(([u, n]) => `${n} ${u === 'cup' ? (n === 1 ? 'כוס' : 'כוסות') : u === 'bottle' ? (n === 1 ? 'בקבוק' : 'בקבוקים') : 'ליטר'}`).join(' · ');
-    const tile = (k, sub, on, click) => `<button class="ql-btn ${on ? 'on' : ''}" onclick="${click}"><span class="ql-ic">${icon(TYPE[k][1], 20)}</span><span class="ql-t">${TYPE[k][0]}</span><span class="ql-s">${esc(sub || 'לרשום')}</span></button>`;
-    const tiles = m.filter(k => k !== 'meal').map(k => k === 'water' ? tile('water', waterN || '+ כוס', !!waterN, `MilaLife.water()`)
-      : k === 'sleep' ? tile('sleep', s.sleep ? [s.sleep.hours != null ? `${s.sleep.hours} שעות` : s.sleep.quality ? { good: 'טובה', ok: 'בסדר', poor: 'לא טובה' }[s.sleep.quality] : null, s.sleep.wakes === 0 ? 'רצופה' : s.sleep.wakes === 1 ? 'קמתי מעט' : s.sleep.wakes === 2 ? 'קמתי הרבה' : null].filter(Boolean).join(' · ') : '', !!s.sleep, `MilaLife.sheet('sleep')`)
-      : k === 'energy' ? tile('energy', s.energy ? LV5.energy[s.energy] : '', !!s.energy, `MilaLife.sheet('energy')`)
-      : k === 'mood' ? tile('mood', s.mood ? LV5.mood[s.mood] : '', !!s.mood, `MilaLife.sheet('mood')`)
-      : k === 'movement' ? tile('movement', s.movement && s.movement.count ? (s.movement.minutes ? `${s.movement.minutes} דק׳` : `${s.movement.count} פעמים`) : '', !!(s.movement && s.movement.count), `MilaLife.sheet('movement')`)
-      : k === 'meal' ? tile('meal', (t.meals || []).length ? `${t.meals.length} נרשמו` : '', !!(t.meals || []).length, `App.ui.go('coachMeals')`)
-      : k === 'victory' ? tile('victory', s.victories ? `${s.victories} היום` : '', !!s.victories, `MilaLife.sheet('victory')`) : '').join('');
-    return `<div class="section-title">רישום מהיר <small><span onclick="MilaLife.prefsSheet()" style="cursor:pointer">מה מופיע כאן</span> · <span onclick="App.ui.go('lifeTimeline')" style="cursor:pointer">ציר הזמן</span></small></div>
-      <div class="card ql-card">
-        <div class="ql-grid">${tiles}</div>
-        <div class="input-row co-row mt"><input id="ql-text" class="input" maxlength="400" placeholder="או במשפט: ישנתי 6 שעות, הלכתי חצי שעה…" onkeydown="if(event.key==='Enter')MilaLife.understand()">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaLife.listen()">${icon('mic', 20)}</button>` : ''}<button class="btn soft sm" onclick="MilaLife.understand()">${icon('sparkle', 16)}</button></div>
-        <div class="tiny muted mt">הכול לא חובה. יום בלי רישום הוא פשוט יום.</div>
-      </div>`;
+    const s = L.summary || {}; const m = L.prefs.metrics; const done = new Set(t.meals || []);
+    const waterN = Object.values(s.water || {}).reduce((a, b) => a + b, 0);
+    const st = { water: waterN ? String(waterN) : '', sleep: s.sleep ? (s.sleep.hours != null ? `${s.sleep.hours} ש׳` : '✓') : '', energy: s.energy ? LV5.energy[s.energy] : '', mood: s.mood ? LV5.mood[s.mood] : '', movement: s.movement && s.movement.count ? (s.movement.minutes ? `${s.movement.minutes} דק׳` : '✓') : '', victory: s.victories ? String(s.victories) : '' };
+    const act = { water: 'MilaLife.water()', sleep: "MilaLife.sheet('sleep')", energy: "MilaLife.sheet('energy')", mood: "MilaLife.sheet('mood')", movement: "MilaLife.sheet('movement')", victory: "MilaLife.sheet('victory')" };
+    const metric = (k) => `<button class="chip select ${st[k] ? 'on' : ''}" onclick="${act[k]}">${icon(TYPE[k][1], 14)} ${TYPE[k][0]}${st[k] ? ` · ${esc(st[k])}` : ''}</button>`;
+    const meals = L.canMeal && m.includes('meal') ? `<div class="chips">${Object.entries(MEAL_HE).map(([k, l]) => `<button class="chip select ${done.has(k) ? 'on' : ''}" onclick="MilaCoach.homeMeal('${k}')">${done.has(k) ? icon('check', 13) + ' ' : ''}${l}</button>`).join('')}</div>` : '';
+    const others = m.filter(k => k !== 'meal' && act[k]);
+    return `<div class="section-title">מה היה היום <small><span onclick="MilaLife.prefsSheet()" style="cursor:pointer">התאמה</span> · <span onclick="App.ui.go('lifeTimeline')" style="cursor:pointer">ציר הזמן</span></small></div>
+      <div class="card home-log">${meals}${others.length ? `<div class="chips${meals ? ' mt' : ''}">${others.map(metric).join('')}</div>` : ''}</div>`;
   }
-  /* ---------- בית: התקדמות ---------- */
   function homeProgress() {
     const t = T(); const L = t && t.life; if (!L || !L.prefs.show.progress) return '';
-    const parts = [];
-    parts.push(`<button class="list-row clickable card" onclick="App.ui.go('lifeWins')"><span class="tile sm lime">${icon('star', 18)}</span><div class="body"><div class="t">הניצחונות שלי</div><div class="m">${L.winsWeek ? `${L.winsWeek} השבוע. גם בלי מספרים, זה זז.` : 'דברים טובים שלא קשורים למשקל: כוח, שינה, שקט, ביטחון'}</div></div>${icon('chev', 18)}</button>`);
-    if (L.lesson) parts.push(lessonCard(L.lesson));
-    return `<div class="section-title">ההתקדמות שלי</div>${typeof MilaCoach !== 'undefined' && MilaCoach.homeGoal ? MilaCoach.homeGoal() : ''}${parts.join('')}`;
+    const w = t.weight; const rows = [];
+    // משקל: אם השקילה השבועית מחכה — הכרטיס המלא (יש בו שדה לרישום); אחרת שורה אחת
+    if (w && w.due && typeof MilaCoach !== 'undefined') return `<div class="section-title">ההתקדמות שלי</div>${MilaCoach.homeGoal()}${progressRows(L, [])}`;
+    if (w) rows.push(row("App.ui.go('lifeWeight')", 'target', 'peach', `${esc(String(w.now))} ק״ג <span class="muted small">· יעד ${esc(String(w.goal))}</span>`, w.trend && w.trend.enough ? `המגמה ${w.trend.direction === 'down' ? 'יורדת' : w.trend.direction === 'up' ? 'עולה' : 'יציבה'}` : `שקילה ביום ${esc(w.weighDayName)}`));
+    else if (t.canSetGoal) rows.push(row("App.tab('journey')", 'target', 'peach', 'יעד משקל', 'רק אצלך'));
+    return `<div class="section-title">ההתקדמות שלי</div>${progressRows(L, rows)}`;
   }
+  function progressRows(L, rows) {
+    const c = typeof food !== 'undefined' && food && food.available ? food : null;
+    if (F('nutrition_plan')) { if (!food && !foodBusy) loadFood(false);
+      if (c && c.suggestion) rows.push(row("App.ui.go('lifeFood')", 'sparkle', 'peach', esc(c.suggestion.text), c.suggestion.due ? 'עזר לך?' : 'הצעד הבא שלך באוכל'));
+      else if (c) rows.push(row("App.ui.go('lifeFood')", 'sparkle', 'peach', 'המלווה שלך לאוכל', c.profile ? 'מה אני מבינה על האוכל שלך' : 'מתחילה להכיר אותך')); }
+    rows.push(row("App.ui.go('lifeWins')", 'star', 'lime', 'הניצחונות שלי', L.winsWeek ? `${L.winsWeek} השבוע` : 'גם בלי מספרים'));
+    return `<div class="card tight">${rows.join('')}</div>`;
+  }
+  const row = (go, ic, tile, t, m) => `<div class="list-row clickable" onclick="${go}"><span class="tile sm ${tile}">${icon(ic, 16)}</span><div class="body"><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ''}</div>${icon('chev', 16)}</div>`;
   function lessonCard(l) {
     return `<details class="card co-kb lesson"><summary><span class="tiny muted">משהו קטן ללמוד · ${esc(l.why === 'busy_today' ? 'כי היום עמוס' : l.why === 'short_sleep' ? 'כי הלילה היה קצר' : l.why === 'miss_after_streak' ? 'כי אתמול לא הסתדר' : l.why === 'victories' ? 'כי רשמת ניצחונות' : l.why === 'no_circle' ? 'על תמיכה' : '')}</span><div class="bold">${esc(l.title)}</div></summary>
       <div class="small mt">${esc(l.body)}</div>
@@ -335,6 +340,7 @@ const MilaLife = (() => {
     call('food', { refresh: !!refresh }).then(r => { food = r; }).catch(e => { food = { error: e.userMessage || 'לא הצלחנו לטעון' }; }).finally(() => { foodBusy = false; U().render({ keepSheet: true }); });
   }
   function homeCompanion() {
+    return '';   // נכנס לכרטיס ההתקדמות (homeProgress)
     if (!F('nutrition_plan')) return '';
     if (!food && !foodBusy) loadFood(false);
     if (!food || !food.available) return '';
@@ -386,8 +392,8 @@ const MilaLife = (() => {
   function journeyRows(st) {
     if (!F('life_log')) return '';
     const r = (go, ic, tile, t, m) => `<button class="list-row clickable card" onclick="App.ui.go('${go}')"><span class="tile sm ${tile}">${icon(ic, 18)}</span><div class="body"><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ''}</div>${icon('chev', 18)}</button>`;
-    const w = st && st.weight;
-    return (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
+    const w = st && st.weight; const t = T(); const lesson = t && t.life && t.life.lesson;
+    return (lesson ? lessonCard(lesson) : '') + (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
       + r('lifeWins', 'star', 'lime', 'הניצחונות שלי', 'דברים טובים שלא קשורים למשקל')
       + r('lifeInsights', 'sparkle', 'mint', 'קשרים בנתונים שלי', 'שינה, אנרגיה, הרגלים ואוכל, יחד')
       + r('lifeTimeline', 'clock', 'lav', 'ציר הזמן שלי', 'כל מה שרשמת, עם תיקון ומחיקה')

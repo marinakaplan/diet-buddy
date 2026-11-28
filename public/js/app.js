@@ -604,7 +604,7 @@ const App = (() => {
         const life = typeof MilaLife !== 'undefined' && typeof MilaCoach !== 'undefined' && MilaCoach.todayData && (MilaCoach.todayData() || {}).life;
         const food = typeof MilaCoach !== 'undefined' && MilaCoach.homeFood && (!life || life.prefs.metrics.includes('meal')) ? MilaCoach.homeFood() : '';
         if (!life) return food + (typeof MilaCoach !== 'undefined' && MilaCoach.homeGoal ? MilaCoach.homeGoal() : '');
-        return MilaLife.homeLog() + food + MilaLife.homeCompanion() + MilaLife.homeProgress(); })()}
+        return MilaLife.homeLog() + MilaLife.homeProgress(); })()}
       ${typeof MilaLife !== 'undefined' && !MilaLife.showFriends() ? '' : `
       ${groupInvites().slice(0, 1).map(groupInviteCard).join('')}
       ${sharedWaiting.slice(0, 1).map(sharedInviteCard).join('')}
