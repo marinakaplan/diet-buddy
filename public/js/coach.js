@@ -62,6 +62,33 @@ const MilaCoach = (() => {
       ${t.pending ? `<button class="co-pending" onclick="App.tab('coach')">${t.pending === 1 ? 'הצעה אחת מחכה לך' : `${t.pending} הצעות מחכות לך`}</button>` : ''}
       <div class="co-today-a">${acts}</div></div>`;
   }
+  /* הבית: היעד שלי (אם יש) ואוכל היום (אם יומן האוכל פתוח) — מתוך coach/today, בלי לטעון את כל המאמנת */
+  function homeGoal() {
+    const t = today; if (!on() || !t || !t.enabled) return '';
+    if (!t.weight) return t.canSetGoal ? `<button class="card tight clickable home-row" onclick="App.tab('journey')"><span class="tile sm peach">${icon('target', 18)}</span><span class="body"><span class="t">יעד משקל</span><span class="m">יעד, קצב בריא ושקילה פעם בשבוע. רק אצלך</span></span>${icon('chev', 18)}</button>` : '';
+    const w = t.weight; const loss = w.goal < w.start;
+    return `<div class="card home-goal" role="region" aria-label="היעד שלי">
+      <div class="co-rb" onclick="App.tab('journey')" style="cursor:pointer"><span class="small bold">היעד שלי <span class="tiny muted">· רק אצלך</span></span>${icon('chev', 16)}</div>
+      <div class="hg-nums"><span class="hg-now">${esc(String(w.now))}<small> ק״ג</small></span><span class="small muted">יעד ${esc(String(w.goal))} ק״ג</span></div>
+      ${loss ? `<div class="co-bar" role="img" aria-label="התקדמות ${w.pct || 0}%"><i style="width:${w.pct || 0}%"></i></div><div class="tiny muted">${w.lost > 0 ? `ירדת ${esc(String(w.lost))} ק״ג מאז ההתחלה` : 'ההתחלה. מכאן זה נבנה.'}</div>` : '<div class="tiny muted">שמירה על המשקל</div>'}
+      ${w.due ? `<div class="hg-weigh"><label class="small" for="co-hw">${icon('clock', 14)} השקילה השבועית מחכה</label><div class="btn-row"><input id="co-hw" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:110px"><button class="btn primary sm" onclick="MilaCoach.homeWeigh()">רישום</button></div></div>` : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(w.weighDayName)} ב-${esc(w.weighTime)}</div>`}
+    </div>`;
+  }
+  async function homeWeigh() {
+    const el = document.getElementById('co-hw'); const value = el && el.value; if (!value) return;
+    try { const r = await Api.call('coach/weightIn', { method: 'POST', body: { value } }); U().toast(r.line ? r.line.slice(0, 90) : 'נרשם.', 'lime'); todayAt = 0; st = null; U().render(); } catch (e) { U().fail(e); }
+  }
+  function homeFood() {
+    const t = today; if (!on() || !t || !t.enabled || !Array.isArray(t.meals)) return '';
+    const done = new Set(t.meals);
+    return `<div class="section-title">אוכל היום <small onclick="App.ui.go('coachMeals')" style="cursor:pointer">היומן</small></div>
+      <div class="card home-food">
+        <div class="chips">${['breakfast', 'lunch', 'dinner', 'snack'].map(k => `<button class="chip select ${done.has(k) ? 'on' : ''}" onclick="MilaCoach.homeMeal('${k}')">${done.has(k) ? icon('check', 13) + ' ' : ''}${MEAL[k]}</button>`).join('')}</div>
+        <div class="tiny muted mt">${done.size ? 'רשום. בלי מספרים, רק כדי לראות דפוסים.' : 'רישום קצר של מה אכלת. בלי מספרים, רק כדי לראות דפוסים.'}</div>
+        <button class="btn soft sm mt home-sos" onclick="MilaCoach.sosSheet()">בא לי לאכול עכשיו</button>
+      </div>`;
+  }
+  function homeMeal(k) { meal = { meal: k, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); }
   async function todayCheckin(mood) { try { await post('checkin', { mood }); U().tab('coach'); } catch (e) { /* הוצג */ } }
 
   /* ---------- המאמנת: שיחה ---------- */
@@ -558,7 +585,7 @@ const MilaCoach = (() => {
     const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

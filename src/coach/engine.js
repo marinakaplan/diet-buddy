@@ -126,8 +126,13 @@ export async function coachState(env, user) {
 export async function today(env, user) {
   if (!(await can(env, user, 'coach'))) return { enabled: false };
   const card = await todayCard(env, user);
-  if (await profileOf(env, user.id)) await markActive(env, user);
-  return { enabled: true, ...card };
+  const prof = await profileOf(env, user.id);
+  if (prof) await markActive(env, user);
+  // לבית: היעד (אם יש ואם מותר לה) ומה נרשם היום ביומן האוכל — בלי מספרים תזונתיים
+  const w = prof && prof.status === 'active' && await can(env, user, 'weight_goals') ? await weightState(env, user).catch(() => null) : null;
+  const weight = w && w.goal && w.goal.status === 'active' ? { now: w.progress ? w.progress.now : w.goal.start, goal: w.goal.goal, start: w.goal.start, pct: w.progress ? w.progress.pct : 0, lost: w.progress ? w.progress.lost : 0, due: w.due, weighDayName: w.goal.weighDayName, weighTime: w.goal.weighTime } : null;
+  const meals = prof && prof.status === 'active' && await can(env, user, 'nutrition_log') ? (await all(env, `select meal from meal_logs where user_id = ? and local_date = ?`, user.id, localDate(user.timezone))).map(r => r.meal) : null;
+  return { enabled: true, ...card, weight, canSetGoal: !!(w && !w.goal && w.canSet), meals };
 }
 
 /* ---------- התחלה ושיחת היכרות ---------- */

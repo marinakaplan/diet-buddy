@@ -579,8 +579,9 @@ const App = (() => {
           <button class="th-me" aria-label="הפרופיל שלי" onclick="App.tab('me')">${esc(((u.name || '').trim()[0]) || '?')}</button>
         </div>
       </div>
-      <div class="greeting"><div><div class="hello">${greet}, ${esc((u.name || '').split(' ')[0])} ${icon(hour >= 17 || hour < 5 ? 'moon' : 'sun', 22)}</div><div class="sub">${fresh ? 'בואי נתחיל.' : todaySubtitle(cards)}</div>${main ? `<div class="stats-line"><span>יום <b>${main.st.dayIndex}</b></span><span><b>${bank.earnedCurrentRound}</b> ${bank.earnedCurrentRound === 1 ? 'נקודה' : 'נקודות'}</span>${bestStreak >= 2 ? `<span><b>${bestStreak}</b> ימים ברצף</span>` : ''}</div>` : ''}</div></div>
+      <div class="greeting"><div><div class="hello">${greet}, ${esc((u.name || '').split(' ')[0])} ${icon(hour >= 17 || hour < 5 ? 'moon' : 'sun', 22)}</div><div class="sub">${fresh ? 'בואי נתחיל.' : todaySubtitle(cards)}</div>${main ? `<div class="stats-line"><span>יום <b>${main.st.dayIndex}</b></span>${bestStreak >= 2 ? `<span><b>${bestStreak}</b> ימים ברצף</span>` : ''}</div>` : ''}</div></div>
       ${typeof MilaCoach !== 'undefined' ? MilaCoach.todaySlot() : ''}
+      ${typeof MilaCoach !== 'undefined' && MilaCoach.homeGoal ? MilaCoach.homeGoal() : ''}
       ${installCard()}
       ${Mila.getState().meta.demo ? `<div class="demo-banner"><span>זו דוגמה עם חברות מומצאות.</span><button class="btn dark sm" onclick="App.exitDemo()">יציאה מהדוגמה</button></div>` : ''}
 
@@ -597,9 +598,10 @@ const App = (() => {
           </ol>
           <button class="btn primary" onclick="App.openPick()">בוחרת אתגרים</button>
         </div>` : `${lateCards.length ? `<div class="section-title">עוד לא דיווחת על אתמול <small>אפשר עד ${Mila.RULES.GRACE_HOUR}:00</small></div>${lateCards.map(todayRow).join('')}` : ''}
-      ${nowCards.length || !lateCards.length ? `<div class="section-title">האתגרים שלי להיום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}</small>` : ''}</div>
+      ${nowCards.length || !lateCards.length ? `<div class="section-title">ההרגלים שלי היום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}</small>` : ''}</div>
       ${nowCards.length ? nowCards.map(todayRow).join('') : emptyState({ mood: 'sleepy', title: 'אין לך אתגר היום', text: 'האתגרים שבחרת עוד לא התחילו, או שכבר נגמרו.', actions: active.length < Mila.RULES.DAILY_CAP ? `<button class="btn primary" onclick="App.openPick()">בוחרת אתגר</button>` : '' })}` : ''}`}
-      ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<button class="btn ghost mt" onclick="App.openPick()">${icon('plus', 20)} עוד אתגר</button>` : ''}
+      ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<button class="btn ghost mt" onclick="App.openPick()">${icon('plus', 20)} עוד הרגל</button>` : ''}
+      ${typeof MilaCoach !== 'undefined' && MilaCoach.homeFood ? MilaCoach.homeFood() : ''}
       ${groupInvites().slice(0, 1).map(groupInviteCard).join('')}
       ${sharedWaiting.slice(0, 1).map(sharedInviteCard).join('')}
       ${rankAll.length ? `<div class="card tight my-ranks"><div class="card-title">${rankAll.length === 1 ? 'הקבוצה שלך' : 'הקבוצות שלך'}</div>${rankAll.map(({ c, ri }) => {
@@ -609,21 +611,21 @@ const App = (() => {
 
       ${upcoming.length ? `<div class="section-title">אתגרים שמתחילים בקרוב</div>${upcoming.map(c => `<div class="word-row" onclick="App.go('word',{id:'${c.id}'})">${wordTile(c.def, 'sm')}<div class="body"><div class="name">${esc(c.def.title)}</div><div class="meta">מתחילה ${Mila.relDay(c.startDate)}</div></div>${icon('chev', 18)}</div>`).join('')}` : ''}
 
-      ${supportCard()}
       ${digest.length ? `<div class="section-title">אצל החברות <small onclick="App.tab('circles')" style="cursor:pointer">הכול</small></div>
         <div class="card tight">${digest.map(e => `<div class="feed-item" onclick="App.go('circle',{id:'${e.circleId}'})">${avatar(e.actor, 36)}<div class="body"><div class="t">${feedText(e)}</div><div class="m">${esc(e.circle.name)} · ${timeAgo(e.createdAt)}</div></div></div>`).join('')}</div>` : ''}
       ${!fresh && !Mila.myCircles().length ? `<div class="card pastel-pink clickable tight" onclick="App.inviteFlow({})"><div style="display:flex;align-items:center;gap:12px"><span class="tile pink">${icon('users')}</span><div style="flex:1"><div class="bold">הזמיני חברה שתעזור לך לעמוד בזה</div><div class="small muted">היא רואה את ההתקדמות שלך, ואפשר גם להתחרות.</div></div>${icon('chev', 20)}</div></div>` : ''}
+      ${supportCard(true)}
     `;
   };
 
   function todaySubtitle(cards) {
-    if (!cards.length) return 'אין לך אתגר היום';
+    if (!cards.length) return 'אין לך הרגל להיום';
     const late = cards.filter(x => x.late && !x.outcome).length;
-    if (late) return late === 1 ? 'נשאר לדווח על אתגר אחד מאתמול' : `נשאר לדווח על ${late} אתגרים מאתמול`;
+    if (late) return late === 1 ? 'נשאר לסמן הרגל אחד מאתמול' : `נשאר לסמן ${late} הרגלים מאתמול`;
     const left = cards.filter(x => !x.outcome).length;
     const kept = cards.filter(x => x.outcome === 'success').length;
-    if (left === 0) return kept === cards.length ? 'עמדת בכל האתגרים היום 🎉' : 'דיווחת על הכול. מחר עוד יום.';
-    if (left === cards.length) return cards.length === 1 ? 'יש לך אתגר אחד היום' : `יש לך ${cards.length} אתגרים היום`;
+    if (left === 0) return kept === cards.length ? 'עמדת בכל ההרגלים היום 🎉' : 'דיווחת על הכול. מחר עוד יום.';
+    if (left === cards.length) return cards.length === 1 ? 'יש לך הרגל אחד היום' : `יש לך ${cards.length} הרגלים היום`;
     return left === 1 ? 'נשאר לדווח על אחד' : `נשאר לדווח על ${left}`;
   }
   /* שורת אתגר: אייקון ושם בלבד. האייקון נצבע לפי מצב היום; תווית רק כשיש מה לומר (פספוס / יום חריג) */
@@ -1743,10 +1745,12 @@ const App = (() => {
     return '';
   }
   /* באנר פרגון בעמוד הבית: מטוס קטן טס לפורטוגל, לב פועם. אפשר להסתיר לשבוע. */
-  function supportCard() {
+  function supportCard(compact) {
     if (!Mila.me() || Mila.getState().meta.demo) return '';
     let hid = 0; try { hid = Number(localStorage.getItem('mila.supportHidden') || 0); } catch (e) { }
     if (hid && Date.now() - hid < 7 * 864e5) return '';
+    // בבית: שורה קטנה בסוף, כדי שהמיקוד יישאר על האוכל וההרגלים
+    if (compact) return `<div class="sup-mini"><button class="sup-mini-b" onclick="App.go('treat')">${heartArt(24)}<span><b>פורטוגל</b> · עוזרות לנבחרת האקרובטיקה של יבנה להגיע לתחרות</span>${icon('chev', 16)}</button><button class="icon-btn" aria-label="לא עכשיו" onclick="App.supportHide()">${icon('x', 14)}</button></div>`;
     return `<div class="card sup-card">
       <button class="icon-btn sup-x" aria-label="לא עכשיו" onclick="App.supportHide()">${icon('x', 16)}</button>
       <div class="sup-sky" aria-hidden="true"><svg class="sup-path" viewBox="0 0 300 60" preserveAspectRatio="none"><path d="M296 46 C 220 6, 90 6, 4 40" fill="none" stroke="#1C1A1F" stroke-width="1.6" stroke-dasharray="3 6" opacity=".35"/></svg>
