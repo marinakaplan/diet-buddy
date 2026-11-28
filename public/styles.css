@@ -1382,3 +1382,12 @@ button.list-row.card { width: 100%; text-align: start; }
 
 /* הודעת העוגיות לא מסתירה גיליונות: כשגיליון פתוח היא נעלמת, וחוזרת כשהוא נסגר */
 body:has(#sheet.open) #cookie-note { display: none; }
+
+/* הודעת העוגיות: פס קומפקטי למעלה, כדי שלא תסתיר כפתורים ראשיים (למשל "יאללה, אני בפנים") או גיליונות */
+#cookie-note { top: calc(8px + env(safe-area-inset-top)); bottom: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px rgba(28,20,28,.18); }
+#cookie-note p { font-size: .8rem; line-height: 1.45; }
+#cookie-note button { min-height: 36px; font-size: .85rem; }
+body:has(#cookie-note) #a11y-btn { bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* כרטיס "שמרי במסך הבית": שורה שקטה, לא באנר */
+.inst-card.inst-hero { padding: 12px 14px; }
+.inst-card.inst-hero .inst-icon.sm { width: 36px; height: 36px; }

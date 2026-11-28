@@ -597,9 +597,9 @@ const App = (() => {
           </ol>
           <button class="btn primary" onclick="App.openPick()">בוחרת הרגלים</button>
         </div>` : `${lateCards.length ? `<div class="section-title">עוד לא דיווחת על אתמול <small>אפשר עד ${Mila.RULES.GRACE_HOUR}:00</small></div>${lateCards.map(todayRow).join('')}` : ''}
-      ${nowCards.length || !lateCards.length ? `<div class="section-title">ההרגלים שלי היום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}</small>` : ''}</div>
+      ${nowCards.length || !lateCards.length ? `<div class="section-title">ההרגלים שלי היום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}${active.length < Mila.RULES.DAILY_CAP ? ` · <span onclick="App.openPick()" style="cursor:pointer">+ הרגל</span> · <span onclick="App.openRoutine()" style="cursor:pointer">שגרת אימונים</span>` : ''}</small>` : ''}</div>
       ${nowCards.length ? nowCards.map(todayRow).join('') : emptyState({ mood: 'sleepy', title: 'אין לך הרגל היום', text: 'ההרגלים שבחרת עוד לא התחילו, או שכבר נגמרו.', actions: active.length < Mila.RULES.DAILY_CAP ? `<button class="btn primary" onclick="App.openPick()">בוחרת הרגל</button>` : '' })}` : ''}`}
-      ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<div class="btn-row mt"><button class="btn ghost" onclick="App.openPick()">${icon('plus', 20)} עוד הרגל</button><button class="btn ghost" onclick="App.openRoutine()">${icon('dumbbell', 20)} שגרת אימונים</button></div>` : ''}
+
       ${(() => { /* הבית לפי סדר: הודעת המאמנת · ההתחייבות של היום · הצעד הבא · רישום מהיר · התקדמות · חברות */
         const life = typeof MilaLife !== 'undefined' && typeof MilaCoach !== 'undefined' && MilaCoach.todayData && (MilaCoach.todayData() || {}).life;
         const food = typeof MilaCoach !== 'undefined' && MilaCoach.homeFood && (!life || life.prefs.metrics.includes('meal')) ? MilaCoach.homeFood() : '';
@@ -1817,7 +1817,7 @@ const App = (() => {
     const d = I().detect(); const st = I().get();
     if (st.cardHidden && Date.now() - st.cardHidden < 5 * 864e5) return '';
     const x = `<button class="icon-btn inst-x" aria-label="לא עכשיו" onclick="event.stopPropagation(); App.installHide()">${icon('x', 16)}</button>`;
-    if (!d.standalone && d.os !== 'desktop') return `<div class="card tight inst-card inst-hero">${x}<div style="display:flex;align-items:center;gap:12px"><img class="inst-icon sm" src="/icons/icon-192.png" alt=""><div style="flex:1"><div class="bold">שמרי את מילה במסך הבית</div><div class="small">ככה היא נפתחת כמו אפליקציה ומזכירה לך לדווח.</div></div></div><button class="btn dark mt" onclick="App.installSheet()">איך שומרים? 30 שניות</button></div>`;
+    if (!d.standalone && d.os !== 'desktop') return `<div class="card tight inst-card inst-hero">${x}<div style="display:flex;align-items:center;gap:12px"><img class="inst-icon sm" src="/icons/icon-192.png" alt=""><div style="flex:1"><div class="bold">שמרי את מילה במסך הבית</div><button class="link small" style="background:none;border:0;padding:0;font:inherit" onclick="App.installSheet()">איך שומרים? 30 שניות</button></div></div></div>`;
     if (d.pushApi && I().pushChecked && !I().pushOn && I().permission() !== 'denied') { const rt = Mila.me().settings.reminderTime || '20:00'; return `<div class="card tight inst-card">${x}<div style="display:flex;align-items:center;gap:12px"><span class="tile lime">${icon('bell', 22)}</span><div style="flex:1"><div class="bold">שמילה תזכיר לך ב-${esc(rt)}?</div><div class="small muted">רק אם עוד לא דיווחת.</div></div><button class="btn dark sm" onclick="App.pushEnable()">להפעיל</button></div></div>`; }
     return '';
   }

@@ -120,10 +120,10 @@ const MilaCoach = (() => {
         </ul>
         ${ck('adult', 'אני בת 18 ומעלה')}
         ${ck('consent', 'קראתי, ואני מסכימה שהמאמנת תשמור את מה שאספר לה')}
-        <details class="co-more"><summary>אפשרויות נוספות (לא חובה)</summary>
+        ${F('ai_external') ? ck('ai_external', 'תשובות חכמות יותר בעזרת Claude. ההודעות נשלחות ל-Anthropic לפי מדיניות הפרטיות <span class="muted">(מומלץ, לא חובה)</span>') : ''}
+        ${F('nutrition_photo') ? ck('meal_photos', 'לנתח תמונות של ארוחות. התמונה לא נשמרת <span class="muted">(לא חובה)</span>') : ''}
+        <details class="co-more"><summary>מידע בריאותי (לא חובה)</summary>
           ${ck('health_info', st.catalog.consents.health_info)}
-          ${F('nutrition_photo') ? ck('meal_photos', st.catalog.consents.meal_photos) : ''}
-          ${F('ai_external') ? ck('ai_external', st.catalog.consents.ai_external) : ''}
         </details>
         <button class="btn primary block mt" ${start.adult && start.consent ? '' : 'disabled'} onclick="MilaCoach.begin()">מתחילות</button>
         <div class="tiny muted mt"><a href="/privacy">מדיניות הפרטיות</a></div>
@@ -177,7 +177,8 @@ const MilaCoach = (() => {
   }
   /* בלי הסכמה לספק חיצוני, השיחה רצה על מודל פשוט ואיטי יותר. שואלות פעם אחת, במקום שבו זה רלוונטי */
   function extNudge() {
-    if (!F('ai_external') || !st.consents || st.consents.ai_external || !st.profile || st.profile.status !== 'active') return '';
+    if (!F('ai_external') || !st.consents || st.consents.ai_external || !st.profile || st.profile.status !== 'active' || (st.profile.step || 0) < 10) return '';
+    if ((st.actions || []).some(a => a.status === 'proposed')) return '';   // כרטיס אחד בכל פעם
     try { if (localStorage.getItem('mila_ext_nudge') === 'no') return ''; } catch { /* בלי אחסון: מציגות */ }
     return `<div class="co-act"><div class="t">רוצה שאענה לך בעזרת Claude?</div><div class="m">עכשיו אני עונה במודל פשוט יותר, ולפעמים זה מורגש. עם Claude התשובות מדויקות ואישיות יותר. ההודעות שלך יישלחו ל-Anthropic לפי מדיניות הפרטיות, ואפשר לבטל בהגדרות המאמנת.</div>
       <div class="btn-row"><button class="btn soft" onclick="MilaCoach.extNo()">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.consent('ai_external', true)">כן, מאשרת</button></div></div>`;
