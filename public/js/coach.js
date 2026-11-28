@@ -190,6 +190,47 @@ const MilaCoach = (() => {
     return `<div class="card co-review">${Object.entries(L).map(([k, label]) => { const v = sec[k]; const arr = Array.isArray(v) ? v : v ? [v] : []; return arr.length ? `<div class="co-sec"><div class="bold small">${esc(label)}</div>${arr.map(x => `<div class="small">• ${esc(x.text)}</div>`).join('')}</div>` : ''; }).join('')}
       <div class="tiny muted mt">כל תובנה כאן נשענת על הדיווחים, הבדיקות והשיחות שלך מהשבוע.</div></div>`;
   }
+  /* יעד משקל: פרטי, רק אצלה. המספרים מחושבים בשרת (weight.js), כאן רק מוצגים */
+  const WD = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  function goalCard() {
+    const w = st.weight; if (!w) return '';
+    if (!w.goal) return w.canSet ? row('MilaCoach.goalSheet()', `<span class="tile sm peach">${icon('target', 18)}</span>`, 'יעד משקל', 'יעד, קצב בריא ושקילה פעם בשבוע. רק אצלך') : '';
+    const g = w.goal, p = w.progress || {};
+    const pct = p.pct != null ? p.pct : 0;
+    return `<div class="section-title">היעד שלי <small class="muted">רק אצלך</small></div><div class="card co-goal">
+      <div class="co-rb"><span class="bold">${esc(String(p.now || g.start))} ק״ג</span><span class="small muted">יעד ${esc(String(g.goal))} ק״ג</span></div>
+      ${g.goal < g.start ? `<div class="co-bar" role="img" aria-label="התקדמות ${pct}%"><i style="width:${pct}%"></i></div><div class="tiny muted">${p.lost > 0 ? `ירדת ${esc(String(p.lost))} ק״ג מתוך ${esc(String(Math.round((g.start - g.goal) * 10) / 10))}` : 'ההתחלה'} · קצב ${esc(String(g.pace))} ק״ג בשבוע</div>` : '<div class="tiny muted">שמירה על המשקל</div>'}
+      ${g.status === 'paused' ? '<div class="small mt">היעד מושהה. השקילה לא תוזכר.</div>' : w.due
+        ? `<div class="co-weigh mt"><label class="small" for="co-w">השקילה השבועית (יום ${esc(g.weighDayName)})</label><div class="btn-row"><input id="co-w" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:120px"><button class="btn primary" onclick="MilaCoach.weighIn()">רישום</button></div></div>`
+        : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(g.weighDayName)}. פעם בשבוע מספיק: מסתכלות על המגמה.</div>`}
+      <div class="btn-row mt"><button class="btn soft xs" onclick="MilaCoach.goalSheet(true)">לשנות יעד או קצב</button></div>
+    </div>`;
+  }
+  function goalSheet(edit) {
+    const g = st.weight && st.weight.goal;
+    const paces = [0.25, 0.5, 0.75, 1].map(v => `<option value="${v}"${g && g.pace === v ? ' selected' : (!g && v === 0.5 ? ' selected' : '')}>${v === 0.25 ? 'רבע קילו' : v === 0.5 ? 'חצי קילו' : v === 0.75 ? '750 גרם' : 'קילו'} בשבוע</option>`).join('');
+    U().sheet(`<div class="sheet-title">${edit ? 'לשנות יעד או קצב' : 'יעד משקל'}</div>
+      <div class="sheet-sub">נשמר רק אצלך, לא מוצג בקבוצה. היעד לא יורד מתחת לטווח הבריא לגובה שלך, והקצב לא עולה על קילו בשבוע.</div>
+      ${edit ? '' : `<label class="small">משקל היום (ק״ג)<input id="g-w" class="input" inputmode="decimal"></label><label class="small">גובה (ס״מ)<input id="g-h" class="input" inputmode="numeric"></label>`}
+      <label class="small">יעד (ק״ג)<input id="g-g" class="input" inputmode="decimal" value="${g ? esc(String(g.goal)) : ''}"></label>
+      <label class="small">קצב<select id="g-p" class="input">${paces}</select></label>
+      ${edit ? `<label class="small">יום שקילה<select id="g-d" class="input">${WD.map((d, i) => `<option value="${i}"${g.weighDay === i ? ' selected' : ''}>${d}</option>`).join('')}</select></label>` : ''}
+      <button class="btn primary mt" onclick="MilaCoach.goalSave(${edit ? 'true' : 'false'})">שמירה</button>
+      ${edit ? `<div class="btn-row mt"><button class="btn soft sm" onclick="MilaCoach.goalAct('pause')">${g.status === 'paused' ? 'להמשיך' : 'להשהות'}</button><button class="btn text sm" onclick="MilaCoach.goalAct('delete')">למחוק את היעד והשקילות</button></div>` : ''}`);
+  }
+  async function goalSave(edit) {
+    const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
+    const body = edit ? { goal: v('g-g'), pace: Number(v('g-p')), weighDay: Number(v('g-d')) } : { action: 'create', weight: v('g-w'), height: v('g-h'), goal: v('g-g'), pace: Number(v('g-p')) };
+    try { const r = await post('weightUpdate', body); U().closeSheet(true); if (r && r.text) U().sheet(`<div class="sheet-title">התוכנית שלך</div><div class="small" style="white-space:pre-line">${esc(r.text)}</div><button class="btn primary mt" onclick="App.closeSheet()">סגור</button>`); else U().render(); } catch (e) { /* הוצג */ }
+  }
+  async function goalAct(action) {
+    if (action === 'delete' && !confirm('למחוק את היעד ואת כל השקילות? אי אפשר לשחזר.')) return;
+    try { await post('weightUpdate', { action }); U().closeSheet(true); U().toast(action === 'delete' ? 'נמחק.' : 'עודכן.', 'lime'); U().render(); } catch (e) { /* הוצג */ }
+  }
+  async function weighIn() {
+    const el = document.getElementById('co-w'); const value = el && el.value; if (!value) return;
+    try { const r = await post('weightIn', { value }); U().toast(r.line ? r.line.slice(0, 90) : 'נרשם.', 'lime'); U().render(); } catch (e) { /* הוצג */ }
+  }
   function screenJourney() {
     if (!on()) return `${U().topbar({ title: 'המסע', back: false })}${U().emptyState({ title: 'המסע עוד לא פתוח אצלך' })}`;
     if (needLoad()) return loadingHtml('המסע');
@@ -197,6 +238,7 @@ const MilaCoach = (() => {
     const pv = st.profileView || { coverage: 0 };
     return `${U().topbar({ title: 'המסע', subtitle: st.journey ? st.journey.name : '', back: false })}
       ${contractCard(true)}
+      ${goalCard()}
       ${weekBlock()}
       <div class="section-title">השבוע שלי</div>${weeklyBlock()}
       <div class="section-title">עוד</div>
@@ -499,7 +541,7 @@ const MilaCoach = (() => {
     const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { goalSheet, goalSave, goalAct, weighIn, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

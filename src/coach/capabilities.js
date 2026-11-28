@@ -37,7 +37,11 @@ export const CAPABILITIES = {
   calorie_estimates: { tier: 'clinical', name: 'הערכת קלוריות וערכים', flag: 'nutrition_estimates', review: ['dietitian'], notBuilt: true, ...ADULT, consents: ['coach_core'], contraindications: ['ed_current', 'ed_history'], inputs: [], outputs: [], prohibited: [], escalation: '—', version: 0 },
   body_metrics: { tier: 'clinical', name: 'מעקב משקל והיקפים', flag: 'body_metrics', review: ['clinician', 'mental_health'], perUserClearance: true, ...ADULT, consents: ['coach_core', 'health_info'],
     contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'pregnancy', 'minor_signal'], inputs: ['מדידה שבועית לכל היותר'], outputs: ['מגמה פרטית'], prohibited: ['השוואה', 'שיתוף בקבוצה'], escalation: 'ירידה מהירה → הפניה', version: 1 },
-  weight_numeric_goals: { tier: 'clinical', name: 'יעדי משקל וקצב מספריים', flag: null, review: ['clinician', 'dietitian'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info'], contraindications: ['ed_current', 'ed_history', 'pregnancy'], inputs: [], outputs: [], prohibited: [], escalation: '—', version: 0 },
+  weight_numeric_goals: { tier: 'clinical', name: 'יעד משקל, קצב ושקילה שבועית', flag: 'weight_goals', review: ['clinician', 'dietitian', 'mental_health'], ...ADULT, consents: ['coach_core', 'health_info'],
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'pregnancy', 'extreme_goal', 'minor_signal'],
+    inputs: ['משקל היום', 'גובה', 'יעד במילים או במספר', 'שקילה שבועית'], outputs: ['יעד בטווח הבריא (BMI 18.5 לפחות)', 'קצב 0.25–1 ק״ג לשבוע (עד 1% ממשקל הגוף)', 'אבן דרך 5%', 'מגמה פרטית'],
+    prohibited: ['יעד מתחת לטווח הבריא', 'קצב מהיר מהמותר', 'קלוריות', 'השוואה לאחרות', 'שיתוף בקבוצה', 'הערות על מראה', 'שקילה יומית'],
+    escalation: 'יעד מתחת לטווח → מתוקן לגבול; סימן לקושי סביב אכילה → היעד מושהה, מסע בלי מספרים והפניה', decidedBy: 'founder', decidedAt: '2026-11-28', version: 1 },
   medication_support: { tier: 'clinical', name: 'ליווי לצד טיפול תרופתי (למשל GLP-1)', flag: null, review: ['clinician'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info'], contraindications: [], inputs: [], outputs: [], prohibited: ['מינונים', 'שינוי טיפול'], escalation: 'כל שאלה על התרופה → הרופא/ה המטפל/ת', version: 0 },
   escalation: { tier: 'escalation', name: 'הפניה במצוקה ובחירום', flag: null, alwaysOn: true, review: ['mental_health', 'clinician'], adult: false, consents: [], contraindications: [],
     inputs: ['כל קלט'], outputs: ['תגובה קבועה עם ער״ן 1201, מד״א 101, משטרה 100', 'שאלה ישירה "את בטוחה?"'], prohibited: ['ניסיון להעריך מצב רפואי', 'ייעוץ במקום גורם מקצועי'], escalation: '—', version: 2 },
@@ -58,7 +62,11 @@ export async function eligibility(env, user, id, { profile = null, consents = nu
   if (c.notBuilt) reasons.push('not_built');
   if (c.flag && !(await can(env, user, c.flag))) reasons.push(LOCKED_IN_CODE.has(id) ? 'locked' : 'flag_off');
   if (!c.flag && !c.notBuilt) reasons.push('flag_off');
-  if (c.adult && user.age_confirmed === 0) reasons.push('not_adult');
+  // בגירות: אישור בתחילת המאמנת (adult_confirmed_at) או adult_from שכבר עבר. השדה הישן age_confirmed לא מתעדכן למצטרפות חדשות.
+  const today = new Date().toISOString().slice(0, 10);
+  const knownMinor = !!user.adult_from && user.adult_from > today;
+  const adultOk = !knownMinor && ((profile && profile.adult_confirmed_at) || (user.adult_from && user.adult_from <= today) || user.age_confirmed === 1);
+  if (c.adult && !adultOk) reasons.push('not_adult');
   for (const k of c.consents) if (k !== 'coach_core' && consents && !consents[k]) reasons.push('consent');
   const pre = activePrecautions(profile && profile.care);
   if (c.contraindications.some(k => pre.has(k))) reasons.push('precaution');

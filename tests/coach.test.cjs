@@ -87,14 +87,19 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const mine = Object.values(st.commitments).filter(k => k.userId === A.id && k.status === 'active');
     assert.strictEqual(mine.length, 1); assert.strictEqual(st.wordDefs[mine[0].defId].libraryId, 'move_walk_30');
   });
-  await test('סוף ההיכרות: הנימוק בגוף ההודעה, הסבר מה קורה מעכשיו, ובלי צעד שני בשבוע הראשון', async () => {
-    const s = await A.st();
+  await test('סוף ההיכרות: הנימוק בגוף ההודעה, הצעה להוסיף עד 3 הרגלים, ואז "מתחילות עכשיו"', async () => {
+    let s = await A.st();
     const intro = s.messages.find(m => m.role === 'coach' && /צעד ראשון אחד/.test(m.text || ''));
     assert.ok(intro && /למה דווקא זה: .{5,}/.test(intro.text), 'הנימוק מופיע בהודעה עצמה');
-    const next = A.last(s); assert.match(next.text, /ככה זה עובד מעכשיו/); assert.match(next.text, /אחרי 14 יום/);
-    assert.strictEqual(s.profile.step, 9);
-    assert.strictEqual((s.strategy.actions || []).length, 0, 'אין הצעה לצעד נוסף לצד אתגר חדש');
-    assert.match(s.strategy.week.focus || '', /לבסס את/);
+    let q = A.last(s); assert.strictEqual(s.profile.step, 9); assert.match(q.text, /עד שלושה/);
+    const add = q.meta.quick.find(x => x.value.startsWith('add:') && x.value !== 'add:done'); assert.ok(add, 'יש הצעה להרגל נוסף');
+    await A.ok('send', { value: add.value, label: add.label });
+    s = await A.st(); q = A.last(s);
+    const st = (await A.req('/api/state')).data;
+    assert.strictEqual(Object.values(st.commitments).filter(k => k.userId === A.id && k.status === 'active').length, 2, 'שני הרגלים פעילים');
+    await A.ok('send', { value: 'add:done', label: 'מספיק לי, מתחילות' });
+    s = await A.st(); const end = A.last(s);
+    assert.match(end.text, /מתחילות עכשיו. לא מחר/); assert.ok(!/מתי ביום/.test(end.text)); assert.strictEqual(s.profile.step, 10);
   });
   await test('משתמשת אחרת לא יכולה לאשר הצעה או למחוק זיכרון שלא שלה', async () => {
     await ADM.req('/api/admin/beta', { method: 'POST', body: { userId: B.id, on: true } });
@@ -155,7 +160,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   });
   await test('תקרת 3 אתגרים נשמרת גם כשהמאמנת מציעה', async () => {
     const mk = (t) => A.req('/api/action/createPersonalWord', { method: 'POST', body: { title: t, rule: 'כל יום', icon: 'leaf' } });
-    assert.strictEqual((await mk('מים')).status, 200); assert.strictEqual((await mk('שינה')).status, 200);
+    assert.strictEqual((await mk('מים')).status, 200);   // שני הרגלים מההיכרות + זה = 3
     const p = (await A.st()).actions.find(a => a.status === 'proposed' && a.tool === 'create_challenge');
     const r = await A.ok('decide', { actionId: p.id, accept: true }); assert.strictEqual(r.action.status, 'failed'); assert.match(r.action.result.hint, /3 אתגרים/);
   });

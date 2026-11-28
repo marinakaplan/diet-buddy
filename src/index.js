@@ -35,6 +35,7 @@ const COACH = {
   memoryEdit: coach.memoryEdit, memoryConfirm: coach.memoryConfirm, memoryDelete: coach.memoryDelete, memoryAdd: coach.memoryAdd, forgetAll: coach.forgetAll,
   contract: coach.contract, consent: coach.consent, strategy: coach.strategy, planAdd: coach.planAdd, planDelete: coach.planDelete,
   journeyStart: coach.journeyStart, journeyLeave: coach.journeyLeave, mealAdd: coach.mealAdd, mealDelete: coach.mealDelete,
+  weightIn: coach.weightIn, weightUpdate: coach.weightUpdate,
   weekly: coach.weeklyReview, circleSummary: coach.circleSummary,
   savedList: nutrition.savedList, savedAdd: nutrition.savedAdd, savedUse: nutrition.savedUse, savedDelete: nutrition.savedDelete,
   mealPhoto: nutrition.mealPhoto, mealFromItems: nutrition.mealFromItems, plan: nutrition.plan, plans: nutrition.plans,

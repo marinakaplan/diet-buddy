@@ -13,6 +13,7 @@ export const FLAGS = {
   nutrition_plan: 'תכנון ארוחות, מתכונים, קניות, מה יש בבית, אירועים ומסעדות (נעול עד בדיקה מקצועית)',
   nutrition_estimates: 'הערכת קלוריות וערכים תזונתיים (נעול; לא ממומש)',
   body_metrics: 'מעקב משקל והיקפים (נעול; ובנוסף דורש אישור מקצועי לכל משתמשת)',
+  weight_goals: 'יעד משקל, קצב ושקילה שבועית (החלטת המייסדת; נעול בייצור עד סקירה מקצועית)',
   group_coach: 'המאמנת של הקבוצה: סיכום שבועי, שאלות והצעת אתגר משותף',
   circle_plus: 'מעגל חברות: פיד הצלחות, בקשות תמיכה, תיאום פעילות, שותפת מחויבות, התחייבות זוגית',
   voice: 'שיחה קולית עם המאמנת (זיהוי דיבור והקראה בדפדפן; תמלול בשרת כגיבוי)',
@@ -20,13 +21,13 @@ export const FLAGS = {
   ai_kill: 'מתג חירום: חוסם כל קריאה למודל',
 };
 /* יכולות רגישות: בייצור תמיד כבויות. בסביבת הבדיקות אפשר רק "admins" — לבדיקה פנימית, לא למשתמשות. */
-export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics']);
+export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals']);
 const NOT_BUILT = new Set(['nutrition_estimates']);
 const MODES = new Set(['off', 'admins', 'beta', 'all']);
 const isProd = (env) => env.APP_ENV === 'production';
 
 const CORE = ['coach', 'coach_ai', 'journey_weight', 'proactive', 'voice'];
-const NUTR = ['nutrition_log', 'nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics'];
+const NUTR = ['nutrition_log', 'nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals'];
 export const PLANS = {
   free: [],
   coach: [...CORE],

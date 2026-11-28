@@ -134,9 +134,6 @@ export async function buildStrategy(env, user) {
   const focus = j && JOURNEYS.healthy_weight.focus[j.focus];
   let w = {}; try { const d = weekly ? JSON.parse(weekly.data) : {}; w = d.sections || d; } catch { w = {}; }
   const byKid = Object.fromEntries(f.facts.filter(x => x.kind === 'commitment').map(x => [x.kid, x]));
-  // צעד אחד בכל פעם: אתגר שהתחיל בשבוע האחרון עוד מתבסס — לא מציעות לצדו צעד נוסף
-  const settling = active.filter(k => k.start_date && k.start_date > addDays(today, -7)).sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''))[0] || null;
-  const nextActions = settling ? [] : rec.items.map(r => ({ libraryId: r.libraryId, title: r.title, why: r.reason }));
   return {
     goal: (contract && contract.why) || (D.why[0] || {}).text || (focus ? focus.label : null),
     matters: contract && contract.matters, focus: focus ? { key: j.focus, label: focus.label } : null,
@@ -144,10 +141,10 @@ export async function buildStrategy(env, user) {
     habits: active.map(k => ({ title: k.title, until: k.end_date, week: byKid[k.id] ? `${byKid[k.id].kept}/${byKid[k.id].n}` : null })),
     barriers: [...(D.challenge || []).map(i => i.text), ...f.facts.filter(x => x.kind === 'review' || x.kind === 'contradiction').map(x => x.text)].slice(0, 5),
     priorities: [focus && focus.label, ...((w.focus && w.focus.text) ? [w.focus.text] : [])].filter(Boolean).slice(0, 2),   // לא יותר משתי עדיפויות בבת אחת
-    actions: nextActions, settling: settling ? { title: settling.title, since: settling.start_date } : null,
+    actions: rec.items.map(r => ({ libraryId: r.libraryId, title: r.title, why: r.reason })),
     attempts: [...(D.history || []).map(i => i.text), ...ended.map(e => `"${e.title}": ${e.kept} מתוך ${e.n}${e.status === 'ended_early' ? ' (הופסק)' : ''}`)].slice(0, 6),
     insights: [...(w.learned || []), ...(w.patterns || [])].map(x => x.text).filter(Boolean).slice(0, 4),
-    week: { plans: plans.map(p => ({ id: p.id, date: p.local_date, time: p.time, kind: p.kind, title: p.title })), focus: (w.focus && w.focus.text) || (settling ? `לבסס את "${settling.title}". צעד נוסף רק אחרי שהוא יושב.` : rec.items[0] ? `להתחיל את "${rec.items[0].title}"` : null) },
+    week: { plans: plans.map(p => ({ id: p.id, date: p.local_date, time: p.time, kind: p.kind, title: p.title })), focus: (w.focus && w.focus.text) || (rec.items[0] ? `להתחיל את "${rec.items[0].title}"` : null) },
     enough: f.enough,
     // אסטרטגיה לאורך זמן: העדפות שאמרה, דפוסים מאושרים מול השערות, אירועים קרובים והזדמנויות לתמיכה חברתית
     preferences: ['food', 'communication', 'allergies', 'cooking'].flatMap(k => (D[k] || []).filter(i => i.certainty === 'confirmed').slice(0, 2).map(i => i.text)).slice(0, 5),

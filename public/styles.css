@@ -1194,6 +1194,9 @@ button.list-row.card { width: 100%; text-align: start; }
 .co-why { font-size: .8rem; color: var(--ink-2); background: #F7F5F6; padding: 8px 10px; margin: 0 0 10px; }
 .co-msg.contract .co-b { border-color: var(--lav); }
 .co-contract { cursor: pointer; }
+.co-goal .co-bar { height: 8px; border-radius: 4px; background: var(--line, #E3DBE0); margin: 10px 0 6px; overflow: hidden; }
+.co-goal .co-bar i { display: block; height: 100%; background: var(--lime, #DCF36E); border-radius: 4px; }
+.co-goal label { display: block; margin-bottom: 6px; }
 .co-q { font-size: .95rem; margin: 6px 0; line-height: 1.5; }
 .co-habits { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .co-next { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
