@@ -1395,3 +1395,10 @@ body:has(#cookie-note) #a11y-btn { bottom: calc(96px + env(safe-area-inset-botto
 /* שדה טקסט במיקוד: מסגרת כהה דקה והילה עדינה — אותה שפה כמו סימון בחירה. בלי המסגרת הכחולה העבה */
 .input:focus, textarea.input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(28, 26, 31, .07); }
 .input:focus-visible, textarea.input:focus-visible { outline: none; }
+
+/* ארוחה ביומן: התוכן ברוחב מלא, הפעולות בשורה מתחת */
+.meal-row { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.meal-row:last-child { border-bottom: 0; }
+.meal-row .t { font-weight: 600; }
+.meal-row .m { font-size: .8rem; color: var(--ink-2); margin-top: 2px; }
+.meal-acts { display: flex; align-items: center; gap: 4px; margin-top: 6px; margin-inline-start: -8px; }

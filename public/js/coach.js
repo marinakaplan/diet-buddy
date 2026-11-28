@@ -141,7 +141,7 @@ const MilaCoach = (() => {
       ${emergency ? `<div class="co-help"><a class="btn soft xs" href="tel:101">${icon('call', 14)} מד״א 101</a></div>` : ''}</div>`;
   }
   function actionCard(a) {
-    if (a.status === 'proposed') return `<div class="co-act"><div class="t">${esc(a.label)}</div>${a.detail ? `<div class="m">${esc(a.detail)}</div>` : ''}${a.why ? `<div class="co-why"><b>למה עכשיו:</b> ${esc(a.why)}</div>` : ''}<div class="btn-row"><button class="btn soft" onclick="MilaCoach.decide('${a.id}', false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.decide('${a.id}', true)">כן, יאללה</button></div></div>`;
+    if (a.status === 'proposed') return `<div class="co-act"><div class="t">${esc(a.label)}</div>${a.detail ? `<div class="m">${esc(a.detail)}</div>` : ''}${a.why ? `<div class="co-why">${a.tool === 'create_challenge' || a.tool === 'end_commitment' ? '<b>למה עכשיו:</b> ' : ''}${esc(a.why)}</div>` : ''}<div class="btn-row"><button class="btn soft" onclick="MilaCoach.decide('${a.id}', false)">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.decide('${a.id}', true)">כן, יאללה</button></div></div>`;
     if (a.status === 'executed') return `<div class="co-act done">${icon('check', 16)} ${esc(a.label)}</div>`;
     if (a.status === 'failed') return `<div class="co-act done">${esc((a.result && a.result.hint) || 'זה לא הצליח')}</div>`;
     return '';
@@ -447,7 +447,8 @@ const MilaCoach = (() => {
     if (!saved) { saved = { items: [] }; Api.call('coach/savedList', { method: 'POST', body: {} }).then(r => { saved = r; if (cur() === 'coachMeals') U().render(); }).catch(() => {}); }
     const today = st.today; const list = st.meals.filter(m => m.date === today);
     const days = [...new Set(st.meals.map(m => m.date))].filter(d => d !== today).slice(0, 6);
-    return `${U().topbar({ title: 'יומן אוכל', subtitle: 'בלי מספרים, בלי ציונים' })}
+    const calOn = !!(st.mealView && st.mealView.calories);
+    return `${U().topbar({ title: 'יומן אוכל', subtitle: calOn ? 'בלי ציונים. קלוריות כהערכה בלבד' : 'בלי מספרים, בלי ציונים' })}
       <div class="card">
         <div class="chips mb">${Object.entries(MEAL).map(([k, l]) => `<button class="chip select ${meal.meal === k ? 'on' : ''}" onclick="MilaCoach.mealPick('${k}')">${l}</button>`).join('')}</div>
         ${meal.busy ? `<div class="plate-card plate-busy">${meal.preview ? `<img class="plate-img" src="${meal.preview}" alt="">` : ''}<div class="small">${icon('sparkle', 16)} מסתכלת על הצלחת…</div></div>` : ''}
@@ -458,11 +459,11 @@ const MilaCoach = (() => {
         : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום הצלחת" onclick="if (!MilaCoach.camReady()) { event.preventDefault(); MilaCoach.camAsk(); }">${icon('camera', 20)}<input id="co-cam" type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
         ${saved && saved.items.length ? `<div class="small muted mt">ארוחות שמורות</div><div class="chips">${saved.items.map(s => `<button class="chip select" onclick="MilaCoach.savedUse('${s.id}')">${esc(s.name)}</button>`).join('')}</div>` : ''}
       </div>
-      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}${m.hunger ? ' · רעב לפני: ' + ['', 'לא רעבה', 'קצת', 'רעבה', 'רעבה מאוד', 'מורעבת'][m.hunger] : ''}</div>${mealExtra(m)}</div>${F('hunger_fullness') && typeof MilaLife !== 'undefined' ? `<button class="btn text xs" onclick="MilaLife.feel('${m.id}')">איך הרגשתי</button>` : ''}<button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
+      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="meal-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}${m.hunger ? ' · רעב לפני: ' + ['', 'לא רעבה', 'קצת', 'רעבה', 'רעבה מאוד', 'מורעבת'][m.hunger] : ''}</div>${mealExtra(m)}</div><div class="meal-acts">${F('hunger_fullness') && typeof MilaLife !== 'undefined' ? `<button class="btn text xs" onclick="MilaLife.feel('${m.id}')">איך הרגשתי</button>` : ''}<button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn sm" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div></div>`).join('')}</div>` : ''}
       ${days.length ? `<details class="card co-kb"><summary>הימים הקודמים</summary>${days.map(d => `<div class="small bold mt">${esc(fmt(d))}</div>${st.meals.filter(m => m.date === d).map(m => `<div class="small">• ${MEAL[m.meal] || ''}: ${esc(m.text)}${m.kcal ? ` <span class="tiny muted">· בערך ${m.kcal.low}–${m.kcal.high} קל׳ (הערכה)</span>` : ''}</div>`).join('')}`).join('')}</details>` : ''}
       ${F('nutrition_plan') ? `<div class="section-title">תכנון <small class="muted">בדיקה פנימית</small></div><div class="card"><div class="chips">${[['week', 'ארוחות לשבוע'], ['shopping', 'רשימת קניות'], ['pantry', 'מה יש בבית'], ['event', 'אירוע או מסעדה'], ['recipe', 'מתכון']].map(([k, l]) => `<button class="chip select" onclick="MilaCoach.planOpen('${k}')">${l}</button>`).join('')}</div>${planRes ? `<div class="mt small">${planView(planRes)}</div>` : ''}</div>` : ''}
       ${calRow()}
-      <div class="tiny muted mt">היומן הוא בשבילך: לראות מתי ואיך את אוכלת. אין כאן קלוריות, אין אוכל "טוב" או "רע", ואף אחת בקבוצה לא רואה אותו.</div>`;
+      <div class="tiny muted mt">היומן הוא בשבילך: לראות מתי ואיך את אוכלת. ${calOn ? 'הקלוריות כאן הן הערכה גסה לכל ארוחה, בלי סכום ובלי יעד.' : 'אין כאן קלוריות.'} אין אוכל "טוב" או "רע", ואף אחת בקבוצה לא רואה אותו.</div>`;
   }
   function planView(r) {
     if (!r.ok) return esc(r.hint || '');
