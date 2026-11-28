@@ -139,14 +139,19 @@ const MilaCoach = (() => {
     const msgs = st.messages; const last = msgs[msgs.length - 1];
     const quick = last && last.role === 'coach' && last.meta && last.meta.quick ? last.meta.quick : null;
     const lastAt = last && last.at ? last.at : '';
-    const cards = st.actions.filter(a => a.status === 'proposed' || ((a.status === 'executed' || a.status === 'failed') && (a.decidedAt || '') >= lastAt)).reverse();
+    const cards = st.actions.filter(a => a.status === 'proposed' || a.status === 'executed' || a.status === 'failed').reverse();
+    // כל כרטיס הצעה מופיע מיד אחרי ההודעה שהוא שייך אליה — כך הסדר בשיחה נשמר
+    const ids = new Set(msgs.map(m => m.id)); const byMsg = {}; const loose = [];
+    for (const a of cards) { if (a.messageId && ids.has(a.messageId)) (byMsg[a.messageId] = byMsg[a.messageId] || []).push(a); else if (a.status === 'proposed' || (a.decidedAt || '') >= lastAt) loose.push(a); }
+    const waitLine = sending ? (waitSec >= 18 ? 'עוד כמה שניות, אני כאן' : waitSec >= 7 ? 'חושבת על זה איתך…' : 'המאמנת כותבת…') : '';
     const checkin = p.status === 'active' && !st.checkin;
     return `${U().topbar({ title: 'המאמנת', subtitle: pers, back: false, end: `<button class="icon-btn" aria-label="הגדרות המאמנת" onclick="App.ui.go('coachSettings')">${icon('settings', 20)}</button>` })}
       <button class="co-sos" onclick="MilaCoach.sosSheet()">אני צריכה אותך עכשיו</button>
       ${checkin ? `<div class="co-checkin"><div class="t">איך את היום?</div><div class="co-faces">${FACES.map(([v, f, l]) => `<button aria-label="${l}" onclick="MilaCoach.checkin(${v})">${moodFace(f, 34)}<span>${l}</span></button>`).join('')}</div></div>` : ''}
-      <div class="co-thread" id="co-thread">${msgs.map(bubble).join('')}
-        ${cards.map(actionCard).join('')}
-        ${sending ? '<div class="co-msg her"><div class="co-b co-typing"><i></i><i></i><i></i></div></div>' : ''}
+      <div class="co-thread" id="co-thread">${msgs.map(m => bubble(m) + (byMsg[m.id] || []).map(actionCard).join('')).join('')}
+        ${loose.map(actionCard).join('')}
+        ${sending ? `<div class="co-msg her" role="status" aria-live="polite"><div class="co-b co-wait"><span class="co-typing"><i></i><i></i><i></i></span><span class="co-wait-t">${waitLine}</span></div></div>` : ''}
+        ${extNudge()}
         ${quick && !sending ? `<div class="co-quick">${quick.map((q, i) => `<button class="chip select" onclick="MilaCoach.quick(${i})">${esc(q.label)}${q.sub ? `<small>${esc(q.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}
       </div>
       ${p.status === 'active' && !(st.ai && st.ai.on) ? '<div class="co-mode tiny muted">כרגע אני עונה לפי כללים קבועים</div>' : ''}
@@ -158,6 +163,24 @@ const MilaCoach = (() => {
         </div></div>
       </div></div>`;
   }
+  /* בלי הסכמה לספק חיצוני, השיחה רצה על מודל פשוט ואיטי יותר. שואלות פעם אחת, במקום שבו זה רלוונטי */
+  function extNudge() {
+    if (!F('ai_external') || !st.consents || st.consents.ai_external || !st.profile || st.profile.status !== 'active') return '';
+    try { if (localStorage.getItem('mila_ext_nudge') === 'no') return ''; } catch { /* בלי אחסון: מציגות */ }
+    return `<div class="co-act"><div class="t">רוצה שאענה לך בעזרת Claude?</div><div class="m">עכשיו אני עונה במודל פשוט יותר, ולפעמים זה מורגש. עם Claude התשובות מדויקות ואישיות יותר. ההודעות שלך יישלחו ל-Anthropic לפי מדיניות הפרטיות, ואפשר לבטל בהגדרות המאמנת.</div>
+      <div class="btn-row"><button class="btn soft" onclick="MilaCoach.extNo()">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.consent('ai_external', true)">כן, מאשרת</button></div></div>`;
+  }
+  function extNo() { try { localStorage.setItem('mila_ext_nudge', 'no'); } catch { /* לא נורא */ } U().render(); }
+  /* ניתוח תמונה צריך הסכמה: שואלות ברגע שלוחצות על המצלמה, ולא שולחות אותה להגדרות */
+  const camReady = () => !!(st && st.consents && st.consents.meal_photos);
+  function camAsk(then) {
+    if (camReady()) return then && then();
+    U().sheet(`<div class="sheet-title">לנתח את התמונה?</div><div class="sheet-sub">התמונה נשלחת לניתוח ולא נשמרת אצלנו. נשמרים רק הרכיבים שתאשרי. אפשר לבטל בהגדרות המאמנת.</div>
+      <div class="btn-row mt"><button class="btn soft" onclick="App.closeSheet()">לא עכשיו</button><button class="btn primary" onclick="MilaCoach.camOk()">כן, מאשרת</button></div>`);
+    camThen = then;
+  }
+  let camThen = null;
+  async function camOk() { try { await post('consent', { kind: 'meal_photos', granted: true }); U().closeSheet(true); camThen = null; U().render(); U().toast('מאושר. עכשיו אפשר לצלם את הצלחת.', 'lime'); } catch (e) { /* הוצג */ } }
   function screenCoach() {
     if (!on()) return `${U().topbar({ title: 'המאמנת', back: false })}${U().emptyState({ title: 'המאמנת עוד לא פתוחה אצלך' })}`;
     if (needLoad()) return loadingHtml('המאמנת');
@@ -169,11 +192,14 @@ const MilaCoach = (() => {
   /* Enter שולח במחשב (Shift+Enter = שורה חדשה). בטלפון Enter הוא שורה חדשה, ושולחים בכפתור — כמו בכל צ׳אט */
   const finePointer = () => !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   function key(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && finePointer()) { e.preventDefault(); send(); } }
+  let waitSec = 0, waitTimer = null;
+  function waitStart() { waitSec = 0; clearInterval(waitTimer); waitTimer = setInterval(() => { waitSec++; if (waitSec === 7 || waitSec === 18) { const el = document.querySelector('.co-wait-t'); if (el) el.textContent = waitSec >= 18 ? 'עוד כמה שניות, אני כאן' : 'חושבת על זה איתך…'; } }, 1000); }
+  function waitStop() { clearInterval(waitTimer); waitTimer = null; waitSec = 0; }
   async function sendRaw(body) {
-    if (sending) return; sending = true;
+    if (sending) return; sending = true; waitStart();
     st.messages.push({ id: 'tmp', role: 'user', text: body.text || body.label || '', meta: {} }); U().render(); afterCoach();
     try { await Api.call('coach/send', { method: 'POST', body }); } catch (e) { U().fail(e); }
-    sending = false; todayAt = 0; await load({ quiet: true }); U().render(); afterCoach();
+    sending = false; waitStop(); todayAt = 0; await load({ quiet: true }); U().render(); afterCoach();
   }
   function send() { const el = document.getElementById('co-in'); const text = (el && el.value || '').trim(); if (!text) return; sendRaw({ text }); }
   function quick(i) { const m = st.messages[st.messages.length - 1]; const q = m && m.meta && m.meta.quick && m.meta.quick[i]; if (q) sendRaw({ value: q.value, label: q.label }); }
@@ -379,7 +405,7 @@ const MilaCoach = (() => {
         ${meal.items ? `${plateCard(meal.plate)}<div class="small muted mb">${meal.plate ? 'הרכיבים. אפשר להוריד, להוסיף או לתקן:' : 'זה מה שזיהיתי. אפשר להוריד או להוסיף:'}</div><div class="chips mb">${meal.items.map((x, i) => `<button class="chip select on ${meal.plate && (meal.plate.unsure || []).includes(x) ? 'unsure' : ''}" onclick="MilaCoach.itemDel(${i})">${esc(x)}${meal.plate && (meal.plate.unsure || []).includes(x) ? ' ?' : ''} ${icon('x', 12)}</button>`).join('')}</div>
           <div class="input-row co-row"><input id="co-item" class="input" maxlength="40" placeholder="עוד משהו?"><button class="btn soft" onclick="MilaCoach.itemAdd()">${icon('plus', 16)}</button></div>
           <div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.itemsCancel()">ביטול</button><button class="btn primary" onclick="MilaCoach.itemsSave()">רישום</button></div>`
-        : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום הצלחת">${icon('camera', 20)}<input id="co-cam" type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
+        : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום הצלחת" onclick="if (!MilaCoach.camReady()) { event.preventDefault(); MilaCoach.camAsk(); }">${icon('camera', 20)}<input id="co-cam" type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
         ${saved && saved.items.length ? `<div class="small muted mt">ארוחות שמורות</div><div class="chips">${saved.items.map(s => `<button class="chip select" onclick="MilaCoach.savedUse('${s.id}')">${esc(s.name)}</button>`).join('')}</div>` : ''}
       </div>
       ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}${m.hunger ? ' · רעב לפני: ' + ['', 'לא רעבה', 'קצת', 'רעבה', 'רעבה מאוד', 'מורעבת'][m.hunger] : ''}</div></div>${F('hunger_fullness') && typeof MilaLife !== 'undefined' ? `<button class="btn text xs" onclick="MilaLife.feel('${m.id}')">איך הרגשתי</button>` : ''}<button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
@@ -449,7 +475,11 @@ const MilaCoach = (() => {
   function itemAdd() { const v = ((document.getElementById('co-item') || {}).value || '').trim(); if (v) { meal.items.push(v.slice(0, 40)); U().render(); } }
   function itemsCancel() { meal.items = null; meal.plate = null; meal.preview = null; U().render(); }
   async function itemsSave() { try { await post('mealFromItems', { items: meal.items, meal: meal.meal, fromPhoto: true }); meal = { meal: null, input: 'text', items: null }; todayAt = 0; U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
-  function homeCam() { meal = { meal: null, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); setTimeout(() => { const el = document.getElementById('co-cam'); if (el) el.click(); }, 350); }
+  function homeCam() {
+    const go = () => { meal = { meal: null, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); setTimeout(() => { const el = document.getElementById('co-cam'); if (el) el.click(); }, 350); };
+    const ask = () => camReady() ? go() : (App.ui.go('coachMeals'), setTimeout(() => camAsk(), 300));
+    if (!st) { load({ quiet: true }).then(ask); return; } ask();
+  }
 
   /* ---------- הגדרות המאמנת ---------- */
   function screenSettings() {
@@ -612,7 +642,7 @@ const MilaCoach = (() => {
   }
   register();
   const todayData = () => today; const refreshToday = () => { todayAt = 0; };
-  return { todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

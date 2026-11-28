@@ -46,6 +46,13 @@ export const TOOLS = {
     feature: 'nutrition_log',
     describe: 'לרשום ארוחה שהמשתמשת תיארה. args: {meal: breakfast|lunch|dinner|snack|other, description}. בלי הערכת קלוריות.',
     validate(a) { const meal = MEALS[a.meal] ? a.meal : 'other'; const description = str(a.description, 300); return description ? { meal, description } : null; },
+    /* "אחר" רק כשבאמת לא ברור: שתייה → נשנוש; אחרת לפי השעה אצלה */
+    async resolve(env, user, a) {
+      if (a.meal !== 'other') return a;
+      if (/(קפה|נס|תה|שוקו|מיץ|שייק|סודה|קולה)/.test(a.description) && a.description.length < 60) return { ...a, meal: 'snack' };
+      const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: user.timezone, hourCycle: 'h23', hour: 'numeric' }).format(new Date())) % 24;
+      return { ...a, meal: h >= 5 && h < 11 ? 'breakfast' : h >= 11 && h < 16 ? 'lunch' : h >= 16 && h < 22 ? 'dinner' : 'snack' };
+    },
     label: (a) => `לרשום: ${MEALS[a.meal]}`,
     detail: (a) => a.description,
     async run(env, user, a) { const id = uid(); await env.DB.prepare(`insert into meal_logs(id, user_id, local_date, meal, description, input) values (?,?,?,?,?, 'text')`).bind(id, user.id, localDate(user.timezone), a.meal, a.description).run(); return { mealId: id }; },
@@ -183,7 +190,7 @@ export async function propose(env, user, tool, args, messageId) {
 export function view(row) {
   const t = TOOLS[row.tool]; let a = {}; try { a = JSON.parse(row.args || '{}'); } catch { a = {}; }
   let result = null; try { result = row.result ? JSON.parse(row.result) : null; } catch { result = null; }
-  return { id: row.id, tool: row.tool, status: row.status, label: t ? t.label(a) : row.tool, detail: t ? t.detail(a) : '', why: t && t.why ? t.why(a) : '', result, at: row.created_at || null, decidedAt: row.decided_at || null };
+  return { id: row.id, messageId: row.message_id || null, tool: row.tool, status: row.status, label: t ? t.label(a) : row.tool, detail: t ? t.detail(a) : '', why: t && t.why ? t.why(a) : '', result, at: row.created_at || null, decidedAt: row.decided_at || null };
 }
 
 /* אישור או דחייה. אותה בקשה פעמיים = אותה תוצאה (בלי ביצוע כפול). */

@@ -1372,3 +1372,7 @@ button.list-row.card { width: 100%; text-align: start; }
 
 /* מיקוד אוטומטי על כותרת הגיליון (לקוראי מסך), בלי מסגרת שנראית כמו בחירה */
 [data-autofocus]:focus, .sheet-title:focus { outline: none; }
+
+/* המתנה לתשובה: נקודות + משפט קצר שמתעדכן, כדי שיהיה ברור שמשהו קורה */
+.co-wait { display: flex; align-items: center; gap: 10px; }
+.co-wait-t { font-size: 14px; color: var(--ink-2); }
