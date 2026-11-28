@@ -213,7 +213,8 @@ async function finishOnboarding(env, user) {
   await S(env, `update coach_profiles set status = 'active', onboarding_step = 8, updated_at = ? where user_id = ?`, nowISO(), user.id).run();
   const rec = await recommend(env, user, { limit: 1 });
   const top = rec.items[0];
-  const id = await say(env, user.id, top ? `עכשיו צעד ראשון אחד, ל-14 יום. בחרתי אותו בשבילך, והנה למה:` : 'כבר יש לך שלושה אתגרים פעילים, וזה המקסימום. נעבוד עם מה שיש.');
+  const why = top && String(top.reason || '').replace(/[.\s]+$/, '');
+  const id = await say(env, user.id, top ? `עכשיו צעד ראשון אחד, ל-14 יום: "${top.title}".\nלמה דווקא זה: ${why}.\nאם זה לא מתאים לך, לוחצים "לא עכשיו" ואציע משהו אחר.` : 'כבר יש לך שלושה אתגרים פעילים, וזה המקסימום. נעבוד עם מה שיש.');
   if (top) await tools.propose(env, user, 'create_challenge', { libraryId: top.libraryId, days: 14, reason: top.reason }, id);
   await refreshStrategy(env, user);
   return id;
@@ -563,8 +564,39 @@ export const decide = async (env, user, b) => {
     if (row && row.tool === 'end_commitment') await recordDecision(env, user, { kind: 'end', what: `סיום "${a.title || 'אתגר'}"`, why: a.reason || 'בחירה שלה', measure: 'בעוד שבוע: האם הפינוי עזר לאתגרים האחרים', ref: null, reviewDays: 7 });
   }
   if (r.action && r.action.status !== 'proposed') await refreshStrategy(env, user);
+  if (r.action && !r.duplicate) await afterFirstStep(env, user, r.action, String(b.actionId || ''));
   return r;
 };
+/* סוף שיחת ההיכרות: אחרי ההחלטה על הצעד הראשון — מה קורה מעכשיו, או הצעה אחרת אם לא התאים */
+async function afterFirstStep(env, user, action, actionId) {
+  const p = await first(env, `select onboarding_step from coach_profiles where user_id = ?`, user.id);
+  if (!p || p.onboarding_step !== 8) return;
+  const row = await first(env, `select tool, args from coach_actions where id = ?`, actionId);
+  if (!row || row.tool !== 'create_challenge') return;
+  const done = () => S(env, `update coach_profiles set onboarding_step = 9, updated_at = ? where user_id = ?`, nowISO(), user.id).run();
+  const a = safeJson(row.args); const title = a.title || (action && action.label) || 'הצעד הראשון';
+  if (action.status === 'executed') {
+    await done();
+    return say(env, user.id, [
+      `מעולה. "${title}" מחכה לך במסך "היום". ככה זה עובד מעכשיו:`,
+      '• כל יום מסמנת אם זה קרה. גם "לא היום" הוא דיווח טוב: ככה אני לומדת מה עובד לך ומה לא.',
+      '• בבוקר מסך "היום" ישאל איך את מגיעה ליום, ובערב יזכיר מה נשאר לסמן.',
+      '• בסוף כל שבוע תקבלי ב"המסע" סיכום קצר של מה למדנו עלייך.',
+      '• אחרי 14 יום נחליט יחד: ממשיכות, משנות, או מוסיפות צעד שני. עד אז צעד אחד, כדי לא להעמיס.',
+      '• יום קשה, ארוחה בחוץ, או שבא לך לוותר? כותבת לי כאן, בכל שעה.',
+      'ולהיום: מספיק פעם אחת. מתי ביום הכי קל לך להתחיל עם זה?',
+    ].join('\n'));
+  }
+  if (action.status === 'rejected') {
+    const tries = await first(env, `select count(*) as n from coach_actions where user_id = ? and tool = 'create_challenge' and status = 'rejected'`, user.id);
+    const rec = (tries && tries.n >= 3) ? { items: [] } : await recommend(env, user, { limit: 1 }).catch(() => ({ items: [] }));
+    const alt = rec.items[0];
+    if (!alt) { await done(); return say(env, user.id, 'בסדר גמור. אפשר לבחור צעד בעצמך במסך "היום", או לכתוב לי מה כן היה מתאים לך, ונבנה אותו יחד.'); }
+    const why = String(alt.reason || '').replace(/[.\s]+$/, '');
+    const id = await say(env, user.id, `בסדר. אולי זה מתאים יותר: "${alt.title}".\nלמה: ${why}.`);
+    return tools.propose(env, user, 'create_challenge', { libraryId: alt.libraryId, days: 14, reason: alt.reason }, id);
+  }
+}
 
 /* ---------- זיכרון / פרופיל ---------- */
 export async function memoryEdit(env, user, b) {
