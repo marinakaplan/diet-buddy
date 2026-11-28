@@ -581,7 +581,6 @@ const App = (() => {
       </div>
       <div class="greeting"><div><div class="hello">${greet}, ${esc((u.name || '').split(' ')[0])} ${icon(hour >= 17 || hour < 5 ? 'moon' : 'sun', 22)}</div><div class="sub">${fresh ? 'בואי נתחיל.' : todaySubtitle(cards)}</div>${main ? `<div class="stats-line"><span>יום <b>${main.st.dayIndex}</b></span>${bestStreak >= 2 ? `<span><b>${bestStreak}</b> ימים ברצף</span>` : ''}</div>` : ''}</div></div>
       ${typeof MilaCoach !== 'undefined' ? MilaCoach.todaySlot() : ''}
-      ${typeof MilaCoach !== 'undefined' && MilaCoach.homeGoal ? MilaCoach.homeGoal() : ''}
       ${installCard()}
       ${Mila.getState().meta.demo ? `<div class="demo-banner"><span>זו דוגמה עם חברות מומצאות.</span><button class="btn dark sm" onclick="App.exitDemo()">יציאה מהדוגמה</button></div>` : ''}
 
@@ -601,7 +600,12 @@ const App = (() => {
       ${nowCards.length || !lateCards.length ? `<div class="section-title">ההרגלים שלי היום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}</small>` : ''}</div>
       ${nowCards.length ? nowCards.map(todayRow).join('') : emptyState({ mood: 'sleepy', title: 'אין לך הרגל היום', text: 'ההרגלים שבחרת עוד לא התחילו, או שכבר נגמרו.', actions: active.length < Mila.RULES.DAILY_CAP ? `<button class="btn primary" onclick="App.openPick()">בוחרת הרגל</button>` : '' })}` : ''}`}
       ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<div class="btn-row mt"><button class="btn ghost" onclick="App.openPick()">${icon('plus', 20)} עוד הרגל</button><button class="btn ghost" onclick="App.openRoutine()">${icon('dumbbell', 20)} שגרת אימונים</button></div>` : ''}
-      ${typeof MilaCoach !== 'undefined' && MilaCoach.homeFood ? MilaCoach.homeFood() : ''}
+      ${(() => { /* הבית לפי סדר: הודעת המאמנת · ההתחייבות של היום · הצעד הבא · רישום מהיר · התקדמות · חברות */
+        const life = typeof MilaLife !== 'undefined' && typeof MilaCoach !== 'undefined' && MilaCoach.todayData && (MilaCoach.todayData() || {}).life;
+        const food = typeof MilaCoach !== 'undefined' && MilaCoach.homeFood && (!life || life.prefs.metrics.includes('meal')) ? MilaCoach.homeFood() : '';
+        if (!life) return food + (typeof MilaCoach !== 'undefined' && MilaCoach.homeGoal ? MilaCoach.homeGoal() : '');
+        return MilaLife.homeLog() + food + MilaLife.homeProgress(); })()}
+      ${typeof MilaLife !== 'undefined' && !MilaLife.showFriends() ? '' : `
       ${groupInvites().slice(0, 1).map(groupInviteCard).join('')}
       ${sharedWaiting.slice(0, 1).map(sharedInviteCard).join('')}
       ${rankAll.length ? `<div class="card tight my-ranks"><div class="card-title">${rankAll.length === 1 ? 'הקבוצה שלך' : 'הקבוצות שלך'}</div>${rankAll.map(({ c, ri }) => {
@@ -613,6 +617,7 @@ const App = (() => {
 
       ${digest.length ? `<div class="section-title">אצל החברות <small onclick="App.tab('circles')" style="cursor:pointer">הכול</small></div>
         <div class="card tight">${digest.map(e => `<div class="feed-item" onclick="App.go('circle',{id:'${e.circleId}'})">${avatar(e.actor, 36)}<div class="body"><div class="t">${feedText(e)}</div><div class="m">${esc(e.circle.name)} · ${timeAgo(e.createdAt)}</div></div></div>`).join('')}</div>` : ''}
+      `}
       ${!fresh && !Mila.myCircles().length ? `<div class="card pastel-pink clickable tight" onclick="App.inviteFlow({})"><div style="display:flex;align-items:center;gap:12px"><span class="tile pink">${icon('users')}</span><div style="flex:1"><div class="bold">הזמיני חברה שתעזור לך לעמוד בזה</div><div class="small muted">היא רואה את ההתקדמות שלך, ואפשר גם להתחרות.</div></div>${icon('chev', 20)}</div></div>` : ''}
       ${supportCard(true)}
     `;

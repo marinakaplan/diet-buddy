@@ -78,3 +78,65 @@ export function progress(goal, weighIns) {
   const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(lost / total * 100))) : null;
   return { start: goal.start_weight, now, goal: goal.goal_weight, lost, toGo: r1(Math.max(0, now - goal.goal_weight)), pct, lastDate: last ? last.local_date : goal.start_date, weighDay: goal.weigh_day, pace: goal.pace, count: items.length };
 }
+
+/* ---------- מגמת משקל: מדידות גולמיות מול מגמה מחושבת ----------
+   המגמה היא ממוצע נע מעריכי שמתחשב בזמן שעבר בין מדידות (EMA לפי זמן): ככל שעבר יותר זמן, המדידה החדשה מקבלת משקל גדול יותר.
+   τ (ימים) ניתן להגדרה: 7 / 14 / 28. ברירת מחדל 14. אותן מדידות → תמיד אותה מגמה (דטרמיניסטי).
+   כללי פרשנות:
+     • פחות מ-3 מדידות, או פחות מ-14 יום בין הראשונה לאחרונה → לא מפרשות. מציגות רק את המדידות.
+     • הערכה לזמן הגעה ליעד: רק עם 4 מדידות לפחות לאורך 21 יום, כשהמגמה בכיוון היעד ולא מהירה מדי. תמיד "הערכה", אף פעם לא מועד.
+     • שינוי קצר טווח לא מתפרש כשומן שירד או עלה. מדברות על "המגמה", לא על הגוף. */
+export const SMOOTHING = [7, 14, 28];
+export const MIN_POINTS = 3, MIN_SPAN_DAYS = 14, PROJ_POINTS = 4, PROJ_SPAN_DAYS = 21, GAP_DAYS = 21;
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+const r2 = (x) => Math.round(x * 100) / 100;
+const weekStartOf = (d) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - t.getUTCDay()); return t.toISOString().slice(0, 10); };
+export function trend(points, { tau = 14, goal = null, today = null } = {}) {
+  const T = SMOOTHING.includes(Number(tau)) ? Number(tau) : 14;
+  const pts = [...points].filter(p => p && p.local_date && Number(p.value) > 0).sort((a, b) => a.local_date.localeCompare(b.local_date) || String(a.id || '').localeCompare(String(b.id || '')));
+  const series = []; let t = null, prev = null;
+  for (const p of pts) {
+    const v = Number(p.value);
+    if (t == null) t = v; else { const dt = Math.max(1, dayDiff(prev, p.local_date)); t = t + (1 - Math.exp(-dt / T)) * (v - t); }
+    series.push({ id: p.id || null, date: p.local_date, value: r1(v), trend: r1(t), gapBefore: prev ? dayDiff(prev, p.local_date) > GAP_DAYS : false, measured: true });
+    prev = p.local_date;
+  }
+  const n = series.length; const span = n ? dayDiff(series[0].date, series[n - 1].date) : 0;
+  const enough = n >= MIN_POINTS && span >= MIN_SPAN_DAYS;
+  // שיפוע (ק"ג לשבוע) מרגרסיה לינארית על המגמה, ב-6 השבועות האחרונים
+  let slope = null, rawSlope = null;
+  if (enough) {
+    const last = series[n - 1].date; const win = series.filter(s => dayDiff(s.date, last) <= 42);
+    if (win.length >= 3) { const xs = win.map(s => dayDiff(win[0].date, s.date)), ys = win.map(s => s.trend); const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+      const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0); slope = den ? r2(xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / den * 7) : 0;
+      // לבדיקת בטיחות: גם שיפוע המדידות הגולמיות (המגמה המוחלקת מאחרת אחרי ירידה מהירה)
+      const rv = win.map(s => s.value); const mr = rv.reduce((a, b) => a + b, 0) / rv.length; rawSlope = den ? r2(xs.reduce((a, x, i) => a + (x - mx) * (rv[i] - mr), 0) / den * 7) : 0; }
+  }
+  const direction = slope == null ? null : Math.abs(slope) < 0.1 ? 'stable' : slope < 0 ? 'down' : 'up';
+  const fast = slope != null && (slope < -1.5 || rawSlope < -1.5);
+  const now = n ? series[n - 1].trend : null;
+  let projection = null;
+  if (goal && enough && n >= PROJ_POINTS && span >= PROJ_SPAN_DAYS && slope != null && slope <= -0.1 && !fast && now > goal) {
+    const weeks = Math.ceil((now - goal) / -slope);
+    if (weeks <= 104) projection = { weeks, label: 'estimate', basis: `${n} מדידות ב-${span} ימים` };
+  }
+  const stale = today && n ? dayDiff(series[n - 1].date, today) > GAP_DAYS : false;
+  // תצוגה שבועית וחודשית: ממוצע המדידות הגולמיות בתקופה, והמגמה בסוף התקופה
+  const group = (keyOf) => { const m = new Map(); for (const s of series) { const k = keyOf(s.date); const g = m.get(k) || { key: k, values: [], trend: null }; g.values.push(s.value); g.trend = s.trend; m.set(k, g); } return [...m.values()].map(g => ({ key: g.key, raw: r1(g.values.reduce((a, b) => a + b, 0) / g.values.length), n: g.values.length, trend: g.trend })); };
+  return { tau: T, series, n, span, enough, slope, rawSlope, direction, fast, now, projection, stale, weekly: group(weekStartOf), monthly: group(d => d.slice(0, 7)),
+    change: enough ? r1(series[n - 1].trend - series[0].trend) : null };
+}
+/* הסבר במילים — רק מה שהנתונים תומכים בו, בלי "שומן" ובלי תאריך יעד */
+export function trendText(t, { goal = null } = {}) {
+  if (!t || !t.n) return 'עוד אין מדידות.';
+  if (!t.enough) return `יש ${t.n === 1 ? 'מדידה אחת' : `${t.n} מדידות`}. כדי לראות מגמה צריך לפחות ${MIN_POINTS} מדידות לאורך שבועיים, אז בינתיים אני לא מפרשת.`;
+  const lines = [];
+  if (t.direction === 'stable') lines.push(`המגמה יציבה בערך בשבועות האחרונים.`);
+  else if (t.direction === 'down') lines.push(`המגמה יורדת, בערך ${Math.abs(t.slope)} ק״ג בשבוע בשבועות האחרונים.`);
+  else lines.push(`המגמה עולה, בערך ${Math.abs(t.slope)} ק״ג בשבוע בשבועות האחרונים.`);
+  if (t.fast) lines.push('זה מהר יותר מהקצב שקבענו. חשוב לי לשאול אם את אוכלת מספיק ומרגישה טוב.');
+  if (t.projection && goal) lines.push(`אם המגמה תמשיך ככה, הערכה גסה: בעוד כ-${t.projection.weeks} שבועות. זו הערכה לפי ${t.projection.basis}, לא מועד ולא מבחן.`);
+  if (t.stale) lines.push('המדידה האחרונה ישנה, אז המגמה מתארת את מה שהיה אז.');
+  lines.push('כל מדידה בודדת זזה ממים, מלח, מחזור ושינה. המגמה מחליקה את זה, אבל גם היא לא אומרת כמה שומן ירד או עלה.');
+  return lines.join('\n');
+}

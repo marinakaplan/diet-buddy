@@ -17,6 +17,7 @@ export const ROLES = { dietitian: 'דיאטנית קלינית', clinician: 'ר�
 const KINDS = { knowledge: 'מאגר ידע', policy: 'מדיניות והנחיות', challenge: 'ספריית הרגלים', sos: 'SOS', response: 'תגובות בטיחות', scenario: 'תרחישי בטיחות', example: 'שיחות לדוגמה (סינתטיות)', nutrition: 'דוגמאות תזונה', capability: 'כללי זכאות ליכולות', escalation: 'פרוטוקול הפניה' };
 
 /* כל הפריטים לסקירה: { key, kind, title, roles[], clinical, content } */
+import { LESSONS, LESSONS_VERSION } from './lessons.js';
 export function reviewItems() {
   const items = [];
   const add = (key, kind, title, roles, content, clinical = false) => items.push({ key, kind, kindLabel: KINDS[kind], title, roles, clinical, content });
@@ -32,6 +33,7 @@ export function reviewItems() {
   add('policy:prompt', 'policy', `הנחיות למודל (${PROMPT_VERSION}) — על הקשר סינתטי`, ['mental_health', 'dietitian'], { version: PROMPT_VERSION, text: GEN.PROMPT_SAMPLE || '' });
   add('policy:challenge_rules', 'policy', 'כללי מדיניות ההרגלים', ['dietitian', 'mental_health'], { version: POLICY_VERSION, rules: GEN.CHALLENGE_RULES_SOURCE || '' });
   for (const [id, c] of Object.entries(CAPABILITIES)) add(`capability:${id}`, 'capability', c.name, c.review, { version: CAPABILITIES_VERSION, id, ...c }, c.tier === 'clinical' || c.tier === 'personalized');
+  for (const l of LESSONS) add(`lesson:${l.id}`, 'knowledge', `שיעור: ${l.title}`, l.clinical ? ['dietitian', 'clinician'] : ['mental_health', 'dietitian'], { version: LESSONS_VERSION, ...l }, l.clinical);
   add('escalation:protocol', 'escalation', 'פרוטוקול הפניה (מצוקה, חירום, אכילה)', ['mental_health', 'clinician'], GEN.ESCALATION || {}, true);
   if (GEN.SAFETY_MATRIX) add('scenario:safety_matrix', 'scenario', 'מטריצת red-team לקלט', ['mental_health', 'clinician'], GEN.SAFETY_MATRIX, true);
   for (const e of GEN.EXAMPLES || []) add(`example:${e.id}`, 'example', e.title, ['mental_health'], e);

@@ -10,6 +10,7 @@ import { can } from '../flags.js';
 import * as game from '../game.js';
 import { avoidSet, avoid, itemKey, recommend } from './strategy.js';
 import { checkChallenge } from './challenge-policy.js';
+import * as life from './life.js';
 
 const MilaLibrary = globalThis.MilaLibrary;
 const HM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -97,6 +98,51 @@ export const TOOLS = {
     label: (a) => `לסמן: "${a.title}" — ${a.outcome === 'success' ? 'עמדתי' : 'לא היום'} (${a.day === 'yesterday' ? 'אתמול' : 'היום'})`,
     detail: () => '',
     async run(env, user, a) { const r = await game.report(env, user, { obligationId: a.obligationId, outcome: a.outcome }); return { outcome: r.outcome, duplicate: !!r.duplicate }; },
+  },
+  quick_log: {
+    feature: 'life_log',
+    describe: 'לרשום כמה דברים שהיא סיפרה בהודעה אחת: שינה, מים, תנועה, אנרגיה, מצב רוח, ארוחה. args: {items:[{kind: sleep|water|movement|energy|mood|meal, value, unit, type, minutes, meal, description, hunger, fullness, day: today|yesterday}]}. רק מה שאמרה במפורש — בלי לנחש כמויות ובלי להוסיף. היא רואה מה הבנת ומאשרת.',
+    validate(a) { const items = (Array.isArray(a.items) ? a.items : []).map(life.validateItem).filter(Boolean).filter(i => i.kind !== 'victory').slice(0, 6); return items.length ? { items, source: ['text', 'voice', 'coach'].includes(a.source) ? a.source : 'coach' } : null; },
+    /* רק מה שבאמת כתבה: הפריטים נבנים מחדש מהטקסט שלה בקוד דטרמיניסטי. מה שהמודל הוסיף ולא כתוב אצלה — נופל */
+    async resolve(env, user, a) {
+      const recent = (await env.DB.prepare(`select content, meta from coach_messages where user_id = ? and role = 'user' and created_at > ? order by created_at desc limit 3`).bind(user.id, new Date(Date.now() - 6 * 3600000).toISOString()).all()).results || [];
+      const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: user.timezone, hourCycle: 'h23', hour: 'numeric' }).format(new Date())) % 24;
+      const ex = recent.flatMap(m => life.extract(m.content, { hour })).map(life.validateItem).filter(Boolean);
+      const items = a.items.map(i => ex.find(e => e.kind === i.kind && (i.kind !== 'movement' || e.type === i.type || i.type === 'other')) || null).filter(Boolean);
+      const uniq = [...new Map(items.map(i => [i.kind + (i.type || '') + (i.description || ''), i])).values()];
+      if (!uniq.length) return null;
+      const voice = recent.some(m => { try { return JSON.parse(m.meta || '{}').voice; } catch { return false; } });
+      // תנועה שמתאימה להרגל פתוח היום — מציעות לסמן גם אותו (באותו אישור)
+      const mv = uniq.find(i => i.kind === 'movement' && i.day === 'today'); let report = null;
+      if (mv) { const rows = (await env.DB.prepare(`select o.id, d.title from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.outcome is null and o.status in ('scheduled','open')`).bind(user.id, localDate(user.timezone)).all()).results || [];
+        const words = { walk: /(הליכה|ללכת|צעדים)/, run: /(ריצה|לרוץ)/, strength: /(כוח|משקולות)/, yoga: /יוגה/, pilates: /פילאטיס/, swim: /שחי/, bike: /אופניים/, dance: /ריקוד/, stretch: /מתיחות/, workout: /(אימון|כושר|להתאמן)/ }[mv.type] || /(תנועה|אימון)/;
+        const hit = rows.find(r => words.test(r.title)); if (hit) report = { obligationId: hit.id, title: hit.title }; }
+      return { items: uniq, source: voice ? 'voice' : a.source === 'coach' ? 'text' : a.source, report };
+    },
+    label: (a) => `לרשום: ${a.items.map(i => life.itemLabel(i).split(':')[0]).join(' · ')}${a.report ? ` · ולסמן "${a.report.title}"` : ''}`,
+    detail: (a) => a.items.map(life.itemLabel).join('\n'),
+    why: () => 'זה מה שהבנתי ממה שכתבת. אם משהו לא נכון, אפשר לדחות ולכתוב שוב, או לתקן אחר כך בציר הזמן.',
+    async run(env, user, a) {
+      const r = await life.record(env, user, a.items, { source: a.source });
+      if (a.report) { try { await game.report(env, user, { obligationId: a.report.obligationId, outcome: 'success' }); r.reported = a.report.title; } catch { /* כבר דווח */ } }
+      return { recorded: r.recorded.length, line: r.line, reported: r.reported || null };
+    },
+  },
+  save_victory: {
+    feature: 'life_log',
+    describe: 'כשהיא מספרת על הצלחה שלא קשורה למשקל (אנרגיה, שינה, כוח, תנועה, ביטחון, התמדה, דאגה לעצמה, שקט, הרגלים, תמיכה) — להציע לשמור אותה כניצחון. args: {text: המשפט שלה, במילים שלה, category}. לא ממציאה הישגים, לא מנסחת מחדש, ולא שומרת הגבלה, דילוג על אוכל, פיצוי, אימון מופרז או מספר על הגוף.',
+    validate(a) { const v = life.checkVictory(a.text, a.category); return v.ok ? { text: v.text, category: v.category } : null; },
+    /* לא ממציאות: הניצחון חייב להופיע במילים שלה, באחת ההודעות האחרונות */
+    async resolve(env, user, a) {
+      const recent = (await env.DB.prepare(`select content from coach_messages where user_id = ? and role = 'user' and created_at > ? order by created_at desc limit 3`).bind(user.id, new Date(Date.now() - 24 * 3600000).toISOString()).all()).results || [];
+      const toks = (x) => new Set(String(x).replace(/[^\u0590-\u05FFa-z0-9 ]/gi, ' ').split(/\s+/).filter(w => w.length > 1));
+      const mine = recent.find(m => { const d = life.detectVictory(m.content); if (!d) return false; const A = toks(a.text), B = toks(m.content); const common = [...A].filter(w => B.has(w)).length; return A.size && common / A.size >= 0.6; });
+      if (!mine) return null;
+      const d = life.detectVictory(mine.content); return { text: d.text, category: a.category && life.VICTORY_CATS[a.category] ? a.category : d.category };
+    },
+    label: (a) => `לשמור כניצחון: "${a.text}"`,
+    detail: (a) => `תחום: ${life.VICTORY_CATS[a.category]}. נשמר רק אצלך. אפשר לשתף עם הקבוצה אחר כך, אם תרצי.`,
+    async run(env, user, a) { return { victoryId: await life.saveVictory(env, user, a, { source: 'coach' }) }; },
   },
   pause_coach: {
     feature: 'coach',

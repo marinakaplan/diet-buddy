@@ -70,6 +70,7 @@ const MilaCoach = (() => {
     return `<div class="card home-goal" role="region" aria-label="היעד שלי">
       <div class="co-rb" onclick="App.tab('journey')" style="cursor:pointer"><span class="small bold">היעד שלי <span class="tiny muted">· רק אצלך</span></span>${icon('chev', 16)}</div>
       <div class="hg-nums"><span class="hg-now">${esc(String(w.now))}<small> ק״ג</small></span><span class="small muted">יעד ${esc(String(w.goal))} ק״ג</span></div>
+      ${w.trend && w.trend.enough ? `<div class="tiny muted">המגמה (מחושבת): ${w.trend.direction === 'down' ? 'יורדת' : w.trend.direction === 'up' ? 'עולה' : 'יציבה'} · ${esc(String(w.trend.now))} ק״ג${F('life_log') ? ` · <span class="link" onclick="event.stopPropagation();App.ui.go('lifeWeight')">לגרף</span>` : ''}</div>` : ''}
       ${loss ? `<div class="co-bar" role="img" aria-label="התקדמות ${w.pct || 0}%"><i style="width:${w.pct || 0}%"></i></div><div class="tiny muted">${w.lost > 0 ? `ירדת ${esc(String(w.lost))} ק״ג מאז ההתחלה` : 'ההתחלה. מכאן זה נבנה.'}</div>` : '<div class="tiny muted">שמירה על המשקל</div>'}
       ${w.due ? `<div class="hg-weigh"><label class="small" for="co-hw">${icon('clock', 14)} השקילה השבועית מחכה</label><div class="btn-row"><input id="co-hw" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:110px"><button class="btn primary sm" onclick="MilaCoach.homeWeigh()">רישום</button></div></div>` : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(w.weighDayName)} ב-${esc(w.weighTime)}</div>`}
     </div>`;
@@ -245,7 +246,8 @@ const MilaCoach = (() => {
         ? `<div class="co-weigh mt"><label class="small" for="co-w">השקילה השבועית (יום ${esc(g.weighDayName)} ב-${esc(g.weighTime)})</label><div class="btn-row"><input id="co-w" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:120px"><button class="btn primary" onclick="MilaCoach.weighIn()">רישום</button></div></div>`
         : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(g.weighDayName)} ב-${esc(g.weighTime)}. פעם בשבוע מספיק: מסתכלות על המגמה.</div>`}
       ${g.status !== 'paused' && quietNote(g.weighTime) ? `<div class="small co-warn mt">${esc(quietNote(g.weighTime))}</div>` : ''}
-      <div class="btn-row mt"><button class="btn soft xs" onclick="MilaCoach.goalSheet(true)">לשנות יעד, קצב, יום או שעה</button></div>
+      ${w.trend ? `<div class="small mt" style="white-space:pre-line">${esc(w.trend.text.split('\n')[0])}</div>` : ''}
+      <div class="btn-row mt"><button class="btn soft xs" onclick="MilaCoach.goalSheet(true)">לשנות יעד, קצב, יום או שעה</button>${F('life_log') ? `<button class="btn soft xs" onclick="App.ui.go('lifeWeight')">${icon('chart', 14)} מגמה והיסטוריה</button>` : ''}</div>
     </div>`;
   }
   function goalSheet(edit) {
@@ -285,6 +287,7 @@ const MilaCoach = (() => {
       ${goalCard()}
       ${weekBlock()}
       <div class="section-title">השבוע שלי</div>${weeklyBlock()}
+      ${typeof MilaLife !== 'undefined' && F('life_log') ? `<div class="section-title">מה הנתונים שלי אומרים</div>${MilaLife.journeyRows(st)}` : ''}
       <div class="section-title">עוד</div>
       ${row(`App.ui.go('coachStrategy')`, `<span class="tile sm lime">${icon('target', 18)}</span>`, 'האסטרטגיה שלי', st.strategy && st.strategy.version ? `גרסה ${st.strategy.version}` : '')}
       ${row(`App.ui.go('coachKnow')`, `<span class="tile sm mint">${icon('eye', 18)}</span>`, 'מה המאמנת יודעת עליי, ואיך', `מה אמרת, מה עבד, ומה היא רק חושדת · מכירה אותך ב-${pv.coverage}%`)}
@@ -379,7 +382,7 @@ const MilaCoach = (() => {
         : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום הצלחת">${icon('camera', 20)}<input id="co-cam" type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
         ${saved && saved.items.length ? `<div class="small muted mt">ארוחות שמורות</div><div class="chips">${saved.items.map(s => `<button class="chip select" onclick="MilaCoach.savedUse('${s.id}')">${esc(s.name)}</button>`).join('')}</div>` : ''}
       </div>
-      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}</div></div><button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
+      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}${m.hunger ? ' · רעב לפני: ' + ['', 'לא רעבה', 'קצת', 'רעבה', 'רעבה מאוד', 'מורעבת'][m.hunger] : ''}</div></div>${F('hunger_fullness') && typeof MilaLife !== 'undefined' ? `<button class="btn text xs" onclick="MilaLife.feel('${m.id}')">איך הרגשתי</button>` : ''}<button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
       ${days.length ? `<details class="card co-kb"><summary>הימים הקודמים</summary>${days.map(d => `<div class="small bold mt">${esc(fmt(d))}</div>${st.meals.filter(m => m.date === d).map(m => `<div class="small">• ${MEAL[m.meal] || ''}: ${esc(m.text)}</div>`).join('')}`).join('')}</details>` : ''}
       ${F('nutrition_plan') ? `<div class="section-title">תכנון <small class="muted">בדיקה פנימית</small></div><div class="card"><div class="chips">${[['week', 'ארוחות לשבוע'], ['shopping', 'רשימת קניות'], ['pantry', 'מה יש בבית'], ['event', 'אירוע או מסעדה'], ['recipe', 'מתכון']].map(([k, l]) => `<button class="chip select" onclick="MilaCoach.planOpen('${k}')">${l}</button>`).join('')}</div>${planRes ? `<div class="mt small">${planView(planRes)}</div>` : ''}</div>` : ''}
       <div class="tiny muted mt">היומן הוא בשבילך: לראות מתי ואיך את אוכלת. אין כאן קלוריות, אין אוכל "טוב" או "רע", ואף אחת בקבוצה לא רואה אותו.</div>`;
@@ -608,7 +611,8 @@ const MilaCoach = (() => {
     const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  const todayData = () => today; const refreshToday = () => { todayAt = 0; };
+  return { todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

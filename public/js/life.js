@@ -1,0 +1,326 @@
+/* ============================================================
+   מילה — מידע מחובר (life.js)
+   - בבית: רישום מהיר (הקשה אחת או משפט), התקדמות (ניצחונות, מגמה, שיעור לפי מצב), לפי מה שבחרה להציג.
+   - מסכים: ציר הזמן שלי, הניצחונות שלי, מגמת המשקל, קשרים בנתונים שלי.
+   - רעב ושובע על ארוחה (כשהיכולת פתוחה).
+   הכול אופציונלי. אין יעדים, אין "פספסת", ואין ציון. כל פעולה נאכפת בשרת.
+   ============================================================ */
+const MilaLife = (() => {
+  'use strict';
+  const U = () => App.ui;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const F = (k) => !!(Api.features && Api.features[k]);
+  const T = () => (typeof MilaCoach !== 'undefined' && MilaCoach.todayData) ? MilaCoach.todayData() : null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const SRC = { one_tap: 'הקשה', text: 'מטקסט', voice: 'מקול', photo: 'מתמונה', manual: 'ידני', coach: 'מהשיחה', import: 'ייבוא', saved: 'שמורה', photo_ai: 'מתמונה' };
+  const TYPE = { water: ['מים', 'water'], sleep: ['שינה', 'sleep'], movement: ['תנועה', 'walk'], energy: ['אנרגיה', 'sun'], mood: ['מצב רוח', 'smile'], meal: ['ארוחה', 'coffee'], victory: ['ניצחון', 'star'], habit: ['הרגל', 'check'], weight: ['מדידה', 'target'] };
+  const LV5 = { energy: { 1: 'גמורה', 2: 'עייפה', 3: 'בסדר', 4: 'יש כוח', 5: 'מלאת אנרגיה' }, mood: { 1: 'קשה', 2: 'לא משהו', 3: 'בסדר', 4: 'טוב', 5: 'מצוין' } };
+  let draft = null, tl = null, tlFilter = 'all', wins = null, wt = null, wtView = 'weekly', wtTable = false, ins = null, mon = null, busy = false;
+  const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+  async function call(name, body) { return Api.call('coach/' + name, { method: 'POST', body: body || {} }); }
+  function refresh() { if (typeof MilaCoach !== 'undefined' && MilaCoach.refreshToday) MilaCoach.refreshToday(); tl = null; wins = null; ins = null; mon = null; }
+  const timeOf = (iso) => { try { return new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); } catch { return ''; } };
+  const fmt = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? new Date(d + 'T12:00:00Z').toLocaleDateString('he-IL', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : d;
+  const short = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? `${+d.slice(8)}.${+d.slice(5, 7)}` : d;
+
+  /* ---------- בית: רישום מהיר ---------- */
+  function homeLog() {
+    const t = T(); const L = t && t.life; if (!L) return '';
+    const s = L.summary || {}; const m = L.prefs.metrics;
+    const waterN = Object.entries(s.water || {}).map(([u, n]) => `${n} ${u === 'cup' ? (n === 1 ? 'כוס' : 'כוסות') : u === 'bottle' ? (n === 1 ? 'בקבוק' : 'בקבוקים') : 'ליטר'}`).join(' · ');
+    const tile = (k, sub, on, click) => `<button class="ql-btn ${on ? 'on' : ''}" onclick="${click}"><span class="ql-ic">${icon(TYPE[k][1], 20)}</span><span class="ql-t">${TYPE[k][0]}</span><span class="ql-s">${esc(sub || 'לרשום')}</span></button>`;
+    const tiles = m.filter(k => k !== 'meal').map(k => k === 'water' ? tile('water', waterN || '+ כוס', !!waterN, `MilaLife.water()`)
+      : k === 'sleep' ? tile('sleep', s.sleep ? (s.sleep.hours != null ? `${s.sleep.hours} שעות` : { good: 'טובה', ok: 'בסדר', poor: 'לא טובה' }[s.sleep.quality]) : '', !!s.sleep, `MilaLife.sheet('sleep')`)
+      : k === 'energy' ? tile('energy', s.energy ? LV5.energy[s.energy] : '', !!s.energy, `MilaLife.sheet('energy')`)
+      : k === 'mood' ? tile('mood', s.mood ? LV5.mood[s.mood] : '', !!s.mood, `MilaLife.sheet('mood')`)
+      : k === 'movement' ? tile('movement', s.movement && s.movement.count ? (s.movement.minutes ? `${s.movement.minutes} דק׳` : `${s.movement.count} פעמים`) : '', !!(s.movement && s.movement.count), `MilaLife.sheet('movement')`)
+      : k === 'meal' ? tile('meal', (t.meals || []).length ? `${t.meals.length} נרשמו` : '', !!(t.meals || []).length, `App.ui.go('coachMeals')`)
+      : k === 'victory' ? tile('victory', s.victories ? `${s.victories} היום` : '', !!s.victories, `MilaLife.sheet('victory')`) : '').join('');
+    return `<div class="section-title">רישום מהיר <small><span onclick="MilaLife.prefsSheet()" style="cursor:pointer">מה מופיע כאן</span> · <span onclick="App.ui.go('lifeTimeline')" style="cursor:pointer">ציר הזמן</span></small></div>
+      <div class="card ql-card">
+        <div class="ql-grid">${tiles}</div>
+        <div class="input-row co-row mt"><input id="ql-text" class="input" maxlength="400" placeholder="או במשפט: ישנתי 6 שעות, הלכתי חצי שעה…" onkeydown="if(event.key==='Enter')MilaLife.understand()">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaLife.listen()">${icon('mic', 20)}</button>` : ''}<button class="btn soft sm" onclick="MilaLife.understand()">${icon('sparkle', 16)}</button></div>
+        <div class="tiny muted mt">הכול לא חובה. יום בלי רישום הוא פשוט יום.</div>
+      </div>`;
+  }
+  /* ---------- בית: התקדמות ---------- */
+  function homeProgress() {
+    const t = T(); const L = t && t.life; if (!L || !L.prefs.show.progress) return '';
+    const parts = [];
+    parts.push(`<button class="list-row clickable card" onclick="App.ui.go('lifeWins')"><span class="tile sm lime">${icon('star', 18)}</span><div class="body"><div class="t">הניצחונות שלי</div><div class="m">${L.winsWeek ? `${L.winsWeek} השבוע. גם בלי מספרים, זה זז.` : 'דברים טובים שלא קשורים למשקל: כוח, שינה, שקט, ביטחון'}</div></div>${icon('chev', 18)}</button>`);
+    if (L.lesson) parts.push(lessonCard(L.lesson));
+    return `<div class="section-title">ההתקדמות שלי</div>${typeof MilaCoach !== 'undefined' && MilaCoach.homeGoal ? MilaCoach.homeGoal() : ''}${parts.join('')}`;
+  }
+  function lessonCard(l) {
+    return `<details class="card co-kb lesson"><summary><span class="tiny muted">משהו קטן ללמוד · ${esc(l.why === 'busy_today' ? 'כי היום עמוס' : l.why === 'short_sleep' ? 'כי הלילה היה קצר' : l.why === 'miss_after_streak' ? 'כי אתמול לא הסתדר' : l.why === 'victories' ? 'כי רשמת ניצחונות' : l.why === 'no_circle' ? 'על תמיכה' : '')}</span><div class="bold">${esc(l.title)}</div></summary>
+      <div class="small mt">${esc(l.body)}</div>
+      <div class="tiny muted mt">מקור: ${l.sources.map(s => esc(s.name)).join(' · ')}. גרסה ${esc(String(l.version))}. הניסוח עוד לא נבדק בידי אשת מקצוע.</div>
+      <button class="btn soft xs mt" onclick="MilaLife.lessonDone('${esc(l.id)}')">הבנתי</button></details>`;
+  }
+  async function lessonDone(id) { try { await call('lessonSeen', { id }); refresh(); U().render(); } catch (e) { U().fail(e); } }
+
+  /* ---------- הקשה אחת ---------- */
+  async function log(items, extra = {}) {
+    if (busy) return; busy = true;
+    try { const r = await call('lifeLog', { items, rid: rid(), ...extra }); U().closeSheet(true); U().toast((r && r.line) || 'רשמתי.', 'lime'); refresh(); U().render(); }
+    catch (e) { U().fail(e); } finally { busy = false; }
+  }
+  const water = () => log([{ kind: 'water', value: 1, unit: 'cup' }], { source: 'one_tap' });
+  function sheet(kind) {
+    const c = (val, label, fn) => `<button class="chip select" onclick="${fn}(${typeof val === 'string' ? `'${val}'` : val})">${esc(label)}</button>`;
+    if (kind === 'sleep') return U().sheet(`<div class="sheet-title">איך היה הלילה?</div><div class="sheet-sub">שעות, או רק איך הרגיש. מה שנוח.</div>
+      <div class="small muted">כמה שעות, בערך</div><div class="chips">${[4, 5, 6, 6.5, 7, 7.5, 8, 9].map(h => c(h, String(h), 'MilaLife.sleepH')).join('')}</div>
+      <div class="small muted mt">או בלי מספר</div><div class="chips">${[['good', 'ישנתי טוב'], ['ok', 'בסדר'], ['poor', 'לא טוב']].map(([v, l]) => c(v, l, 'MilaLife.sleepQ')).join('')}</div>`);
+    if (kind === 'energy' || kind === 'mood') return U().sheet(`<div class="sheet-title">${kind === 'energy' ? 'כמה כוח יש לך עכשיו?' : 'איך את מרגישה?'}</div>
+      <div class="chips">${[1, 2, 3, 4, 5].map(v => `<button class="chip select" onclick="MilaLife.level('${kind}', ${v})">${esc(LV5[kind][v])}</button>`).join('')}</div>`);
+    if (kind === 'movement') { draft = { type: 'walk', minutes: null }; return U().sheet(moveHtml()); }
+    if (kind === 'victory') {
+      const t = T(); const cats = (t && t.life && t.life.labels.victory) || {};
+      draft = { category: null };
+      return U().sheet(`<div class="sheet-title">ניצחון קטן</div><div class="sheet-sub">משהו שהצלחת או הרגשת, שלא קשור למשקל. במילים שלך. נשמר רק אצלך.</div>
+        <textarea id="lv-t" class="input" maxlength="200" rows="2" placeholder="למשל: עליתי במדרגות בלי להתנשף"></textarea>
+        <div class="small muted mt">תחום (לא חובה)</div><div class="chips" id="lv-c">${Object.entries(cats).map(([k, l]) => `<button class="chip select" data-k="${k}" onclick="MilaLife.cat('${k}')">${esc(l)}</button>`).join('')}</div>
+        <button class="btn primary mt" onclick="MilaLife.winSave()">שמירה</button>`);
+    }
+  }
+  function moveHtml() {
+    const t = T(); const moves = (t && t.life && t.life.labels.moves) || {};
+    return `<div class="sheet-title">תנועה</div><div class="sheet-sub">כל תנועה נחשבת. אין כאן יעד.</div>
+      <div class="chips">${Object.entries(moves).filter(([k]) => k !== 'other').map(([k, l]) => `<button class="chip select ${draft.type === k ? 'on' : ''}" onclick="MilaLife.mv('type','${k}')">${esc(l)}</button>`).join('')}</div>
+      <div class="small muted mt">כמה זמן (לא חובה)</div><div class="chips">${[10, 15, 20, 30, 45, 60].map(m => `<button class="chip select ${draft.minutes === m ? 'on' : ''}" onclick="MilaLife.mv('minutes',${m})">${m} דק׳</button>`).join('')}</div>
+      <button class="btn primary mt" onclick="MilaLife.mvSave()">רישום</button>`;
+  }
+  function mv(k, v) { draft[k] = draft[k] === v && k === 'minutes' ? null : v; U().sheet(moveHtml()); }
+  const mvSave = () => log([{ kind: 'movement', type: draft.type, minutes: draft.minutes }], { source: 'one_tap' });
+  const sleepH = (h) => log([{ kind: 'sleep', value: h }], { source: 'one_tap' });
+  const sleepQ = (q) => log([{ kind: 'sleep', quality: q }], { source: 'one_tap' });
+  const level = (k, v) => log([{ kind: k, value: v }], { source: 'one_tap' });
+  function cat(k) { draft.category = draft.category === k ? null : k; document.querySelectorAll('#lv-c .chip').forEach(b => b.classList.toggle('on', b.dataset.k === draft.category)); }
+  async function winSave() {
+    const text = (document.getElementById('lv-t') || {}).value || ''; if (!text.trim()) return;
+    try { await call('victoryAdd', { text, category: draft.category }); U().closeSheet(true); U().toast('נשמר. זה שלך.', 'lime'); refresh(); U().render(); } catch (e) { U().fail(e); }
+  }
+
+  /* ---------- משפט חופשי: קודם "מה הבנתי", ורק אחרי אישור נרשם ---------- */
+  async function understand(fromVoice) {
+    const el = document.getElementById('ql-text'); const text = el && el.value.trim(); if (!text) return;
+    try {
+      const r = await call('lifeLog', { text, preview: true });
+      if (!r.understood) { U().toast('לא הבנתי מה לרשום. אפשר ללחוץ על אחד הכפתורים, או לנסח אחרת.'); return; }
+      draft = { text, voice: !!fromVoice, items: r.items.map(i => ({ ...i, on: true })), victory: r.victory ? { ...r.victory, on: true } : null };
+      U().sheet(confirmHtml());
+    } catch (e) { U().fail(e); }
+  }
+  function confirmHtml() {
+    return `<div class="sheet-title">זה מה שהבנתי</div><div class="sheet-sub">אפשר להוריד סימון ממה שלא נכון. נרשם רק מה שמסומן.</div>
+      ${draft.items.map((i, n) => `<label class="ql-ok"><input type="checkbox" ${i.on ? 'checked' : ''} onchange="MilaLife.toggle(${n})"> <span>${esc(i.label)}</span></label>`).join('')}
+      ${draft.victory ? `<label class="ql-ok"><input type="checkbox" ${draft.victory.on ? 'checked' : ''} onchange="MilaLife.toggle(-1)"> <span>${esc(draft.victory.label)}</span></label>` : ''}
+      <div class="btn-row mt"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="MilaLife.confirm()">לרשום</button></div>`;
+  }
+  function toggle(n) { if (n < 0) draft.victory.on = !draft.victory.on; else draft.items[n].on = !draft.items[n].on; }
+  async function confirm() {
+    const items = draft.items.filter(i => i.on).map(({ on, label, ...x }) => x);
+    try {
+      if (items.length) await call('lifeLog', { items, source: draft.voice ? 'voice' : 'text', rid: rid() });
+      if (draft.victory && draft.victory.on) await call('victoryAdd', { text: draft.victory.text, category: draft.victory.category });
+      U().closeSheet(true); const el = document.getElementById('ql-text'); if (el) el.value = ''; U().toast('רשמתי.', 'lime'); refresh(); U().render();
+    } catch (e) { U().fail(e); }
+  }
+  function listen() {
+    if (!SR) return; const r = new SR(); r.lang = 'he-IL'; r.interimResults = false;
+    r.onresult = (e) => { const el = document.getElementById('ql-text'); if (el) { el.value = e.results[0][0].transcript; understand(true); } };
+    r.onerror = () => U().toast('לא שמעתי. אפשר לכתוב.'); r.start();
+  }
+  /* ---------- מה מופיע בבית ---------- */
+  function prefsSheet() {
+    const t = T(); const L = t && t.life; if (!L) return;
+    const all = ['water', 'sleep', 'energy', 'mood', 'movement', ...(L.canMeal ? ['meal'] : []), 'victory'];
+    draft = { metrics: [...L.prefs.metrics], show: { ...L.prefs.show } };
+    U().sheet(`<div class="sheet-title">מה מופיע בבית</div><div class="sheet-sub">רק מה שעוזר לך. אפשר לשנות מתי שתרצי.</div>
+      <div class="small muted">רישום מהיר</div><div class="chips" id="pf-m">${all.map(k => `<button class="chip select ${draft.metrics.includes(k) ? 'on' : ''}" data-k="${k}" onclick="MilaLife.pfm('${k}')">${TYPE[k][0]}</button>`).join('')}</div>
+      <label class="ql-ok mt"><input type="checkbox" ${draft.show.progress ? 'checked' : ''} onchange="MilaLife.pfs('progress')"> <span>להציג "ההתקדמות שלי" (ניצחונות${F('weight_goals') ? ' ויעד המשקל' : ''})</span></label>
+      <label class="ql-ok"><input type="checkbox" ${draft.show.lesson ? 'checked' : ''} onchange="MilaLife.pfs('lesson')"> <span>משהו קטן ללמוד, כשזה מתאים למצב</span></label>
+      <label class="ql-ok"><input type="checkbox" ${draft.show.friends ? 'checked' : ''} onchange="MilaLife.pfs('friends')"> <span>מה קורה אצל החברות</span></label>
+      <button class="btn primary mt" onclick="MilaLife.pfSave()">שמירה</button>`);
+  }
+  function pfm(k) { const i = draft.metrics.indexOf(k); if (i >= 0) draft.metrics.splice(i, 1); else if (draft.metrics.length < 6) draft.metrics.push(k); document.querySelectorAll('#pf-m .chip').forEach(b => b.classList.toggle('on', draft.metrics.includes(b.dataset.k))); }
+  function pfs(k) { draft.show[k] = !draft.show[k]; }
+  async function pfSave() { try { await call('homePrefs', draft); U().closeSheet(true); refresh(); U().render(); } catch (e) { U().fail(e); } }
+  const showFriends = () => { const t = T(); return !(t && t.life && t.life.prefs.show.friends === false); };
+
+  /* ---------- ציר הזמן שלי ---------- */
+  function screenTimeline() {
+    if (!tl) { tl = { loading: true }; call('timeline', { days: 30 }).then(r => { tl = r; U().render(); }).catch(e => { tl = { error: e.userMessage || 'לא הצלחנו לטעון' }; U().render(); }); }
+    const top = U().topbar({ title: 'ציר הזמן שלי', subtitle: 'כל מה שרשמת, במקום אחד' });
+    if (tl.loading) return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`;
+    if (tl.error) return `${top}${U().emptyState({ title: esc(tl.error) })}`;
+    const types = [...new Set(tl.items.map(i => i.type))];
+    const items = tl.items.filter(i => tlFilter === 'all' || i.type === tlFilter);
+    const days = [...new Set(items.map(i => i.date))];
+    return `${top}
+      <div class="chips mb">${[['all', 'הכול'], ...types.map(k => [k, (TYPE[k] || [k])[0]])].map(([k, l]) => `<button class="chip select ${tlFilter === k ? 'on' : ''}" onclick="MilaLife.filter('${k}')">${esc(l)}</button>`).join('')}</div>
+      ${items.length ? days.map(d => `<div class="section-title">${esc(fmt(d))}</div><div class="card tight">${items.filter(i => i.date === d).map(rowHtml).join('')}</div>`).join('') : U().emptyState({ mood: 'wink', title: 'עוד אין כאן כלום', text: 'מה שתרשמי, בהקשה או במשפט, יופיע כאן. אין חובה לרשום.' })}
+      <div class="tiny muted mt">כל רשומה מראה מאיפה הגיעה. "מטקסט" או "מקול" אומר שהבנתי את זה ממה שכתבת, ואישרת. אפשר לתקן או למחוק כל דבר. משקל מופיע כאן רק אם הוא פתוח לך ולא הסתרת אותו.</div>`;
+  }
+  function rowHtml(i) {
+    const [, ic] = TYPE[i.type] || ['', 'info'];
+    const lock = i.privacy === 'shared' ? `<span class="tl-b">${icon('users', 12)} שותף</span>` : `<span class="tl-b">${icon('lock', 12)} רק אצלך</span>`;
+    const src = SRC[i.source] ? `<span class="tl-b">${esc(SRC[i.source])}</span>` : '';
+    const feel = i.type === 'meal' && i.data && (i.data.hunger || i.data.fullness) ? `<div class="tiny muted">${i.data.hunger ? `רעב לפני: ${esc(lbl('hunger', i.data.hunger))}` : ''}${i.data.hunger && i.data.fullness ? ' · ' : ''}${i.data.fullness ? `אחרי: ${esc(lbl('fullness', i.data.fullness))}` : ''}</div>` : '';
+    const acts = [i.type === 'meal' && F('hunger_fullness') ? `<button class="btn text xs" onclick="MilaLife.feel('${esc(i.id)}')">איך הרגשתי</button>` : '', i.editable && i.type !== 'meal' && i.type !== 'victory' ? `<button class="icon-btn sm" aria-label="תיקון" onclick="MilaLife.editSheet('${esc(i.ref)}','${esc(i.id)}')">${icon('edit', 16)}</button>` : '', i.deletable ? `<button class="icon-btn sm" aria-label="מחיקה" onclick="MilaLife.del('${esc(i.ref)}','${esc(i.id)}')">${icon('trash', 16)}</button>` : ''].join('');
+    return `<div class="list-row tl-row"><span class="tile sm">${icon(ic, 16)}</span><div class="body"><div class="t">${esc(i.label)}</div>${feel}<div class="m">${timeOf(i.at)} ${src}${lock}</div></div><div class="tl-a">${acts}</div></div>`;
+  }
+  const lbl = (k, v) => { const t = T(); const L = t && t.life && t.life.labels; return (L && L[k] && L[k][v]) || String(v); };
+  function filter(k) { tlFilter = k; U().render(); }
+  function editSheet(ref, id) {
+    const i = tl.items.find(x => x.id === id); if (!i) return;
+    const isLevel = i.type === 'energy' || i.type === 'mood';
+    U().sheet(`<div class="sheet-title">תיקון: ${esc(TYPE[i.type][0])}</div>
+      ${isLevel ? `<div class="chips">${[1, 2, 3, 4, 5].map(v => `<button class="chip select ${i.value === v ? 'on' : ''}" onclick="MilaLife.editSave('${esc(ref)}','${esc(id)}',${v})">${esc(LV5[i.type][v])}</button>`).join('')}</div>`
+      : `<label class="small">${i.type === 'sleep' ? 'שעות' : i.type === 'water' ? 'כמות' : i.type === 'weight' ? 'ק״ג' : 'דקות'}<input id="le-v" class="input" inputmode="decimal" value="${esc(i.value ?? '')}"></label><button class="btn primary mt" onclick="MilaLife.editSave('${esc(ref)}','${esc(id)}')">שמירה</button>`}`);
+  }
+  async function editSave(ref, id, v) {
+    const value = v != null ? v : (document.getElementById('le-v') || {}).value;
+    try { await call('lifeEdit', { ref, id, value }); U().closeSheet(true); refresh(); wt = null; U().render(); } catch (e) { U().fail(e); }
+  }
+  function del(ref, id) {
+    U().confirmSheet({ title: 'למחוק את הרשומה?', sub: 'היא תימחק מכל המקומות: ציר הזמן, הסיכומים והתובנות.', okText: 'למחוק', onOk: async () => { try { await call('lifeEdit', { ref, id, delete: true }); refresh(); wt = null; U().render(); } catch (e) { U().fail(e); } } });
+  }
+
+  /* ---------- רעב ושובע על ארוחה ---------- */
+  function feel(id) {
+    if (!F('hunger_fullness')) return;
+    const t = T(); const L = (t && t.life && t.life.labels) || {};
+    const fromTl = tl && tl.items && tl.items.find(x => x.id === id); const fromSt = typeof MilaCoach !== 'undefined' && MilaCoach.state() && (MilaCoach.state().meals || []).find(x => x.id === id);
+    const d = (fromTl && fromTl.data) || (fromSt ? { hunger: fromSt.hunger, fullness: fromSt.fullness, context: fromSt.context && fromSt.context.why ? fromSt.context : null } : {});
+    draft = { id, hunger: d.hunger || null, fullness: d.fullness || null, why: (d.context && d.context.why) || [], satisfied: (d.context && d.context.satisfied) || null };
+    U().sheet(feelHtml(L));
+  }
+  function feelHtml(L) {
+    const row = (k, opts) => `<div class="chips">${Object.entries(opts).map(([v, l]) => `<button class="chip select ${String(draft[k]) === v ? 'on' : ''}" onclick="MilaLife.fset('${k}',${v})">${esc(l)}</button>`).join('')}</div>`;
+    return `<div class="sheet-title">איך הרגשתי</div><div class="sheet-sub">הכול לא חובה. לאכול בלי רעב זה לגיטימי. זה רק עוזר להבין את הימים שלך.</div>
+      <div class="small muted">לפני: כמה רעבה הייתי</div>${row('hunger', L.hunger || {})}
+      <div class="small muted mt">אחרי: איך הרגשתי</div>${row('fullness', L.fullness || {})}
+      <div class="small muted mt">מה הוביל לארוחה (אפשר כמה)</div><div class="chips">${Object.entries(L.why || {}).map(([k, l]) => `<button class="chip select ${draft.why.includes(k) ? 'on' : ''}" onclick="MilaLife.fwhy('${k}')">${esc(l)}</button>`).join('')}</div>
+      <div class="small muted mt">היה טעים ומספק?</div>${row('satisfied', L.satisfied || {})}
+      <div class="btn-row mt"><button class="btn text sm" onclick="MilaLife.fclear()">לנקות</button><button class="btn primary" onclick="MilaLife.fsave()">שמירה</button></div>`;
+  }
+  const labelsNow = () => { const t = T(); return (t && t.life && t.life.labels) || {}; };
+  function fset(k, v) { draft[k] = draft[k] === v ? null : v; U().sheet(feelHtml(labelsNow())); }
+  function fwhy(k) { const i = draft.why.indexOf(k); if (i >= 0) draft.why.splice(i, 1); else draft.why.push(k); U().sheet(feelHtml(labelsNow())); }
+  function fclear() { draft = { id: draft.id, hunger: null, fullness: null, why: [], satisfied: null }; fsave(); }
+  async function fsave() {
+    try { await call('mealFeel', { id: draft.id, hunger: draft.hunger, fullness: draft.fullness, context: draft.why.length || draft.satisfied ? { why: draft.why, satisfied: draft.satisfied } : null }); U().closeSheet(true); refresh(); if (typeof MilaCoach !== 'undefined') MilaCoach.load({ quiet: true }); U().render(); } catch (e) { U().fail(e); }
+  }
+
+  /* ---------- הניצחונות שלי ---------- */
+  function screenWins() {
+    if (!wins) { wins = { loading: true }; Promise.all([call('victories'), F('circle_plus') && window.Mila ? Promise.resolve(Mila.myCircles()) : Promise.resolve([])]).then(([r, c]) => { wins = { ...r, circles: c }; U().render(); }).catch(e => { wins = { error: e.userMessage || 'לא הצלחנו לטעון' }; U().render(); }); }
+    const top = U().topbar({ title: 'הניצחונות שלי', subtitle: 'דברים טובים שלא קשורים למשקל', end: `<button class="icon-btn" aria-label="ניצחון חדש" onclick="MilaLife.sheet('victory')">${icon('plus', 22)}</button>` });
+    if (wins.loading) return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`;
+    if (wins.error) return `${top}${U().emptyState({ title: esc(wins.error) })}`;
+    const months = [...new Set(wins.items.map(w => w.date.slice(0, 7)))];
+    const byCat = {}; for (const w of wins.items) byCat[w.category] = (byCat[w.category] || 0) + 1;
+    return `${top}
+      ${wins.items.length ? `<div class="chips mb">${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="chip">${esc(wins.categories[k] || k)} · ${n}</span>`).join('')}</div>` : ''}
+      ${wins.items.length ? months.map(m => `<div class="section-title">${esc(new Date(m + '-15').toLocaleDateString('he-IL', { month: 'long', year: 'numeric' }))}</div><div class="card tight">${wins.items.filter(w => w.date.startsWith(m)).map(w => `<div class="list-row"><span class="tile sm lime">${icon('star', 16)}</span><div class="body"><div class="t">${esc(w.text)}</div><div class="m">${esc(w.categoryLabel)} · ${esc(fmt(w.date))}${w.shared ? ` · ${icon('users', 12)} שותף` : ''}</div></div>
+        <div class="tl-a">${F('circle_plus') && (wins.circles || []).length ? `<button class="btn text xs" onclick="MilaLife.share('${w.id}', ${w.shared})">${w.shared ? 'לבטל שיתוף' : 'לשתף'}</button>` : ''}<button class="icon-btn sm" aria-label="מחיקה" onclick="MilaLife.del('life','${w.id}')">${icon('trash', 16)}</button></div></div>`).join('')}</div>`).join('')
+        : U().emptyState({ mood: 'happy', title: 'כאן יהיו הניצחונות שלך', text: 'ישנת טוב? עלית במדרגות בקלות? אמרת "לא" למשהו שלא מתאים לך? גם זה התקדמות.', actions: `<button class="btn primary" onclick="MilaLife.sheet('victory')">ניצחון ראשון</button>` })}
+      <div class="tiny muted mt">ניצחון נשמר במילים שלך, רק אצלך. אפשר לשתף עם קבוצה רק בלחיצה שלך, ולבטל מתי שתרצי. כאן אין דירוג ואין השוואה.</div>`;
+  }
+  function share(id, shared) {
+    if (shared) return call('victoryShare', { id, undo: true }).then(() => { wins = null; U().render(); }).catch(e => U().fail(e));
+    const cs = wins.circles || []; if (cs.length === 1) return doShare(id, cs[0].id);
+    U().sheet(`<div class="sheet-title">לשתף עם איזו קבוצה?</div>${cs.map(c => `<button class="list-row clickable card" onclick="MilaLife.doShare('${id}','${c.id}')"><div class="body"><div class="t">${esc(c.name)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
+  }
+  async function doShare(id, circleId) { try { const r = await call('victoryShare', { id, circleId }); U().closeSheet(true); if (r && r.safety) U().toast(r.safety); else U().toast('שותף. הקבוצה תראה אותו.', 'lime'); wins = null; U().render(); } catch (e) { U().fail(e); } }
+
+  /* ---------- מגמת המשקל ---------- */
+  function screenWeight() {
+    if (!wt) { wt = { loading: true }; call('weightTrend').then(r => { wt = r; U().render(); }).catch(e => { wt = { error: e.userMessage || 'לא הצלחנו לטעון' }; U().render(); }); }
+    const top = U().topbar({ title: 'מגמת המשקל', subtitle: 'רק אצלך' });
+    if (wt.loading) return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`;
+    if (wt.error) return `${top}${U().emptyState({ title: esc(wt.error) })}`;
+    if (!wt.visible) return `${top}${U().emptyState({ mood: 'wink', title: wt.hidden === 'user' ? 'המידע על משקל מוסתר' : 'לא זמין כרגע', text: wt.hidden === 'user' ? 'בחרת להסתיר. שום מספר לא מוצג, לא מוזכר ולא נשלח בתזכורת.' : 'נתמקד בהרגלים ובתחושה.', actions: wt.hidden === 'user' ? `<button class="btn soft" onclick="MilaLife.hide(false)">להציג שוב</button>` : '' })}`;
+    const t = wt.trend;
+    return `${top}
+      <div class="card"><div class="small" style="white-space:pre-line">${esc(wt.text)}</div></div>
+      ${t.n ? `<div class="chips mb">${[['weekly', 'שבועי'], ['monthly', 'חודשי'], ['all', 'כל המדידות']].map(([k, l]) => `<button class="chip select ${wtView === k ? 'on' : ''}" onclick="MilaLife.wtv('${k}')">${l}</button>`).join('')}<button class="chip select ${wtTable ? 'on' : ''}" onclick="MilaLife.wtt()">${icon('chart', 13)} טבלה</button></div>
+      <div class="card">${wtTable ? tableHtml(t) : chartHtml(t)}</div>` : ''}
+      <div class="section-title">המדידות <small onclick="MilaLife.addPast()" style="cursor:pointer">להוסיף מדידה מהעבר</small></div>
+      <div class="card tight">${t.series.length ? [...t.series].reverse().map(s => `<div class="list-row tl-row"><div class="body"><div class="t">${esc(String(s.value))} ק״ג <span class="tiny muted">· מדידה</span></div><div class="m">${esc(fmt(s.date))} · מגמה ${esc(String(s.trend))} (מחושבת)${s.gapBefore ? ' · אחרי הפסקה ארוכה' : ''}</div></div><div class="tl-a"><button class="icon-btn sm" aria-label="תיקון" onclick="MilaLife.wEdit('${s.id}', ${s.value})">${icon('edit', 16)}</button><button class="icon-btn sm" aria-label="מחיקה" onclick="MilaLife.del('weight','${s.id}')">${icon('trash', 16)}</button></div></div>`).join('') : '<div class="small muted" style="padding:12px">עוד אין מדידות.</div>'}</div>
+      <div class="section-title">הגדרות</div>
+      <div class="card"><label class="small">כמה להחליק את המגמה<select class="input" onchange="MilaLife.smooth(this.value)">${wt.options.map(o => `<option value="${o}"${o === wt.smoothing ? ' selected' : ''}>${o} ימים${o === 14 ? ' (מומלץ)' : o === 7 ? ' (מגיבה מהר יותר)' : ' (יציבה יותר)'}</option>`).join('')}</select></label>
+        <div class="tiny muted mt">המגמה היא ממוצע משוקלל לפי הזמן שעבר בין מדידות. היא מחושבת, לא נמדדת. אני לא מפרשת לפני ${wt.rules.minPoints} מדידות לאורך ${wt.rules.minSpanDays} יום, ונותנת הערכה ליעד רק אחרי ${wt.rules.projPoints} מדידות ב-${wt.rules.projSpanDays} יום. הערכה היא לא מועד.</div>
+        <button class="btn soft sm mt" onclick="MilaLife.hide(true)">${icon('eyeOff', 16)} להסתיר את כל המידע על משקל</button></div>`;
+  }
+  function points(t) {
+    if (wtView === 'weekly') return t.weekly.map(w => ({ label: short(w.key), raw: w.raw, trend: w.trend, n: w.n }));
+    if (wtView === 'monthly') return t.monthly.map(m => ({ label: new Date(m.key + '-15').toLocaleDateString('he-IL', { month: 'short', year: '2-digit' }), raw: m.raw, trend: m.trend, n: m.n }));
+    return t.series.map(s => ({ label: short(s.date), raw: s.value, trend: s.trend, n: 1 }));
+  }
+  /* גרף אחד: מדידות כנקודות, מגמה כקו. ציר אחד. תיאור לקורא מסך וטבלה חלופית */
+  function chartHtml(t) {
+    const P = points(t); if (!P.length) return '';
+    const W = 320, H = 170, pl = 42, pr = 14, pt = 12, pb = 24;
+    const vals = P.flatMap(p => [p.raw, p.trend]); let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 2) { lo -= 1; hi += 1; }
+    const x = (i) => P.length === 1 ? (pl + W - pr) / 2 : pl + 10 + i * (W - pl - pr - 10) / (P.length - 1);
+    const y = (v) => pt + (hi - v) * (H - pt - pb) / (hi - lo);
+    const ticks = [lo, (lo + hi) / 2, hi].map(v => Math.round(v * 10) / 10);
+    const line = P.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.trend).toFixed(1)}`).join(' ');
+    const desc = `מגמה מ-${P[0].trend} עד ${P[P.length - 1].trend} ק״ג, ${P.length} נקודות.`;
+    return `<svg class="wt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(desc)}" dir="ltr">
+      ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="wt-grid"/><text x="${pl - 6}" y="${y(v) + 4}" class="wt-ax" text-anchor="end">${v}</text>`).join('')}
+      <path d="${line}" class="wt-trend"/>
+      ${P.map((p, i) => `<g class="wt-pt"><circle cx="${x(i)}" cy="${y(p.raw)}" r="4" class="wt-raw"/><circle cx="${x(i)}" cy="${y(p.raw)}" r="12" fill="transparent"><title>${esc(p.label)}: מדידה ${p.raw}${p.n > 1 ? ` (ממוצע של ${p.n})` : ''} · מגמה ${p.trend}</title></circle></g>`).join('')}
+      <text x="${pl}" y="${H - 6}" class="wt-ax">${esc(P[0].label)}</text><text x="${W - pr}" y="${H - 6}" class="wt-ax" text-anchor="end">${esc(P[P.length - 1].label)}</text>
+    </svg>
+    <div class="wt-legend"><span><i class="lg-raw"></i> מדידה${wtView !== 'all' ? ' (ממוצע בתקופה)' : ''}</span><span><i class="lg-trend"></i> מגמה (מחושבת)</span></div>`;
+  }
+  function tableHtml(t) { return `<table class="wt-table"><thead><tr><th>מתי</th><th>מדידה</th><th>מגמה (מחושבת)</th></tr></thead><tbody>${points(t).map(p => `<tr><td>${esc(p.label)}</td><td>${p.raw}${p.n > 1 ? ` <span class="tiny muted">(${p.n})</span>` : ''}</td><td>${p.trend}</td></tr>`).join('')}</tbody></table>`; }
+  function wtv(k) { wtView = k; U().render(); }
+  function wtt() { wtTable = !wtTable; U().render(); }
+  async function smooth(v) { try { await call('weightPrefs', { smoothing: Number(v) }); wt = null; U().render(); } catch (e) { U().fail(e); } }
+  function hide(on) {
+    const go = async () => { try { await call('weightPrefs', { hide: on }); wt = null; refresh(); if (typeof MilaCoach !== 'undefined') await MilaCoach.load({ quiet: true }); U().render(); } catch (e) { U().fail(e); } };
+    if (!on) return go();
+    U().confirmSheet({ title: 'להסתיר את כל המידע על משקל?', sub: 'היעד והמדידות נשארים שמורים, אבל לא יוצגו, לא יוזכרו בשיחה ולא תגיע תזכורת שקילה. אפשר להחזיר מתי שתרצי.', okText: 'להסתיר', onOk: go });
+  }
+  function wEdit(id, value) { U().sheet(`<div class="sheet-title">תיקון מדידה</div><label class="small">ק״ג<input id="le-v" class="input" inputmode="decimal" value="${esc(value)}"></label><button class="btn primary mt" onclick="MilaLife.editSave('weight','${id}')">שמירה</button>`); }
+  function addPast() {
+    U().sheet(`<div class="sheet-title">מדידה מהעבר</div><div class="sheet-sub">רק אם יש לך מדידה אמיתית. פעם בשבוע לכל היותר.</div>
+      <label class="small">תאריך<input id="wp-d" class="input" type="date" max="${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}"></label><label class="small">ק״ג<input id="wp-v" class="input" inputmode="decimal"></label>
+      <button class="btn primary mt" onclick="MilaLife.addPastSave()">שמירה</button>`);
+  }
+  async function addPastSave() { const v = (id) => (document.getElementById(id) || {}).value; try { await call('weightEntry', { action: 'add', date: v('wp-d'), value: v('wp-v') }); U().closeSheet(true); wt = null; U().render(); } catch (e) { U().fail(e); } }
+
+  /* ---------- קשרים בנתונים שלי + החודש ---------- */
+  function screenInsights() {
+    if (!ins) { ins = { loading: true }; Promise.all([call('insights'), call('monthly')]).then(([a, b]) => { ins = a; mon = b; U().render(); }).catch(e => { ins = { error: e.userMessage || 'לא הצלחנו לטעון' }; U().render(); }); }
+    const top = U().topbar({ title: 'קשרים בנתונים שלי', subtitle: 'מה הנתונים אומרים יחד' });
+    if (ins.loading) return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`;
+    if (ins.error) return `${top}${U().emptyState({ title: esc(ins.error) })}`;
+    return `${top}
+      ${ins.items.length ? ins.items.map(i => `<div class="card ins-card"><div class="tiny ins-k ${i.kind}">${esc(i.kindLabel)}${i.evidence && i.evidence.n ? ` · לפי ${i.evidence.n} ${i.kind === 'observed' || i.kind === 'reported' ? 'רשומות' : 'ימים'}` : ''}${i.confidence === 'medium' ? ' · סבירות בינונית' : ' · עדיין מוקדם'}</div><div class="t">${esc(i.text)}</div><div class="small muted mt">${esc(i.uncertainty)}</div>${i.action ? `<div class="small mt">${icon('sprout', 14)} ${esc(i.action)}</div>` : ''}</div>`).join('')
+        : U().emptyState({ mood: 'wink', title: 'עוד אין מספיק נתונים', text: esc(ins.note || '') })}
+      ${mon && mon.lines.length ? `<div class="section-title">30 הימים האחרונים</div><div class="card">${mon.lines.map(l => `<div class="small">• ${esc(l)}</div>`).join('')}<div class="tiny muted mt">${esc(mon.note)}</div></div>` : ''}
+      <div class="tiny muted mt">כל קשר כאן מחושב מהנתונים שלך, ומסומן לפי סוג: עובדה שנרשמה, מה שסיפרת, קשר אפשרי, מה שאישרת או השערה. קשר אפשרי הוא לא סיבה. אני לא מציגה קשר בלי מספיק ימים, ולא חוזרת על אותו דבר כל שבוע.</div>`;
+  }
+
+  /* ---------- שורות במסך "המסע" ---------- */
+  function journeyRows(st) {
+    if (!F('life_log')) return '';
+    const r = (go, ic, tile, t, m) => `<button class="list-row clickable card" onclick="App.ui.go('${go}')"><span class="tile sm ${tile}">${icon(ic, 18)}</span><div class="body"><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ''}</div>${icon('chev', 18)}</button>`;
+    const w = st && st.weight;
+    return r('lifeWins', 'star', 'lime', 'הניצחונות שלי', 'דברים טובים שלא קשורים למשקל')
+      + r('lifeInsights', 'sparkle', 'mint', 'קשרים בנתונים שלי', 'שינה, אנרגיה, הרגלים ואוכל, יחד')
+      + r('lifeTimeline', 'clock', 'lav', 'ציר הזמן שלי', 'כל מה שרשמת, עם תיקון ומחיקה')
+      + (w && w.goal ? r('lifeWeight', 'chart', 'peach', 'מגמת המשקל', 'מדידות מול מגמה, שבועי וחודשי') : '')
+      + (w && w.hidden === 'user' ? `<button class="list-row clickable card" onclick="MilaLife.hide(false)"><span class="tile sm">${icon('eyeOff', 18)}</span><div class="body"><div class="t">המידע על משקל מוסתר</div><div class="m">להציג שוב</div></div>${icon('chev', 18)}</button>` : '');
+  }
+
+  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; }
+  register();
+  return { homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+    filter, editSheet, editSave, del, feel, fset, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
+})();

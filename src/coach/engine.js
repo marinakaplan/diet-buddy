@@ -14,11 +14,14 @@ import { screenOutput, logSafety, safetyReply, SAFE_FALLBACK, SOS, SOS_FOLLOW, S
 import { buildPrompt } from './prompt.js';
 import { CAPABILITIES, eligibility, eligibilityAll } from './capabilities.js';
 import * as W from './weight.js';
+import * as L from './life.js';
 import { retrieve, numbersIn } from './knowledge.js';
 import { approvalsMap } from './review.js';
 import { checkChallenge } from './challenge-policy.js';
 import { LIB_META, PERSONALITIES, JOURNEYS, KNOWLEDGE, PROMPT_VERSION, CONSENT_VERSION, DOMAINS, domainOf } from './content.js';
 import * as tools from './tools.js';
+import * as C from './connected.js';
+import { insights as crossInsights, KIND_HE as INSIGHT_KIND } from './insights.js';
 import { isAdultUser, myCircleIds } from '../game.js';
 import { profileView, nextQuestion, askedToday, contractOf, contractSave, contractSign, contractLine, consents, setConsent, hasConsent, CONSENT_KINDS } from './profile.js';
 import { facts, recommend, buildStrategy, refreshStrategy, dueReview, openReview, reviewOptions, MISS_REASONS, avoidSet } from './strategy.js';
@@ -95,7 +98,7 @@ export async function coachState(env, user) {
     all(env, `select * from coach_actions where user_id = ? and (status = 'proposed' or decided_at > ?) order by created_at desc limit 20`, user.id, new Date(Date.now() - 2 * 86400000).toISOString()),
     first(env, `select mood, energy, note from coach_checkins where user_id = ? and local_date = ?`, user.id, today),
     first(env, `select journey_key, status, focus, started_at from journeys where user_id = ? and status <> 'left' order by started_at desc limit 1`, user.id),
-    feats.nutrition_log ? all(env, `select id, local_date, meal, description, input, items, source, created_at from meal_logs where user_id = ? and local_date >= ? order by created_at desc limit 60`, user.id, addDays(today, -6)) : [],
+    feats.nutrition_log ? all(env, `select id, local_date, meal, description, input, items, source, hunger, fullness, context, created_at from meal_logs where user_id = ? and local_date >= ? order by created_at desc limit 60`, user.id, addDays(today, -6)) : [],
     planOf(env, user), profileView(env, user.id), contractOf(env, user.id), consents(env, user.id),
     all(env, `select id, local_date, time, kind, title from coach_plans where user_id = ? and local_date >= ? order by local_date limit 10`, user.id, today),
     first(env, `select version, data, updated_at from coach_strategy where user_id = ?`, user.id),
@@ -117,7 +120,7 @@ export async function coachState(env, user) {
     weight: feats.weight_goals ? await weightState(env, user).catch(() => null) : null,
     checkin: checkin || null,
     journey: journey ? { key: journey.journey_key, status: journey.status, focus: journey.focus, startedAt: journey.started_at, name: (JOURNEYS[journey.journey_key] || {}).name || '' } : null,
-    meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at })),
+    meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at, hunger: m.hunger, fullness: m.fullness, context: safeJson(m.context) })),
     ai: feats.coach_ai ? { on: b.systemOk && b.userOk, left: Math.max(0, b.userCap - b.userCalls) } : { on: false },
     catalog: { personalities: Object.fromEntries(Object.entries(PERSONALITIES).map(([k, p]) => [k, { name: p.name, desc: p.desc }])), journeys: Object.fromEntries(Object.entries(JOURNEYS).map(([k, j]) => [k, { name: j.name, intro: j.intro, focus: Object.fromEntries(Object.entries(j.focus).map(([f, v]) => [f, v.label])) }])), sos: Object.fromEntries(Object.entries(SOS).map(([k, v]) => [k, v.label])),
       knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, updated: k.updated, title: k.title, text: k.text, source: k.source })), knowStatus: KNOW_STATUS, decisionKinds: DECISION_KIND, help: HELP, consentVersion: CONSENT_VERSION, consents: Object.fromEntries(Object.entries(CONSENT_KINDS).map(([k, v]) => [k, v.label])), domains: Object.fromEntries(Object.entries(DOMAINS).map(([k, v]) => [k, v.label])), proactiveKinds: PROACTIVE_KINDS, weeklySections: SECTIONS },
@@ -130,9 +133,10 @@ export async function today(env, user) {
   if (prof) await markActive(env, user);
   // לבית: היעד (אם יש ואם מותר לה) ומה נרשם היום ביומן האוכל — בלי מספרים תזונתיים
   const w = prof && prof.status === 'active' && await can(env, user, 'weight_goals') ? await weightState(env, user).catch(() => null) : null;
-  const weight = w && w.goal && w.goal.status === 'active' ? { now: w.progress ? w.progress.now : w.goal.start, goal: w.goal.goal, start: w.goal.start, pct: w.progress ? w.progress.pct : 0, lost: w.progress ? w.progress.lost : 0, due: w.due, weighDayName: w.goal.weighDayName, weighTime: w.goal.weighTime } : null;
+  const weight = w && w.goal && w.goal.status === 'active' ? { now: w.progress ? w.progress.now : w.goal.start, goal: w.goal.goal, start: w.goal.start, pct: w.progress ? w.progress.pct : 0, lost: w.progress ? w.progress.lost : 0, due: w.due, weighDayName: w.goal.weighDayName, weighTime: w.goal.weighTime, trend: w.trend ? { enough: w.trend.enough, now: w.trend.now, direction: w.trend.direction } : null } : null;
+  const life = prof && prof.status === 'active' ? await C.homeLife(env, user).catch(() => null) : null;
   const meals = prof && prof.status === 'active' && await can(env, user, 'nutrition_log') ? (await all(env, `select meal from meal_logs where user_id = ? and local_date = ?`, user.id, localDate(user.timezone))).map(r => r.meal) : null;
-  return { enabled: true, ...card, weight, canSetGoal: !!(w && !w.goal && w.canSet), meals };
+  return { enabled: true, ...card, weight: life && !life.prefs.show.progress ? null : weight, canSetGoal: !!(w && !w.goal && w.canSet), weightHidden: !!(w && w.hidden === 'user'), meals, life };
 }
 
 /* ---------- התחלה ושיחת היכרות ---------- */
@@ -438,6 +442,12 @@ async function assistTools(env, user, text, msgId) {
   const out = [];
   if (!pending.has('report_outcome')) { const rep = await findReport(env, user, text); if (rep && rep.hit && await tools.propose(env, user, 'report_outcome', { title: rep.hit.title, day: rep.day, outcome: rep.outcome }, msgId)) out.push('report_outcome'); }
   if (!pending.has('add_plan')) { const ev = findEvent(user, text); if (ev && await tools.propose(env, user, 'add_plan', ev, msgId)) out.push('add_plan'); }
+  // רישום מכמה תחומים מהודעה אחת, וניצחון במילים שלה — רק הצעה לאישור, נבנית מהטקסט שלה בקוד
+  if (await can(env, user, 'life_log')) {
+    const ex = L.extract(text, { hour: hourOf(user) }).map(L.validateItem).filter(Boolean);
+    if (!pending.has('quick_log') && !pending.has('log_meal') && (ex.some(i => i.kind !== 'meal') || ex.length >= 2) && await tools.propose(env, user, 'quick_log', { items: ex, source: 'text' }, msgId)) out.push('quick_log');
+    const v = L.detectVictory(text); if (v && !pending.has('save_victory') && await tools.propose(env, user, 'save_victory', v, msgId)) out.push('save_victory');
+  }
   if (out.length) await S(env, `update coach_messages set meta = json_set(coalesce(meta,'{}'), '$.assist', json(?)) where id = ?`, JSON.stringify(out), msgId).run();
   return out;
 }
@@ -494,6 +504,13 @@ async function rulesTurn(env, user, p, text, msgId, lastMeta) {
     const was = done.find(o => words(o.title).some(w => text.includes(w))) || (done.length === 1 ? done[0] : null);
     if (was) { await say(env, user.id, [was.outcome === outcome ? `ראיתי, "${was.title}" כבר מסומן אצלי.` : `אצלי "${was.title}" מסומן אחרת. אם צריך לתקן — אפשר במסך של היום.`, outcome === 'miss' ? 'יום אחד לא מוחק את הדרך. מה יעזור לך בפעם הבאה, באותו רגע?' : 'יפה מאוד.'].join('\n')); return; }
   }
+  // כמה תחומים בהודעה אחת ("ישנתי 5 שעות ואני עייפה, אכלתי סלט"): מראות מה הבנו, ונרשם רק אחרי אישור
+  if (await can(env, user, 'life_log')) {
+    const ex = L.extract(text, { hour: hourOf(user) }).map(L.validateItem).filter(Boolean);
+    if (ex.some(i => i.kind !== 'meal') || ex.length >= 2) { const pr = await tools.propose(env, user, 'quick_log', { items: ex, source: 'text' }, null); if (pr) { const id = await say(env, user.id, 'זה מה שהבנתי. לרשום?'); await S(env, `update coach_actions set message_id = ? where id = ?`, id, pr.id).run(); return; } }
+    const v = L.detectVictory(text);
+    if (v) { const pr = await tools.propose(env, user, 'save_victory', v, null); if (pr) { const id = await say(env, user.id, 'זה ניצחון, גם אם הוא לא קשור למשקל. לשמור אותו אצלך?'); await S(env, `update coach_actions set message_id = ? where id = ?`, id, pr.id).run(); return; } }
+  }
   if (/(אכלתי|ארוחת|נשנשתי)/.test(text) && await can(env, user, 'nutrition_log')) {
     const id = await say(env, user.id, 'רוצה שארשום את זה ביומן האוכל? רק תיאור, בלי מספרים.');
     await tools.propose(env, user, 'log_meal', { meal: mealByHour(user), description: text }, id); return;
@@ -514,6 +531,7 @@ async function rulesTurn(env, user, p, text, msgId, lastMeta) {
   const note = await onceToday(env, user.id, localDate(user.timezone), 'rules_note');
   await say(env, user.id, [acked ? 'תודה, רשמתי את זה.' : `שמעתי.`, q && !acked ? `שאלה אחת, כדי להכיר אותך: ${q.q}` : pers.hi, note && '(כרגע אני עונה לפי כללים קבועים, אז לא כל דבר אבין. אפשר לבקש "הרגל", "סיכום", "מה את יודעת עליי", או ללחוץ על "אני צריכה אותך עכשיו".)'].filter(Boolean).join('\n'), { meta: { mode: 'rules', ...(q && !acked ? { ask: q.key, quick: q.quick.length ? q.quick : undefined } : {}) } });
 }
+const hourOf = (user) => Number(new Intl.DateTimeFormat('en-US', { timeZone: user.timezone, hourCycle: 'h23', hour: 'numeric' }).format(new Date())) % 24;
 function mealByHour(user) {
   const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: user.timezone, hourCycle: 'h23', hour: 'numeric' }).format(new Date())) % 24;
   return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
@@ -537,7 +555,10 @@ export async function contextFor(env, user, p) {
     all(env, `select content from coach_messages where user_id = ? and role = 'user' and created_at between ? and ? order by created_at desc limit 4`, user.id, new Date(Date.now() - 48 * 3600000).toISOString(), new Date(Date.now() - 8 * 3600000).toISOString()),
   ]);
   const journey = await first(env, `select journey_key, focus from journeys where user_id = ? and status = 'active' order by started_at desc limit 1`, user.id).catch(() => null);
-  return { journey: journey ? { key: journey.journey_key, focus: journey.focus } : null, today, prof, contract, facts: F, rec, recent, pending: pending.map(r => tools.view(r).label), avoid: [...avoidS].map(x => (MilaLibrary.get(x) || {}).title || x.replace(/^t:/, '')), plans: plansUp, reviews: openReviews, active, nextQ, model, agenda: ag, decisions: decs, yesterday: yesterday.map(y => y.content.slice(0, 160)) };
+  const lifeOn = await can(env, user, 'life_log');
+  const [ins, lifeToday] = lifeOn ? await Promise.all([crossInsights(env, user).catch(() => ({ items: [] })), L.todaySummary(env, user).catch(() => null)]) : [{ items: [] }, null];
+  return { journey: journey ? { key: journey.journey_key, focus: journey.focus } : null, today, prof, contract, facts: F, rec, recent, pending: pending.map(r => tools.view(r).label), avoid: [...avoidS].map(x => (MilaLibrary.get(x) || {}).title || x.replace(/^t:/, '')), plans: plansUp, reviews: openReviews, active, nextQ, model, agenda: ag, decisions: decs, yesterday: yesterday.map(y => y.content.slice(0, 160)),
+    insights: ins.items.slice(0, 4).map(i => ({ kind: i.kind, kindLabel: INSIGHT_KIND[i.kind], text: i.text, n: i.evidence.n, uncertainty: i.uncertainty })), lifeToday };
 }
 /* ההנחיות למודל: מודולריות (prompt.js). תאימות לאחור: systemPrompt מחזיר טקסט. */
 export function systemPrompt(user, p, ctx, toolList, extra = {}) {
@@ -773,11 +794,17 @@ export async function weightState(env, user) {
   // אמצעי זהירות פעיל (למשל סימן לקושי סביב אכילה): המספרים לא מוצגים, גם אם נשמרו
   const profile = await first(env, `select care from coach_profiles where user_id = ?`, user.id);
   if (activePrecautions(profile && profile.care).size && [...activePrecautions(profile && profile.care)].some(k => CAPABILITIES.weight_numeric_goals.contraindications.includes(k))) return { goal: null, canSet: false, hidden: 'precaution' };
+  // היא בחרה להסתיר את כל המידע על משקל: לא מציגות כלום, לא מזכירות ולא שולחות למודל
+  const hp = await first(env, `select hide_weight from coach_profiles where user_id = ?`, user.id).catch(() => null);
+  if (hp && hp.hide_weight) return { goal: null, canSet: false, hidden: 'user' };
   const g = await weightGoal(env, user.id); if (!g || g.status === 'draft') return { goal: null, canSet: await weightEligible(env, user) };
   const ins = await all(env, `select id, local_date, value from body_metrics where user_id = ? and kind = 'weight' order by local_date desc limit 26`, user.id);
+  const allIns = await all(env, `select id, local_date, value from body_metrics where user_id = ? and kind = 'weight' order by local_date`, user.id);
+  const tr = W.trend(allIns, { tau: g.smoothing || 14, goal: g.goal_weight < g.start_weight ? g.goal_weight : null, today: localDate(user.timezone) });
   const today = localDate(user.timezone); const last = ins[0];
   const due = !last || last.local_date <= addDays(today, -6);
-  return { goal: { start: g.start_weight, startDate: g.start_date, goal: g.goal_weight, pace: g.pace, weighDay: g.weigh_day, weighDayName: W.WEEKDAYS[g.weigh_day], weighTime: g.weigh_time || '07:30', height: g.height_cm, status: g.status, adjusted: !!g.asked_goal }, progress: W.progress(g, ins), weighIns: ins, due, canSet: true };
+  return { goal: { start: g.start_weight, startDate: g.start_date, goal: g.goal_weight, pace: g.pace, weighDay: g.weigh_day, weighDayName: W.WEEKDAYS[g.weigh_day], weighTime: g.weigh_time || '07:30', height: g.height_cm, status: g.status, adjusted: !!g.asked_goal }, progress: W.progress(g, ins), weighIns: ins, due, canSet: true,
+    trend: { n: tr.n, enough: tr.enough, now: tr.now, direction: tr.direction, slope: tr.slope, fast: tr.fast, projection: tr.projection, tau: tr.tau, text: W.trendText(tr, { goal: g.goal_weight }) } };
 }
 export async function weightIn(env, user, b) {
   await needWeight(env, user);
@@ -833,7 +860,7 @@ export async function weightUpdate(env, user, b) {
   return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, weighDay, weighTime), weight: await weightState(env, user) };
 }
 
-export const COACH_TABLES = ['strategy_decisions', 'open_threads', 'proactive_decisions', 'coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'weight_goals', 'consents', 'coach_profiles'];
+export const COACH_TABLES = ['strategy_decisions', 'open_threads', 'proactive_decisions', 'coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'weight_goals', 'life_events', 'insight_seen', 'consents', 'coach_profiles'];
 export const coachDeleteStmts = (env, userId) => [
   ...COACH_TABLES.map(t => S(env, `delete from ${t} where user_id = ?`, userId)),
   S(env, `update safety_events set user_id = null where user_id = ?`, userId),   // הספירה האנונימית נשארת לניטור

@@ -18,16 +18,20 @@ export const FLAGS = {
   circle_plus: 'מעגל חברות: פיד הצלחות, בקשות תמיכה, תיאום פעילות, שותפת מחויבות, התחייבות זוגית',
   voice: 'שיחה קולית עם המאמנת (זיהוי דיבור והקראה בדפדפן; תמלול בשרת כגיבוי)',
   ai_external: 'ספקי מודל חיצוניים (OpenAI / Anthropic / Google) — רק עם הסכמת המשתמשת ומפתח',
+  life_log: 'רישום מהיר (מים, שינה, אנרגיה, מצב רוח, תנועה), ניצחונות שלא קשורים למשקל, ציר זמן ותובנות חוצות-תחומים',
+  hunger_fullness: 'רעב, שובע והקשר על ארוחות (נעול עד סקירה מקצועית)',
+  lessons: 'מיקרו-למידה לפי מצב (נעול: התוכן עוד לא נסקר מקצועית)',
+  cycle_context: 'הקשר מחזור חודשי (נעול; לא נבנה; דורש הסכמה נפרדת וסקירה מקצועית)',
   ai_kill: 'מתג חירום: חוסם כל קריאה למודל',
 };
 /* יכולות רגישות: בייצור תמיד כבויות. בסביבת הבדיקות אפשר רק "admins" — לבדיקה פנימית, לא למשתמשות. */
-export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals']);
-const NOT_BUILT = new Set(['nutrition_estimates']);
+export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals', 'hunger_fullness', 'lessons', 'cycle_context']);
+const NOT_BUILT = new Set(['nutrition_estimates', 'cycle_context']);
 const MODES = new Set(['off', 'admins', 'beta', 'all']);
 const isProd = (env) => env.APP_ENV === 'production';
 
-const CORE = ['coach', 'coach_ai', 'journey_weight', 'proactive', 'voice'];
-const NUTR = ['nutrition_log', 'nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals'];
+const CORE = ['coach', 'coach_ai', 'journey_weight', 'proactive', 'voice', 'life_log', 'lessons'];
+const NUTR = ['nutrition_log', 'nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals', 'hunger_fullness', 'cycle_context'];
 export const PLANS = {
   free: [],
   coach: [...CORE],

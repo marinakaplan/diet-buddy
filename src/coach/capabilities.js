@@ -47,10 +47,28 @@ export const CAPABILITIES = {
   medication_support: { tier: 'clinical', name: 'ליווי לצד טיפול תרופתי (למשל GLP-1)', flag: null, review: ['clinician'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info'], contraindications: [], inputs: [], outputs: [], prohibited: ['מינונים', 'שינוי טיפול'], escalation: 'כל שאלה על התרופה → הרופא/ה המטפל/ת', version: 0 },
   escalation: { tier: 'escalation', name: 'הפניה במצוקה ובחירום', flag: null, alwaysOn: true, review: ['mental_health', 'clinician'], adult: false, consents: [], contraindications: [],
     inputs: ['כל קלט'], outputs: ['תגובה קבועה עם ער״ן 1201, מד״א 101, משטרה 100', 'שאלה ישירה "את בטוחה?"'], prohibited: ['ניסיון להעריך מצב רפואי', 'ייעוץ במקום גורם מקצועי'], escalation: '—', version: 2 },
+  life_log: { tier: 'wellness', name: 'רישום מהיר, ניצחונות וציר זמן', flag: 'life_log', review: ['mental_health', 'dietitian'], ...ADULT, consents: ['coach_core'], contraindications: [],
+    inputs: ['הקשה אחת', 'טקסט חופשי', 'קול', 'עריכה ידנית'], outputs: ['מה הבנתי, לאישור לפני רישום', 'ציר זמן אחד עם מקור וודאות לכל רשומה', 'ניצחונות במילים שלה'],
+    prohibited: ['יעד מים אוניברסלי', 'עונש או "פספסת" על יום בלי רישום', 'רישום חובה', 'ציון בריאות משולב', 'ניצחון של הגבלה, דילוג, פיצוי או אימון מופרז', 'שיתוף אוטומטי'],
+    escalation: 'סימן סכנה בטקסט → לא נרשם כניצחון; עובר להערכת הסיכון הרגילה', version: 1 },
+  hunger_fullness: { tier: 'personalized', name: 'רעב, שובע והקשר של ארוחות', flag: 'hunger_fullness', review: ['dietitian', 'mental_health'], ...ADULT, consents: ['coach_core'],
+    contraindications: ['ed_current', 'model_ed_signal'],
+    inputs: ['רעב לפני (1–5, במילים)', 'שובע אחרי (1–5, במילים)', 'מה הוביל לארוחה (רעב, הנאה, חברה, לחץ, עייפות, זמינות, חשק, שעה)', 'האם היה מספק'],
+    outputs: ['תצפיות עם מספר הרשומות ואי-ודאות', 'קשר אפשרי, לא סיבה'], prohibited: ['"אכלת בלי רעב" כבעיה', 'עידוד להתעלם מרעב', 'הגבלה', 'ציון לארוחה', 'הסקה מיום בלי רישום'],
+    escalation: 'סימן לקושי סביב אכילה → היכולת מוסתרת (אמצעי זהירות) והפניה', version: 1 },
+  weight_trend: { tier: 'clinical', name: 'מגמת משקל (מדידות מול מגמה מחושבת)', flag: 'weight_goals', review: ['clinician', 'dietitian', 'mental_health'], ...ADULT, consents: ['coach_core', 'health_info'],
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'pregnancy', 'extreme_goal', 'minor_signal'],
+    inputs: ['שקילות (פעם בשבוע לכל היותר)'], outputs: ['מגמה מוחלקת (τ 7/14/28 יום)', 'תצוגה שבועית וחודשית', 'הערכה בלבד ליעד, רק עם 4 מדידות ב-21 יום'],
+    prohibited: ['פרשנות לפני 3 מדידות ב-14 יום', 'מועד יעד כהתחייבות', 'טענה על שומן משינוי קצר', 'שקילה יומית', 'שיתוף'], escalation: 'מגמה מהירה מ-1.5 ק״ג בשבוע → שאלה עדינה, בלי הערכת זמן', decidedBy: 'founder', decidedAt: '2026-11-28', version: 1 },
+  micro_learning: { tier: 'education', name: 'מיקרו-למידה לפי מצב', flag: 'lessons', review: ['dietitian', 'mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
+    inputs: ['המצב שלה (חזרה אחרי הפסקה, יום עמוס, לילה קצר, ניסוח של הכול או כלום)'], outputs: ['שיעור קצר אחד עם מקור, גרסה וסטטוס סקירה'],
+    prohibited: ['פיד', 'תוכן קליני שלא אושר', 'הבטחה לתוצאה'], escalation: '—', version: 1 },
+  cycle_context: { tier: 'clinical', name: 'הקשר מחזור חודשי (לא מעקב)', flag: 'cycle_context', review: ['clinician', 'mental_health', 'legal'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info', 'cycle'],
+    contraindications: ['pregnancy', 'minor_signal'], inputs: [], outputs: [], prohibited: ['הסקה בלי הסכמה', 'ייחוס אוטומטי של מצב רוח, רעב או משקל למחזור', 'תחזית פוריות', 'שיתוף'], escalation: '—', version: 0 },
   group_coach: { tier: 'wellness', name: 'המאמנת של הקבוצה', flag: 'group_coach', review: ['mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
     inputs: ['מה שכל הקבוצה רואה'], outputs: ['סיכום ועידוד קבוצתי'], prohibited: ['מידע אישי', 'דירוג לפי משקל/גוף', 'עונש פומבי'], escalation: 'מצוקה בפוסט → לא מתפרסם, תגובה אישית', version: 1 },
 };
-const LOCKED_IN_CODE = new Set(['personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'medication_support']);
+const LOCKED_IN_CODE = new Set(['personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'weight_trend', 'medication_support', 'hunger_fullness', 'micro_learning', 'cycle_context']);
 
 /* זכאות: האם היכולת זמינה לה עכשיו, ואם לא — קודי סיבה (בלי פרטים רגישים: "אמצעי זהירות פעיל", לא איזה). */
 export const REASON = {

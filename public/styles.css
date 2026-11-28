@@ -1306,3 +1306,40 @@ button.list-row.card { width: 100%; text-align: start; }
 .pl-aisle { margin-top: 10px; } .pl-item { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: .92rem; }
 .pl-item input { width: 18px; height: 18px; accent-color: #1C1A1F; }
 .pl-idea { padding: 8px 0; border-bottom: 1px dashed var(--line, #E3DBE0); }
+
+/* ---------- מידע מחובר: רישום מהיר, ציר זמן, ניצחונות, מגמת משקל ---------- */
+.ql-card { padding: 14px; }
+.ql-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.ql-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); text-align: start; font: inherit; cursor: pointer; min-height: 72px; border-radius: 12px; }
+.ql-btn.on { border-color: var(--lime-deep); background: var(--lime-soft); }
+.ql-btn:focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
+.ql-ic { color: var(--ink); opacity: .8; }
+.ql-t { font-weight: 600; font-size: 14px; }
+.ql-s { font-size: 12px; color: var(--ink-2); }
+.ql-ok { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.ql-ok input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.tl-row { align-items: center; }
+.tl-row .body { min-width: 0; }
+.tl-a { display: flex; align-items: center; gap: 2px; flex: none; }
+.tl-b { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 6px; margin-inline-start: 6px; border-radius: 8px; background: var(--lav-soft); color: var(--lav-ink); white-space: nowrap; }
+.icon-btn.sm { width: 34px; height: 34px; }
+.ins-card .t { font-weight: 600; margin-top: 4px; }
+.ins-k { display: inline-block; padding: 2px 8px; border-radius: 8px; background: var(--sky-soft); color: var(--sky-ink); }
+.ins-k.association { background: var(--peach-soft); color: var(--peach-ink); }
+.ins-k.hypothesis { background: var(--lav-soft); color: var(--lav-ink); }
+.ins-k.reported, .ins-k.preference { background: var(--mint-soft); color: var(--mint-ink); }
+.lesson summary { cursor: pointer; list-style: none; }
+.link { text-decoration: underline; cursor: pointer; }
+.wt-chart { width: 100%; height: auto; display: block; }
+.wt-grid { stroke: var(--line); stroke-width: 1; }
+.wt-ax { font-size: 10px; fill: var(--ink-2); font-family: var(--font); }
+.wt-trend { fill: none; stroke: var(--lav-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wt-raw { fill: var(--peach-ink); stroke: var(--card); stroke-width: 2; }
+.wt-pt:hover .wt-raw { r: 6; }
+.wt-legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+.wt-legend i { display: inline-block; vertical-align: middle; margin-inline-end: 4px; }
+.lg-raw { width: 8px; height: 8px; border-radius: 50%; background: var(--peach-ink); }
+.lg-trend { width: 16px; height: 2px; background: var(--lav-ink); }
+.wt-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.wt-table th, .wt-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: start; }
+.wt-table th { font-weight: 600; font-size: 12px; color: var(--ink-2); }

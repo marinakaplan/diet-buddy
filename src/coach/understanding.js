@@ -115,6 +115,9 @@ export async function agenda(env, user) {
   for (const t of (await threads(env, user.id)).filter(t => t.kind === 'question' && t.raised_count < 2).slice(0, 1)) out.push({ kind: 'question', ref: t.id, priority: 4, text: `שאלת אותה: "${t.text}" ולא קיבלת תשובה`, why: 'שאלה פתוחה' });
   // 5. השערה לאמת
   const h = await nextHypothesis(env, user); if (h) out.push({ kind: 'hypothesis', ref: h.id, priority: 5, text: `השערה שלא אומתה: "${h.content}"`, why: 'לא לנהוג בזה כעובדה עד שהיא מאשרת' });
+  // 6. קשר חוצה-תחומים חדש (שינה↔אנרגיה, ימים עמוסים↔התמדה...) — כקשר אפשרי או כשאלה, אף פעם לא כסיבה
+  try { const { insights } = await import('./insights.js'); const I = await insights(env, user); const c = I.items.find(i => i.fresh && ['association', 'hypothesis'].includes(i.kind));
+    if (c) out.push({ kind: 'connection', ref: `ins:${c.key}`, priority: 6, text: c.text, why: `${c.kind === 'hypothesis' ? 'השערה, לשאול אותה' : 'קשר אפשרי, לא סיבה'} (${c.evidence.n} ימים/רשומות). ${c.uncertainty}` }); } catch { /* לפני המיגרציה */ }
   return out.sort((a, b) => a.priority - b.priority);
 }
 

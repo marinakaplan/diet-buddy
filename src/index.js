@@ -15,6 +15,7 @@ import * as retention from './coach/retention.js';
 import * as voice from './coach/voice.js';
 import * as review from './coach/review.js';
 import * as lab from './coach/lab.js';
+import * as connected from './coach/connected.js';
 import { redact } from './ai/providers.js';
 import { eligibilityAll, CAPABILITIES, REASON } from './coach/capabilities.js';
 import { complete } from './ai/gateway.js';
@@ -36,6 +37,9 @@ const COACH = {
   contract: coach.contract, consent: coach.consent, strategy: coach.strategy, planAdd: coach.planAdd, planDelete: coach.planDelete,
   journeyStart: coach.journeyStart, journeyLeave: coach.journeyLeave, mealAdd: coach.mealAdd, mealDelete: coach.mealDelete,
   weightIn: coach.weightIn, weightUpdate: coach.weightUpdate,
+  lifeLog: connected.lifeLog, lifeEdit: connected.lifeEdit, timeline: connected.lifeTimeline, victories: connected.victoryList, victoryAdd: connected.victoryAdd, victoryShare: connected.victoryShare,
+  mealFeel: connected.mealFeel, homePrefs: connected.homePrefsSet, weightPrefs: connected.weightPrefs, weightEntry: connected.weightEntry, weightTrend: connected.weightTrend,
+  insights: connected.insightsView, monthly: connected.monthly, lessonSeen: connected.lessonSeen,
   weekly: coach.weeklyReview, circleSummary: coach.circleSummary,
   savedList: nutrition.savedList, savedAdd: nutrition.savedAdd, savedUse: nutrition.savedUse, savedDelete: nutrition.savedDelete,
   mealPhoto: nutrition.mealPhoto, mealFromItems: nutrition.mealFromItems, plan: nutrition.plan, plans: nutrition.plans,

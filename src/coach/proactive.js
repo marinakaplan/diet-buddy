@@ -149,7 +149,7 @@ async function weighReminder(env, user, r, today, now, stmts, out) {
   const { activePrecautions } = await import('./safety.js'); const { CAPABILITIES } = await import('./capabilities.js');
   const pre = activePrecautions(r.care); const prefs = { ...DEFAULT_PREFS, ...safe(r.proactive) };
   const recent = await first(env, `select count(*) as n from body_metrics where user_id = ? and kind = 'weight' and local_date > ?`, r.user_id, addDays(today, -6));
-  const reason = !(await can(env, user, 'weight_goals')) ? 'היכולת לא זמינה'
+  const reason = r.hide_weight ? 'בחרה להסתיר מידע על משקל' : !(await can(env, user, 'weight_goals')) ? 'היכולת לא זמינה'
     : [...pre].some(k => CAPABILITIES.weight_numeric_goals.contraindications.includes(k)) ? 'אמצעי זהירות פעיל'
     : prefs.weigh === false ? 'הסוג הזה כבוי אצלה'
     : r.max_per_day <= 0 ? 'ביקשה בלי פניות'
