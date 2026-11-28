@@ -334,8 +334,8 @@ const App = (() => {
       </div>` : `<div class="w2-main">
         <div class="w2-logo">${liveLogo(76)}</div>
         <div class="w2-brand">מילה.</div>
-        <h1 class="w2-h"><span>כולנו מבטיחות.</span><span>בואי נראה מי <mark>מקיימת</mark>.</span></h1>
-        <p class="w2-sub">מאמנת אישית לתזונה ולאורח חיים, וחברות שמחזיקות איתך.<br>בלי דיאטות. הרגלים שנשארים.</p>
+        <h1 class="w2-h"><span>מאמנת אישית</span><span>לאורח חיים שנכון <mark>לך</mark>.</span></h1>
+        <p class="w2-sub">שינוי הרגלים בתזונה, בתנועה ובשינה.<br>צעד קטן בכל פעם, בתמיכת חברות.</p>
         <div class="w2-rot" aria-hidden="true">${PROMISES.map((t, i) => `<span style="--i:${i}">${t}</span>`).join('')}</div>
       </div>
       ${pendingInviteToken ? `<div class="invited-banner w2-inv">חברה הזמינה אותך לקבוצה שלה. נכנסת עם Google, ומצטרפת.</div>` : ''}`}
@@ -1801,14 +1801,14 @@ const App = (() => {
     try { await I().testPush(); toast('נשלחה. תגיע תוך כמה שניות.', 'lime'); } catch (e) { fail(e); }
     pushTesting = false; const b2 = $('#push-test'); if (b2) { b2.disabled = false; b2.textContent = 'שליחת התראת בדיקה'; }
   }
-  async function shareLink() { const url = location.origin + '/'; try { if (navigator.share) { await navigator.share({ title: 'מילה', text: 'כולנו מבטיחות. בואי נראה מי מקיימת.', url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; } copyText(url); }
+  async function shareLink() { const url = location.origin + '/'; try { if (navigator.share) { await navigator.share({ title: 'מילה', text: 'מילה: מאמנת אישית לאורח חיים שנכון לך, בתמיכת חברות.', url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; } copyText(url); }
   /* תמונת סטורי לשיתוף (וואטסאפ/אינסטגרם) עם הקישור */
   async function shareStory() {
     const url = location.origin + '/';
     try {
       const blob = await (await fetch('/icons/share-story.png')).blob();
       const file = new File([blob], 'mila-story.png', { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `כולנו מבטיחות. בואי נראה מי מקיימת. ${url}` }); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `מילה: מאמנת אישית לאורח חיים שנכון לך, בתמיכת חברות. ${url}` }); return; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mila-story.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('התמונה ירדה. אפשר להעלות לסטורי.');
     } catch (e) { if (!(e && e.name === 'AbortError')) toast('לא הצלחנו לשתף. נסי שוב.'); }
   }
