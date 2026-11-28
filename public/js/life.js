@@ -327,20 +327,76 @@ const MilaLife = (() => {
       <div class="tiny muted mt">כל קשר כאן מחושב מהנתונים שלך, ומסומן לפי סוג: עובדה שנרשמה, מה שסיפרת, קשר אפשרי, מה שאישרת או השערה. קשר אפשרי הוא לא סיבה. אני לא מציגה קשר בלי מספיק ימים, ולא חוזרת על אותו דבר כל שבוע.</div>`;
   }
 
+
+  /* ---------- המלווה לאוכל (המודל לומד איך את אוכלת ומציע צעד אחד) ---------- */
+  let food = null, foodBusy = false;
+  function loadFood(refresh) {
+    if (foodBusy) return; foodBusy = true;
+    call('food', { refresh: !!refresh }).then(r => { food = r; }).catch(e => { food = { error: e.userMessage || 'לא הצלחנו לטעון' }; }).finally(() => { foodBusy = false; U().render({ keepSheet: true }); });
+  }
+  function homeCompanion() {
+    if (!F('nutrition_plan')) return '';
+    if (!food && !foodBusy) loadFood(false);
+    if (!food || !food.available) return '';
+    const s = food.suggestion;
+    const body = s ? (s.due ? `<div class="t">ניסית: ${esc(s.text)}?</div><div class="m">ספרי לי אם זה עזר, ככה אני לומדת מה מתאים לך</div>` : `<div class="t">${esc(s.text)}</div><div class="m">${s.status === 'trying' ? 'את מנסה את זה עכשיו' : 'הצעה אחת, לפי הארוחות שלך'}</div>`)
+      : food.profile ? `<div class="t">מה אני מבינה על האוכל שלך</div><div class="m">${esc((food.profile.summary || '').slice(0, 90))}${(food.profile.summary || '').length > 90 ? '…' : ''}</div>`
+      : `<div class="t">המלווה שלך לאוכל</div><div class="m">${food.need ? `עוד ${Math.max(food.need.meals, 1)} ארוחות רשומות, ואתחיל להכיר איך את אוכלת` : ''}</div>`;
+    return `<button class="list-row clickable card" onclick="App.ui.go('lifeFood')"><span class="tile sm peach">${icon('sparkle', 18)}</span><div class="body">${body}</div>${icon('chev', 18)}</button>`;
+  }
+  function screenFood() {
+    const top = U().topbar({ title: 'המלווה שלך לאוכל', subtitle: 'לומדת איך את אוכלת, ומציעה צעד אחד' });
+    if (!food) { loadFood(false); return `${top}<div class="empty"><div class="muted small">רגע, קוראת את הארוחות שלך…</div></div>`; }
+    if (food.error) return `${top}${U().emptyState({ title: esc(food.error) })}`;
+    if (!food.available) return `${top}${U().emptyState({ mood: 'wink', title: food.reason === 'precaution' ? 'כרגע נתמקד בהרגלים ובתחושה' : 'עוד לא פתוח אצלך', text: food.reason === 'precaution' ? 'לליווי אישי באוכל עדיף להיעזר בדיאטנית או ברופאה. אני כאן לכל השאר.' : '' })}`;
+    const p = food.profile, s = food.suggestion;
+    if (!p) return `${top}${U().emptyState({ mood: 'wink', title: 'עוד מעט אתחיל להכיר', text: `כדי להבין איך את אוכלת, אני צריכה לפחות 5 ארוחות רשומות ב-3 ימים. יש לך ${food.need.have}. מספיק תיאור קצר, בלי מספרים.`, actions: `<button class="btn primary" onclick="App.ui.go('coachMeals')">לרשום ארוחה</button>` })}`;
+    const SL = { breakfast: 'בוקר', lunch: 'צהריים', dinner: 'ערב', snack: 'נשנוש' };
+    return `${top}
+      <div class="card"><div class="small" style="line-height:1.6">${esc(p.summary || '')}</div></div>
+      ${s ? `<div class="section-title">${s.due ? 'איך הלך?' : 'הצעד הבא שלך'}</div><div class="card">
+        <div class="bold">${esc(s.text)}</div><div class="small mt" style="color:var(--ink-2)">${esc(s.why || '')}</div>
+        <div class="tiny muted mt">לפי ${s.based_on} ארוחות שרשמת${s.slotLabel ? ` · ${esc(s.slotLabel)}` : ''}</div>
+        ${s.due || s.status === 'trying' ? `<div class="btn-row mt"><button class="btn primary" onclick="MilaLife.foodAct('helped','${s.id}')">עזר לי</button><button class="btn soft" onclick="MilaLife.foodAct('not_helped','${s.id}')">לא ממש</button></div>`
+          : `<div class="btn-row mt"><button class="btn primary" onclick="MilaLife.foodAct('try','${s.id}')">אנסה</button><button class="btn text" onclick="MilaLife.foodDecline('${s.id}')">לא מתאים לי</button></div>`}</div>` : ''}
+      ${p.question ? `<div class="section-title">שאלה אחת, כדי להכיר אותך</div><div class="card"><div class="bold">${esc(p.question)}</div>
+        <div class="input-row co-row mt"><input id="fd-a" class="input" maxlength="300" placeholder="במילים שלך"><button class="btn soft sm" onclick="MilaLife.foodAnswer()">${icon('send', 16)}</button></div></div>` : ''}
+      ${p.usual.length ? `<div class="section-title">מה את אוכלת בדרך כלל</div><div class="card tight">${p.usual.map(u => `<div class="list-row"><div class="body"><div class="t">${esc(u.text)}</div><div class="m">${SL[u.slot] || ''} · לפי ${u.n} ארוחות</div></div></div>`).join('')}</div>` : ''}
+      ${p.patterns.length ? `<div class="section-title">מה אני רואה</div><div class="card tight">${p.patterns.map(x => `<div class="list-row"><div class="body"><div class="t">${esc(x.text)}</div><div class="m">${x.kind === 'hypothesis' ? 'השערה, עוד לא בטוחה' : `ראיתי ב-${x.n} ארוחות`}</div></div><button class="btn text xs" onclick="MilaLife.foodWrong(this)" data-t="${esc(x.text)}">לא מדויק</button></div>`).join('')}</div>` : ''}
+      ${p.strengths.length ? `<div class="section-title">מה כבר עובד לך</div><div class="card tight">${p.strengths.map(x => `<div class="list-row"><span class="tile sm lime">${icon('check', 16)}</span><div class="body"><div class="t">${esc(x.text)}</div></div></div>`).join('')}</div>` : ''}
+      <div class="tiny muted mt">נכתב בידי המודל מתוך ${p.meals} ארוחות שרשמת ב-${p.days || '?'} ימים. כל משפט כאן נשען על ארוחות אמיתיות שלך, ויום בלי רישום לא נחשב. זו לא המלצה רפואית, והתוכן עוד לא נבדק בידי דיאטנית.</div>
+      <button class="btn text sm mt" onclick="MilaLife.foodRefresh()">${icon('refresh', 16)} לקרוא שוב את הארוחות</button>`;
+  }
+  async function foodAct(action, id, note) {
+    try { const r = await call('foodAct', { action, id, note }); U().closeSheet(true); if (r && r.line) U().toast(r.line, 'lime'); food = null; loadFood(false); } catch (e) { U().fail(e); }
+  }
+  function foodDecline(id) {
+    U().sheet(`<div class="sheet-title">מה לא מתאים?</div><div class="sheet-sub">לא חובה לענות. זה עוזר לי להציע משהו שמתאים לך יותר.</div>
+      <textarea id="fd-n" class="input" rows="2" maxlength="300" placeholder="למשל: אין לי זמן בבוקר"></textarea>
+      <button class="btn primary mt" onclick="MilaLife.foodAct('decline','${id}', (document.getElementById('fd-n')||{}).value)">שמירה</button>`);
+  }
+  async function foodAnswer() {
+    const a = (document.getElementById('fd-a') || {}).value || ''; if (!a.trim()) return;
+    try { const r = await call('foodAct', { action: 'answer', question: food.profile.question, answer: a }); if (r && r.ok === false) U().toast(r.hint); else U().toast('תודה. עכשיו אני מכירה אותך קצת יותר.', 'lime'); food.profile.question = null; U().render(); } catch (e) { U().fail(e); }
+  }
+  async function foodWrong(btn) { const t = btn.dataset.t; try { await call('foodAct', { action: 'not_right', text: t }); food.profile.patterns = food.profile.patterns.filter(x => x.text !== t); U().toast('תודה שתיקנת. לא אחזור על זה.'); U().render(); } catch (e) { U().fail(e); } }
+  function foodRefresh() { food = null; loadFood(true); U().render(); }
+
   /* ---------- שורות במסך "המסע" ---------- */
   function journeyRows(st) {
     if (!F('life_log')) return '';
     const r = (go, ic, tile, t, m) => `<button class="list-row clickable card" onclick="App.ui.go('${go}')"><span class="tile sm ${tile}">${icon(ic, 18)}</span><div class="body"><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ''}</div>${icon('chev', 18)}</button>`;
     const w = st && st.weight;
-    return r('lifeWins', 'star', 'lime', 'הניצחונות שלי', 'דברים טובים שלא קשורים למשקל')
+    return (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
+      + r('lifeWins', 'star', 'lime', 'הניצחונות שלי', 'דברים טובים שלא קשורים למשקל')
       + r('lifeInsights', 'sparkle', 'mint', 'קשרים בנתונים שלי', 'שינה, אנרגיה, הרגלים ואוכל, יחד')
       + r('lifeTimeline', 'clock', 'lav', 'ציר הזמן שלי', 'כל מה שרשמת, עם תיקון ומחיקה')
       + (w && w.goal ? r('lifeWeight', 'chart', 'peach', 'מגמת המשקל', 'מדידות מול מגמה, שבועי וחודשי') : '')
       + (w && w.hidden === 'user' ? `<button class="list-row clickable card" onclick="MilaLife.hide(false)"><span class="tile sm">${icon('eyeOff', 18)}</span><div class="body"><div class="t">המידע על משקל מוסתר</div><div class="m">להציג שוב</div></div>${icon('chev', 18)}</button>` : '');
   }
 
-  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; }
+  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; }
   register();
-  return { sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+  return { homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
     filter, editSheet, editSave, del, feel, fset, fstep, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();

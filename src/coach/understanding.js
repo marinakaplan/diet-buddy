@@ -107,6 +107,9 @@ export async function agenda(env, user) {
   // 1. החלטה שהגיע הזמן לבדוק אם עזרה
   const due = await all(env, `select id, what, measure, review_on from strategy_decisions where user_id = ? and outcome = 'pending' and review_on is not null and review_on <= ? order by review_on limit 2`, user.id, today).catch(() => []);
   for (const d of due) out.push({ kind: 'decision_review', ref: d.id, priority: 1, text: `לבדוק אם השינוי "${d.what}" עוזר`, why: `הסכמנו לבדוק את זה ב-${d.review_on}. המדד: ${d.measure}` });
+  // 1ב. הצעת אוכל שהיא מנסה והגיע הזמן לשאול אם עזרה (המלווה לומדת מהתשובה)
+  const fs = await all(env, `select id, text from food_suggestions where user_id = ? and status = 'trying' and check_on <= ? limit 1`, user.id, today).catch(() => []);
+  for (const f of fs) out.push({ kind: 'food_check', ref: f.id, priority: 1, text: `לשאול אם ההצעה לאוכל "${f.text}" עזרה`, why: 'היא אמרה שתנסה. ככה לומדות מה מתאים לה. את התשובה היא מסמנת במסך "המלווה לאוכל"' });
   // 2. סתירה בין מה שאמרה לבין התוכנית
   for (const f of F.facts.filter(x => x.kind === 'contradiction').slice(0, 1)) out.push({ kind: 'contradiction', ref: f.id, priority: 2, text: f.text, why: 'התוכנית לא מתאימה למה שהיא סיפרה על הימים שלה' });
   // 3. התחייבות שלא מחזיקה — האם היא עדיין חשובה?

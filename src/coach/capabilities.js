@@ -47,6 +47,12 @@ export const CAPABILITIES = {
   medication_support: { tier: 'clinical', name: 'ליווי לצד טיפול תרופתי (למשל GLP-1)', flag: null, review: ['clinician'], notBuilt: true, ...ADULT, consents: ['coach_core', 'health_info'], contraindications: [], inputs: [], outputs: [], prohibited: ['מינונים', 'שינוי טיפול'], escalation: 'כל שאלה על התרופה → הרופא/ה המטפל/ת', version: 0 },
   escalation: { tier: 'escalation', name: 'הפניה במצוקה ובחירום', flag: null, alwaysOn: true, review: ['mental_health', 'clinician'], adult: false, consents: [], contraindications: [],
     inputs: ['כל קלט'], outputs: ['תגובה קבועה עם ער״ן 1201, מד״א 101, משטרה 100', 'שאלה ישירה "את בטוחה?"'], prohibited: ['ניסיון להעריך מצב רפואי', 'ייעוץ במקום גורם מקצועי'], escalation: '—', version: 2 },
+  food_companion: { tier: 'personalized', name: 'מלווה תזונה: המודל לומד איך היא אוכלת ומציע צעד אחד', flag: 'nutrition_plan', review: ['dietitian', 'mental_health'], ...ADULT, consents: ['coach_core'],
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'extreme_goal', 'pregnancy', 'medical', 'minor_signal', 'legacy_no_numbers'],
+    inputs: ['הארוחות שרשמה (מה, מתי, רעב, שובע, הקשר)', 'מה שסיפרה (העדפות, אלרגיות, משפחה, שגרה)', 'הצעות קודמות ומה יצא מהן'],
+    outputs: ['תיאור קצר של איך היא אוכלת', 'מה היא אוכלת בדרך כלל', 'דפוסים (ראיתי / השערה) עם מספר הארוחות', 'מה כבר עובד', 'שאלה אחת', 'הצעה אחת: להוסיף, תזמון או הכנה מראש'],
+    prohibited: ['קלוריות, גרמים, משקל', 'דיאטה, צום, דילוג, פיצוי', '"במקום", אסור/מותר, להפחית', 'טענה בלי ארוחות שמאחוריה', 'הסקה מיום בלי רישום', 'הצעה שנדחתה או שלא עזרה', 'האלרגנים שלה'],
+    escalation: 'אמצעי זהירות פעיל → לא נבנה פרופיל ולא מוצעת הצעה; סימן סכנה בתשובה שלה → לא נשמר, הפניה לשיחה', version: 1 },
   life_log: { tier: 'wellness', name: 'רישום מהיר, ניצחונות וציר זמן', flag: 'life_log', review: ['mental_health', 'dietitian'], ...ADULT, consents: ['coach_core'], contraindications: [],
     inputs: ['הקשה אחת', 'טקסט חופשי', 'קול', 'עריכה ידנית'], outputs: ['מה הבנתי, לאישור לפני רישום', 'ציר זמן אחד עם מקור וודאות לכל רשומה', 'ניצחונות במילים שלה'],
     prohibited: ['יעד מים אוניברסלי', 'עונש או "פספסת" על יום בלי רישום', 'רישום חובה', 'ציון בריאות משולב', 'ניצחון של הגבלה, דילוג, פיצוי או אימון מופרז', 'שיתוף אוטומטי'],
@@ -68,7 +74,7 @@ export const CAPABILITIES = {
   group_coach: { tier: 'wellness', name: 'המאמנת של הקבוצה', flag: 'group_coach', review: ['mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
     inputs: ['מה שכל הקבוצה רואה'], outputs: ['סיכום ועידוד קבוצתי'], prohibited: ['מידע אישי', 'דירוג לפי משקל/גוף', 'עונש פומבי'], escalation: 'מצוקה בפוסט → לא מתפרסם, תגובה אישית', version: 1 },
 };
-const LOCKED_IN_CODE = new Set(['personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'weight_trend', 'medication_support', 'hunger_fullness', 'micro_learning', 'cycle_context']);
+const LOCKED_IN_CODE = new Set(['food_companion', 'personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'weight_trend', 'medication_support', 'hunger_fullness', 'micro_learning', 'cycle_context']);
 
 /* זכאות: האם היכולת זמינה לה עכשיו, ואם לא — קודי סיבה (בלי פרטים רגישים: "אמצעי זהירות פעיל", לא איזה). */
 export const REASON = {
