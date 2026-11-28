@@ -71,9 +71,12 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     await ADM.ok('send', { value: 'w:faster', label: 'מהר יותר' });
     s = await ADM.st(); q = ADM.last(s); assert.match(q.text, /750 גרם בשבוע/);
     assert.ok(!q.meta.quick.some(x => x.value === 'w:faster'), 'אין "מהר יותר" מעבר למקסימום (1% מ-84 = 0.75)');
+    await ADM.ok('send', { text: 'לא מתאים לי' });
+    assert.strictEqual(sql(`select status from weight_goals where user_id = '${ADM.id}'`)[0].status, 'draft', '"לא מתאים לי" לא מפעיל את היעד');
     await ADM.ok('send', { value: 'w:ok', label: 'מתאים לי' });
     s = await ADM.st(); q = ADM.last(s); assert.ok(q.meta.contract); assert.match(q.text, /היעד שלי: 50.5 ק״ג/);
     const g = sql(`select * from weight_goals where user_id = '${ADM.id}'`)[0]; assert.strictEqual(g.status, 'active'); assert.strictEqual(g.asked_goal, 45);
+    assert.notStrictEqual(g.weigh_time, '07:30', 'שעת ברירת המחדל לא בתוך השעות השקטות (22:00–08:00)'); assert.strictEqual(g.weigh_time, '08:00');
     assert.strictEqual(sql(`select count(*) as n from body_metrics where user_id = '${ADM.id}' and kind = 'weight'`)[0].n, 1, 'נקודת ההתחלה נרשמה');
     assert.strictEqual(sql(`select granted from consents where user_id = '${ADM.id}' and kind = 'health_info'`)[0].granted, 1, 'הסכמה למידע בריאותי');
   });
@@ -95,7 +98,8 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const tz = 'Asia/Jerusalem'; const d = new Date(Date.now() - 2 * 60000);
     const hm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(d);
     const dow = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d) + 'T12:00:00Z').getUTCDay();
-    let r = await ADM.ok('weightUpdate', { weighDay: dow, weighTime: '25:99' }); assert.strictEqual(r.weight.goal.weighTime, '07:30', 'שעה לא תקינה לא נשמרת');
+    const before = (await ADM.st()).weight.goal.weighTime;
+    let r = await ADM.ok('weightUpdate', { weighDay: dow, weighTime: '25:99' }); assert.strictEqual(r.weight.goal.weighTime, before, 'שעה לא תקינה לא נשמרת');
     r = await ADM.ok('weightUpdate', { weighDay: dow, weighTime: hm }); assert.strictEqual(r.weight.goal.weighTime, hm); assert.match(r.text, new RegExp('ב-' + hm));
     for (const k of ['proactive']) await flag(k, 'all');
     await ADM.ok('prefs', { quietStart: '03:00', quietEnd: '03:01' });
@@ -108,6 +112,20 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const s = await ADM.st(); assert.ok(s.messages.some(m => m.meta && m.meta.proactive === 'weigh_in' && /יום השקילה השבועית/.test(m.text)));
     x = await run(); assert.ok(!x.data.kinds.weigh_in, 'פעם אחת בלבד');
     await flag('proactive', 'off');
+  });
+  await test('קלט לא תקין: יעד 1000 נדחה, ואי אפשר ליצור יעד שני כשיש פעיל', async () => {
+    assert.strictEqual((await ADM.coach('weightUpdate', { goal: '1000' })).status, 400);
+    assert.strictEqual((await ADM.coach('weightUpdate', { action: 'create', weight: 80, height: 165, goal: 70 })).status, 400);
+  });
+  await test('תזכורת שקילה לא נשלחת למי שביקשה בלי פניות', async () => {
+    const tz = 'Asia/Jerusalem'; const d = new Date(Date.now() - 2 * 60000);
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(d);
+    const dow = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d) + 'T12:00:00Z').getUTCDay();
+    await ADM.ok('weightUpdate', { weighDay: dow, weighTime: hm }); await flag('proactive', 'all');
+    await ADM.ok('prefs', { maxPerDay: 0, quietStart: '03:00', quietEnd: '03:01' });
+    sql(`delete from coach_proactive_log where user_id = '${ADM.id}'`); sql(`update body_metrics set local_date = date(local_date, '-7 day') where user_id = '${ADM.id}'`);
+    const x = await ADM.req('/api/admin/runProactive', { method: 'POST', body: { userId: ADM.id } }); assert.ok(!x.data.kinds.weigh_in, JSON.stringify(x.data));
+    await ADM.ok('prefs', { maxPerDay: 2 }); await flag('proactive', 'off');
   });
   await test('המספרים מוסתרים כשיש אמצעי זהירות (קושי סביב אכילה)', async () => {
     const care = JSON.stringify({ ed_history: { source: 'test', at: new Date().toISOString() } });
@@ -122,7 +140,21 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     const s = await U.st(); assert.notStrictEqual(s.profile.step, 21); assert.ok(U.last(s).meta.contract, 'ישר לחוזה');
     assert.strictEqual((await U.coach('weightUpdate', { action: 'create', weight: 80, height: 165, goal: 70 })).status, 403);
   });
-  await test('מחיקה: היעד וכל השקילות נמחקים', async () => {
+  await test('ביטול הסכמה למידע בריאותי מוחק גם את היעד, הגובה והשקילות', async () => {
+    await ADM.ok('consent', { kind: 'health_info', granted: false });
+    assert.strictEqual(sql(`select count(*) as n from weight_goals where user_id = '${ADM.id}'`)[0].n, 0);
+    assert.strictEqual(sql(`select count(*) as n from body_metrics where user_id = '${ADM.id}'`)[0].n, 0);
+    await ADM.ok('weightUpdate', { action: 'create', weight: 84, height: 165, goal: 75 });
+  });
+  await test('מתחת לטווח הבריא: בלי יעד ובלי שקילות', async () => {
+    await ADM.ok('weightUpdate', { action: 'delete' });
+    const r = await ADM.ok('weightUpdate', { action: 'create', weight: 49, height: 165, goal: 45 });
+    assert.strictEqual(r.ok, false); assert.match(r.text, /נמוך מהטווח הבריא/);
+    assert.strictEqual(sql(`select count(*) as n from weight_goals where user_id = '${ADM.id}' and status = 'active'`)[0].n, 0);
+    await ADM.ok('weightUpdate', { action: 'create', weight: 84, height: 165, goal: 75 });
+  });
+  await test('מחיקה: אפשרית גם בלי הסכמה, והיעד וכל השקילות נמחקים', async () => {
+    sql(`update consents set granted = 0 where user_id = '${ADM.id}' and kind = 'health_info'`);
     await ADM.ok('weightUpdate', { action: 'delete' });
     assert.strictEqual(sql(`select count(*) as n from weight_goals where user_id = '${ADM.id}'`)[0].n, 0);
     assert.strictEqual(sql(`select count(*) as n from body_metrics where user_id = '${ADM.id}' and kind = 'weight'`)[0].n, 0);

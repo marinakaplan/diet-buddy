@@ -1516,7 +1516,8 @@ const App = (() => {
      ============================================================ */
   function openGroupWizard(circleId) { ideasOpen = false; ideasCat = 0; const r = Mila.circleRound(circleId); gwiz = { circleId, title: '', rule: '', icon: 'leaf', startDate: Mila.today(), visibility: 'status' }; go('groupWordNew'); }
   SCREENS.groupWordNew = () => {
-    const c = Mila.getState().circles[gwiz.circleId];
+    const c = gwiz && Mila.getState().circles[gwiz.circleId];
+    if (!c) return `${topbar({ title: 'אתגר משותף' })}${emptyState({ title: 'הקבוצה לא זמינה כרגע', actions: `<button class="btn soft" onclick="App.tab('circles')">לקבוצות</button>` })}`;   // הקבוצה נמחקה או שיצאה ממנה בזמן שהמסך פתוח
     const others = Mila.circleMembers(gwiz.circleId).length - 1;
     const cap = Mila.capCheck(Mila.me().id, Mila.today());
     return `${topbar({ title: 'אתגר משותף', subtitle: c.name })}

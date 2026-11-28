@@ -101,6 +101,15 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     s = await A.st(); const end = A.last(s);
     assert.match(end.text, /מתחילות עכשיו. לא מחר/); assert.ok(!/מתי ביום/.test(end.text)); assert.strictEqual(s.profile.step, 10);
   });
+  await test('אחרי ההיכרות: החלטה על הצעה רגילה לא פותחת שוב את סוף ההיכרות (גם בפרופיל ישן שנשאר בשלב 8)', async () => {
+    sql(`update coach_profiles set onboarding_step = 8 where user_id = '${A.id}'`);
+    const id = 'old-' + stamp;
+    sql(`insert into coach_actions(id, user_id, tool, args, status) values ('${id}', '${A.id}', 'create_challenge', '{"libraryId":"food_cook_home","days":14,"title":"בישול בבית","reason":"x"}', 'proposed')`);
+    const n0 = (await A.st()).messages.length;
+    await A.ok('decide', { actionId: id, accept: false });
+    const s = await A.st(); assert.strictEqual(s.messages.length, n0, 'לא נשלחה הצעה חלופית'); assert.strictEqual(s.profile.step, 8);
+    sql(`update coach_profiles set onboarding_step = 10 where user_id = '${A.id}'`);
+  });
   await test('משתמשת אחרת לא יכולה לאשר הצעה או למחוק זיכרון שלא שלה', async () => {
     await ADM.req('/api/admin/beta', { method: 'POST', body: { userId: B.id, on: true } });
     await B.ok('start', { adult: true, consent: true });

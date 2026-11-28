@@ -298,7 +298,7 @@ async function benchRun(env, b) {
 /* למה יכולת לא זמינה למשתמשת מסוימת — קודי סיבה בלבד ("אמצעי זהירות פעיל"), בלי איזה ובלי תוכן */
 async function capabilityCheck(env, b) {
   const u = await env.DB.prepare(`select * from users where id = ?`).bind(String(b.userId || '')).first(); if (!u) return { error: 'NOT_FOUND' };
-  const profile = await env.DB.prepare(`select care, metrics_cleared_at from coach_profiles where user_id = ?`).bind(u.id).first().catch(() => null);
+  const profile = await env.DB.prepare(`select care, metrics_cleared_at, adult_confirmed_at from coach_profiles where user_id = ?`).bind(u.id).first().catch(() => null);
   const cons = Object.fromEntries(((await env.DB.prepare(`select kind, granted from consents where user_id = ?`).bind(u.id).all().catch(() => ({ results: [] }))).results || []).map(r => [r.kind, !!r.granted]));
   const approvals = Object.fromEntries(Object.entries(await review.approvalsMap(env)).filter(([k]) => k.startsWith('capability:')).map(([k, v]) => [k.slice(11), v]));
   const all = await eligibilityAll(env, u, { profile, consents: cons, approvals });

@@ -233,7 +233,7 @@ const MilaCoach = (() => {
   async function goalSave(edit) {
     const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
     const body = edit ? { goal: v('g-g'), pace: Number(v('g-p')), weighDay: Number(v('g-d')), weighTime: v('g-t') } : { action: 'create', weight: v('g-w'), height: v('g-h'), goal: v('g-g'), pace: Number(v('g-p')), weighDay: Number(v('g-d')), weighTime: v('g-t') };
-    try { const r = await post('weightUpdate', body); U().closeSheet(true); if (r && r.text) U().sheet(`<div class="sheet-title">התוכנית שלך</div><div class="small" style="white-space:pre-line">${esc(r.text)}</div><button class="btn primary mt" onclick="App.closeSheet()">סגור</button>`); else U().render(); } catch (e) { /* הוצג */ }
+    try { const r = await post('weightUpdate', body); U().closeSheet(true); U().render(); if (r && r.text) U().sheet(`<div class="sheet-title">התוכנית שלך</div><div class="small" style="white-space:pre-line">${esc(r.text)}</div><button class="btn primary mt" onclick="App.closeSheet()">סגור</button>`); } catch (e) { /* הוצג */ }
   }
   async function goalAct(action) {
     if (action === 'delete' && !confirm('למחוק את היעד ואת כל השקילות? אי אפשר לשחזר.')) return;

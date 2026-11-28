@@ -151,6 +151,7 @@ async function weighReminder(env, user, r, today, now, stmts, out) {
   const reason = !(await can(env, user, 'weight_goals')) ? 'היכולת לא זמינה'
     : [...pre].some(k => CAPABILITIES.weight_numeric_goals.contraindications.includes(k)) ? 'אמצעי זהירות פעיל'
     : prefs.weigh === false ? 'הסוג הזה כבוי אצלה'
+    : r.max_per_day <= 0 ? 'ביקשה בלי פניות'
     : r.paused_until && r.paused_until > today ? 'בהפסקה'
     : inQuiet(hmNow(r.timezone, now), r.quiet_start, r.quiet_end) ? 'שעות שקטות'
     : recent.n > 0 ? 'כבר נשקלה השבוע' : null;
@@ -165,7 +166,7 @@ async function weighReminder(env, user, r, today, now, stmts, out) {
 }
 export async function runProactive(env, now = new Date(), { onlyUser = null } = {}) {
   const rows = await all(env, `select p.*, u.timezone, u.display_name, u.is_admin, u.adult_from, u.settings, w.status as w_status, w.weigh_day as w_day, w.weigh_time as w_time from coach_profiles p join users u on u.id = p.user_id left join weight_goals w on w.user_id = p.user_id
-    where p.status = 'active' and u.status = 'active' ${onlyUser ? 'and p.user_id = ?' : ''} limit 300`, ...(onlyUser ? [onlyUser] : []));
+    where p.status = 'active' and u.status = 'active' and coalesce(u.email, '') not like 'lab-%@lab.local' ${onlyUser ? 'and p.user_id = ?' : ''} limit 300`, ...(onlyUser ? [onlyUser] : []));
   const out = { checked: rows.length, sent: 0, skipped: 0, kinds: {}, reasons: {} }; const stmts = [];
   for (const r of rows) {
     try {
@@ -187,7 +188,7 @@ export async function runProactive(env, now = new Date(), { onlyUser = null } = 
       if (!cands.length) { await skip({ category: 'none', evidence: [] }, 'אין משהו שיועיל עכשיו — שתיקה'); continue; }
       const c = cands[0]; for (const x of cands.slice(1)) await skip(x, 'נבחרה פנייה חשובה יותר באותה משבצת');
       const nowMin = hmNow(tz, now);
-      const sentToday = [...sent].filter(k => !k.startsWith('slot:') && !['review', 'raise', 'review_check'].includes(k)).length;
+      const sentToday = [...sent].filter(k => !k.startsWith('slot:') && !['review', 'raise', 'review_check', 'weigh_in'].includes(k)).length;   // תזכורת השקילה שבחרה לא תופסת את המקום של פנייה אחרת
       const lastUser = ctx.lastUserAt ? now.getTime() - Date.parse(ctx.lastUserAt) : Infinity;
       const reason = !prefs[CATEGORY[c.category].pref] ? 'הסוג הזה כבוי אצלה'
         : r.paused_until && r.paused_until > today ? 'בהפסקה'

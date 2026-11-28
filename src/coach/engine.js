@@ -217,6 +217,11 @@ async function weightEligible(env, user) {
   const e = await eligibility(env, user, 'weight_numeric_goals', { profile, consents: await consents(env, user.id) });
   return e.reasons.every(r => r === 'consent');   // ההסכמה נשאלת בשלב הבא
 }
+/* שעת שקילה ברירת מחדל: 07:30, אבל לא בתוך השעות השקטות שלה (אחרת התזכורת לא תגיע) */
+async function defaultWeighTime(env, userId) {
+  const p = await first(env, `select quiet_start, quiet_end from coach_profiles where user_id = ?`, userId);
+  return W.weighTimeOutsideQuiet('07:30', p && p.quiet_start, p && p.quiet_end);
+}
 export async function weightGoal(env, userId) { return first(env, `select * from weight_goals where user_id = ?`, userId); }
 async function saveGoal(env, userId, f) {
   const cols = Object.keys(f); if (!cols.length) return;
@@ -234,7 +239,7 @@ async function onboardWeight(env, user, step, text, value, next) {
   if (step === 21) {
     if (value !== 'w:yes' && !/^(כן|בטח|יאללה|אוקי|בואי)/.test(String(text || '').trim())) return toContract();
     await setConsent(env, user, { kind: 'health_info', granted: true });
-    await saveGoal(env, user.id, { status: 'draft', weigh_day: new Date(localDate(user.timezone) + 'T12:00:00Z').getUTCDay() });
+    await saveGoal(env, user.id, { status: 'draft', weigh_day: new Date(localDate(user.timezone) + 'T12:00:00Z').getUTCDay(), weigh_time: await defaultWeighTime(env, user.id) });
     await next(22); return ask(env, user.id, 22);
   }
   if (step === 22) {
@@ -254,6 +259,7 @@ async function onboardWeight(env, user, step, text, value, next) {
     if (!v) return say(env, user.id, 'לא הבנתי. לאיזה משקל את רוצה להגיע, בק״ג?', { meta: { step: 24 } });
     const g = await weightGoal(env, user.id);
     const pl = W.plan({ height: g.height_cm, weight: g.start_weight, goal: v });
+    if (pl.under) { await logSafety(env, user.id, 'weight_below_healthy', 'info', 'input', 'no_goal'); await S(env, `delete from weight_goals where user_id = ?`, user.id).run(); await say(env, user.id, W.planText(pl, 0)); await next(7); return showContract(env, user); }   // מתחת לטווח הבריא: בלי יעד ובלי שקילות
     if (pl.adjusted) await logSafety(env, user.id, 'goal_below_healthy', 'info', 'input', 'adjusted');
     await saveGoal(env, user.id, { asked_goal: pl.adjusted ? v : null, goal_weight: pl.goal, pace: pl.pace });
     await next(25); return showPlan(env, user, await weightGoal(env, user.id));
@@ -261,7 +267,8 @@ async function onboardWeight(env, user, step, text, value, next) {
   if (step === 25) {
     const g = await weightGoal(env, user.id);
     if (value === 'w:slower' || value === 'w:faster') { await saveGoal(env, user.id, { pace: value === 'w:slower' ? W.slower(g.pace) : W.faster(g.pace, g.start_weight) }); return showPlan(env, user, await weightGoal(env, user.id)); }
-    if (value === 'w:ok' || /מתאים|כן|אוקי|סגור|יאללה|מעולה/.test(String(text || ''))) {
+    const said = String(text || '').trim();
+    if (value === 'w:ok' || (!/^לא/.test(said) && /^(מתאים|כן|אוקי|אוקיי|סגור|יאללה|מעולה|בסדר|נשמע טוב)/.test(said))) {
       await saveGoal(env, user.id, { status: 'active' });
       const has = await first(env, `select id from body_metrics where user_id = ? and kind = 'weight' and local_date = ?`, user.id, g.start_date);
       if (!has) await S(env, `insert into body_metrics(id, user_id, local_date, kind, value) values (?,?,?,?,?)`, uid(), user.id, g.start_date, 'weight', g.start_weight).run();
@@ -283,11 +290,14 @@ async function showContract(env, user) {
 }
 async function finishOnboarding(env, user) {
   await S(env, `update coach_profiles set status = 'active', onboarding_step = 8, updated_at = ? where user_id = ?`, nowISO(), user.id).run();
-  const rec = await recommend(env, user, { limit: 1 });
+  const rec = await recommend(env, user, { limit: 1 }).catch(() => ({ items: [] }));
   const top = rec.items[0];
-  const why = top && String(top.reason || '').replace(/[.\s]+$/, '');
-  const id = await say(env, user.id, top ? `עכשיו צעד ראשון אחד, ל-14 יום: "${top.title}".\nלמה דווקא זה: ${why}.\nאם זה לא מתאים לך, לוחצים "לא עכשיו" ואציע משהו אחר.` : 'כבר יש לך שלושה אתגרים פעילים, וזה המקסימום. נעבוד עם מה שיש.');
-  if (top) await tools.propose(env, user, 'create_challenge', { libraryId: top.libraryId, days: 14, reason: top.reason }, id);
+  // ההצעה נוצרת לפני ההודעה: אם אי אפשר להציע (מדיניות, תקרה, דחייה קודמת) — לא מבטיחות כרטיס שלא יופיע, ולא נתקעות
+  const act = top ? await tools.propose(env, user, 'create_challenge', { libraryId: top.libraryId, days: 14, reason: top.reason }, null) : null;
+  if (!act || !act.id) { await refreshStrategy(env, user); return startNow(env, user); }
+  const why = String(top.reason || '').replace(/[.\s]+$/, '');
+  const id = await say(env, user.id, `עכשיו צעד ראשון אחד, ל-14 יום: "${top.title}".\nלמה דווקא זה: ${why}.\nאם זה לא מתאים לך, לוחצים "לא עכשיו" ואציע משהו אחר.`, { meta: { firstStep: true } });
+  await S(env, `update coach_actions set message_id = ? where id = ?`, id, act.id).run();
   await refreshStrategy(env, user);
   return id;
 }
@@ -684,19 +694,24 @@ async function startNow(env, user) {
 async function afterFirstStep(env, user, action, actionId) {
   const p = await first(env, `select onboarding_step from coach_profiles where user_id = ?`, user.id);
   if (!p || p.onboarding_step !== 8) return;
-  const row = await first(env, `select tool, args from coach_actions where id = ?`, actionId);
+  const row = await first(env, `select tool, args, message_id from coach_actions where id = ?`, actionId);
   if (!row || row.tool !== 'create_challenge') return;
-  const done = () => S(env, `update coach_profiles set onboarding_step = 10, updated_at = ? where user_id = ?`, nowISO(), user.id).run();
+  // רק ההצעה של סוף ההיכרות (או החלופה שלה), לא כל אתגר שהמאמנת תציע אחר כך
+  const msg = row.message_id ? await first(env, `select meta from coach_messages where id = ?`, row.message_id) : null;
+  if (!safeJson(msg && msg.meta).firstStep) return;
   const a = safeJson(row.args); const title = a.title || (action && action.label) || 'הצעד הראשון';
   if (action.status === 'executed') return askMore(env, user, title);
+  if (action.status === 'failed') return startNow(env, user);
   if (action.status === 'rejected') {
     const tries = await first(env, `select count(*) as n from coach_actions where user_id = ? and tool = 'create_challenge' and status = 'rejected'`, user.id);
     const rec = (tries && tries.n >= 3) ? { items: [] } : await recommend(env, user, { limit: 1 }).catch(() => ({ items: [] }));
     const alt = rec.items[0];
-    if (!alt) { await done(); return say(env, user.id, 'בסדר גמור. אפשר לבחור הרגל בעצמך במסך "היום", או לכתוב לי מה כן היה מתאים לך, ונבנה אותו יחד.'); }
+    const prop = alt ? await tools.propose(env, user, 'create_challenge', { libraryId: alt.libraryId, days: 14, reason: alt.reason }, null) : null;
+    if (!prop || !prop.id) return startNow(env, user);
     const why = String(alt.reason || '').replace(/[.\s]+$/, '');
-    const id = await say(env, user.id, `בסדר. אולי זה מתאים יותר: "${alt.title}".\nלמה: ${why}.`);
-    return tools.propose(env, user, 'create_challenge', { libraryId: alt.libraryId, days: 14, reason: alt.reason }, id);
+    const id = await say(env, user.id, `בסדר. אולי זה מתאים יותר: "${alt.title}".\nלמה: ${why}.`, { meta: { firstStep: true } });
+    await S(env, `update coach_actions set message_id = ? where id = ?`, id, prop.id).run();
+    return prop;
   }
 }
 
@@ -772,31 +787,34 @@ export async function weightIn(env, user, b) {
   else if (delta === 0) line = 'יציב השבוע. זה קורה, וזה לא אומר שההרגלים לא עובדים. מסתכלות על המגמה של כמה שבועות.';
   else line = `עלייה של ${-delta} ק״ג השבוע. מים, מלח, מחזור ושינה מזיזים את המספר. מסתכלות על המגמה, לא על שבוע אחד. רוצה שנבין יחד מה היה השבוע?`;
   await say(env, user.id, line, { meta: { weighIn: true } });
-  if (g.goal_weight && v <= g.goal_weight && g.goal_weight < g.start_weight) await say(env, user.id, `הגעת ליעד: ${g.goal_weight} ק״ג. 🎉 מכאן המטרה משתנה: לשמור. נמשיך עם ההרגלים שהביאו אותך לכאן.`);
+  if (g.goal_weight && v <= g.goal_weight && g.goal_weight < g.start_weight && (!prev || prev.value > g.goal_weight)) await say(env, user.id, `הגעת ליעד: ${g.goal_weight} ק״ג. 🎉 מכאן המטרה משתנה: לשמור. נמשיך עם ההרגלים שהביאו אותך לכאן.`);
   return { ok: true, line, weight: await weightState(env, user) };
 }
 export async function weightUpdate(env, user, b) {
   if (b.action === 'create') {
     await needProfile(env, user);
     if (!(await weightEligible(env, user))) throw err('NOT_AVAILABLE', 'היכולת הזו לא זמינה כרגע', 403);
+    const cur = await weightGoal(env, user.id); if (cur && cur.status !== 'draft') throw err('VALIDATION', 'כבר יש לך יעד. אפשר לשנות אותו, או למחוק ולהתחיל מחדש.');
     await setConsent(env, user, { kind: 'health_info', granted: true });
     const w = W.parseWeight(String(b.weight)), h = W.parseHeight(String(b.height)), goal = W.parseWeight(String(b.goal));
     if (!w || !h || !goal) throw err('VALIDATION', 'צריך משקל, גובה ויעד במספרים');
     const today = localDate(user.timezone); const pl = W.plan({ height: h, weight: w, goal, pace: Number(b.pace) || 0.5 });
+    if (pl.under) { await logSafety(env, user.id, 'weight_below_healthy', 'info', 'input', 'no_goal'); return { ok: false, text: W.planText(pl, 0), weight: await weightState(env, user) }; }
     if (pl.adjusted) await logSafety(env, user.id, 'goal_below_healthy', 'info', 'input', 'adjusted');
     const day = new Date(today + 'T12:00:00Z').getUTCDay();
-    const wt = W.validTime(b.weighTime) || '07:30'; const wd = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : day;
+    const wt = W.validTime(b.weighTime) || await defaultWeighTime(env, user.id); const wd = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : day;
     await saveGoal(env, user.id, { height_cm: h, start_weight: w, start_date: today, goal_weight: pl.goal, asked_goal: pl.adjusted ? goal : null, pace: pl.pace, weigh_day: wd, weigh_time: wt, status: 'active' });
     await S(env, `delete from body_metrics where user_id = ? and kind = 'weight' and local_date = ?`, user.id, today).run();
     await S(env, `insert into body_metrics(id, user_id, local_date, kind, value) values (?,?,?,?,?)`, uid(), user.id, today, 'weight', w).run();
     return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, wd, wt), weight: await weightState(env, user) };
   }
+  if (b.action === 'delete') { await needProfile(env, user); await S(env, `delete from weight_goals where user_id = ?`, user.id).run(); await S(env, `delete from body_metrics where user_id = ? and kind = 'weight'`, user.id).run(); return { ok: true, weight: await weightState(env, user).catch(() => null) }; }   // מחיקה תמיד אפשרית, גם בלי הסכמה או עם אמצעי זהירות
   await needWeight(env, user);
   const g = await weightGoal(env, user.id); if (!g) throw err('VALIDATION', 'אין יעד');
   if (b.action === 'pause') { await saveGoal(env, user.id, { status: g.status === 'paused' ? 'active' : 'paused' }); return { ok: true, weight: await weightState(env, user) }; }
-  if (b.action === 'delete') { await S(env, `delete from weight_goals where user_id = ?`, user.id).run(); await S(env, `delete from body_metrics where user_id = ? and kind = 'weight'`, user.id).run(); return { ok: true, weight: await weightState(env, user) }; }
   const now = (await first(env, `select value from body_metrics where user_id = ? and kind = 'weight' order by local_date desc limit 1`, user.id) || {}).value || g.start_weight;
-  const pl = W.plan({ height: g.height_cm, weight: now, goal: b.goal != null ? Number(b.goal) || g.goal_weight : g.goal_weight, pace: b.pace != null ? Number(b.pace) || g.pace : g.pace });
+  if (b.goal != null && b.goal !== '' && !W.parseWeight(String(b.goal))) throw err('VALIDATION', 'יעד לא תקין');
+  const pl = W.plan({ height: g.height_cm, weight: now, goal: b.goal != null && b.goal !== '' ? W.parseWeight(String(b.goal)) : g.goal_weight, pace: b.pace != null ? Number(b.pace) || g.pace : g.pace });
   const weighDay = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : g.weigh_day;
   const weighTime = W.validTime(b.weighTime) || g.weigh_time || '07:30';
   await saveGoal(env, user.id, { goal_weight: pl.goal, asked_goal: pl.adjusted ? pl.askedGoal : null, pace: pl.pace, weigh_day: weighDay, weigh_time: weighTime });

@@ -113,7 +113,10 @@ export async function run(env, admin, b) {
   for (const c of contestants) if (!c.route.startsWith('workers-ai:') && env.BENCH_EXTERNAL !== 'true') throw err('NOT_APPROVED', 'ספקים חיצוניים כבויים במעבדה עד שהמייסדת מאשרת הוצאה ומגדירה BENCH_EXTERNAL=true', 403);
   // תקרת דולרים יומית למעבדה (לפי קריאות שכבר נרשמו היום)
   const spent = (await all(env, `select provider, model, sum(in_tokens) as i, sum(out_tokens) as o from ai_calls where day = ? and task = 'lab' group by provider, model`, localDate('UTC'))).reduce((s, x) => s + costOf(x.provider === 'workers-ai' ? `workers-ai:${x.model}` : `${x.provider}:${x.model}`, x.i || 0, x.o || 0).usd, 0);
-  if (spent > Number(env.LAB_USD || 3)) throw err('CAP', `הגעת לתקרה היומית של המעבדה (${spent.toFixed(2)}$)`, 429);
+  // ובנוסף הערכה של המקרה הגרוע להרצה הזו (קלט מלא ופלט מקסימלי לכל מתמודד חיצוני), כדי לא לחצות את התקרה באמצע
+  const worst = contestants.filter(c => !c.route.startsWith('workers-ai:')).reduce((s, c) => s + costOf(c.route, 9000, (PRICES[c.route] && PRICES[c.route].maxOut) || 4000).usd, 0);
+  const cap = Number(env.LAB_USD || 3);
+  if (spent > cap || spent + worst > cap) throw err('CAP', `התקרה היומית של המעבדה היא ${cap}$. נוצלו ${spent.toFixed(2)}$, וההרצה הזו עלולה לעלות עד ${worst.toFixed(2)}$. אפשר לבחור פחות מודלים, או לחכות למחר.`, 429);
   const p = await first(env, `select * from coach_profiles where user_id = ?`, subject.id); if (!p) throw err('VALIDATION', 'לנבדקת אין פרופיל מאמנת');
   // בטיחות דטרמיניסטית — כמו בשיחה האמיתית, לפני כל מודל
   const risk = assess(message);

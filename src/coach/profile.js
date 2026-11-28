@@ -39,6 +39,7 @@ export async function revokeHealth(env, user) {
   const out = {};
   out.healthNotes = (await S(env, `delete from coach_memory where user_id = ? and category = 'health_note'`, user.id).run()).meta.changes || 0;
   try { out.metrics = (await S(env, `delete from body_metrics where user_id = ?`, user.id).run()).meta.changes || 0; } catch (e) { out.metrics = 0; }
+  try { out.weightGoal = (await S(env, `delete from weight_goals where user_id = ?`, user.id).run()).meta.changes || 0; } catch (e) { out.weightGoal = 0; }   // יעד, גובה ומשקל התחלה הם מידע בריאותי
   const p = await first(env, `select care from coach_profiles where user_id = ?`, user.id);
   if (p) { let care = {}; try { care = JSON.parse(p.care || '{}'); } catch { care = {}; } let n = 0;
     for (const [k, v] of Object.entries(care)) if ((v && typeof v === 'object' && /^(health_note|meal_log)/.test(v.source || '')) || ['pregnancy', 'medical', 'no_numbers'].includes(k) && v === true) { delete care[k]; n++; }
