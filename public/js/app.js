@@ -215,7 +215,7 @@ const App = (() => {
     el.innerHTML = `<div class="sheet-handle"></div>${html}`;
     a11yFix(el);
     $('#sheet-backdrop').classList.add('open');
-    requestAnimationFrame(() => { el.classList.add('open'); const f = el.querySelector('button, a[href], input, textarea, select'); if (f) { try { f.focus({ preventScroll: true }); } catch (e) { } } });
+    requestAnimationFrame(() => { el.classList.add('open'); const f = el.querySelector('[data-autofocus]') || el.querySelector('button, a[href], input, textarea, select'); if (f) { try { f.focus({ preventScroll: true }); } catch (e) { } } });
   }
   function closeSheet(immediate = false) {
     $('#sheet').classList.remove('open');

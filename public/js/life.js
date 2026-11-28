@@ -69,35 +69,35 @@ const MilaLife = (() => {
   function sheet(kind) {
     const c = (val, label, fn) => `<button class="chip select" onclick="${fn}(${typeof val === 'string' ? `'${val}'` : val})">${esc(label)}</button>`;
     if (kind === 'sleep') { draft = { value: null, quality: null, wakes: null }; return U().sheet(sleepHtml()); }
-    if (kind === 'energy' || kind === 'mood') return U().sheet(`<div class="sheet-title">${kind === 'energy' ? 'כמה כוח יש לך עכשיו?' : 'איך את מרגישה?'}</div>
-      <div class="chips">${[1, 2, 3, 4, 5].map(v => `<button class="chip select" onclick="MilaLife.level('${kind}', ${v})">${esc(LV5[kind][v])}</button>`).join('')}</div>`);
+    if (kind === 'energy' || kind === 'mood') return U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>${kind === 'energy' ? 'כמה כוח יש לך עכשיו?' : 'איך את מרגישה?'}</div>
+      <div class="chips soft-pick">${[1, 2, 3, 4, 5].map(v => `<button class="chip select" onclick="MilaLife.level('${kind}', ${v})">${esc(LV5[kind][v])}</button>`).join('')}</div>`);
     if (kind === 'movement') { draft = { type: 'walk', minutes: null }; return U().sheet(moveHtml()); }
     if (kind === 'victory') {
       const t = T(); const cats = (t && t.life && t.life.labels.victory) || {};
       draft = { category: null };
-      return U().sheet(`<div class="sheet-title">ניצחון קטן</div><div class="sheet-sub">משהו שהצלחת או הרגשת, שלא קשור למשקל. במילים שלך. נשמר רק אצלך.</div>
+      return U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>ניצחון קטן</div><div class="sheet-sub">משהו שהצלחת או הרגשת, שלא קשור למשקל. במילים שלך. נשמר רק אצלך.</div>
         <textarea id="lv-t" class="input" maxlength="200" rows="2" placeholder="למשל: עליתי במדרגות בלי להתנשף"></textarea>
-        <div class="small muted mt">תחום (לא חובה)</div><div class="chips" id="lv-c">${Object.entries(cats).map(([k, l]) => `<button class="chip select" data-k="${k}" onclick="MilaLife.cat('${k}')">${esc(l)}</button>`).join('')}</div>
+        <div class="small muted mt">תחום (לא חובה)</div><div class="chips soft-pick" id="lv-c">${Object.entries(cats).map(([k, l]) => `<button class="chip select" data-k="${k}" onclick="MilaLife.cat('${k}')">${esc(l)}</button>`).join('')}</div>
         <button class="btn primary mt" onclick="MilaLife.winSave()">שמירה</button>`);
     }
   }
   /* שינה: שעות או תחושה, ושאלה אחת על רציפות — הורים לילדים קטנים קמים הרבה, וזה משנה את התמונה */
   function sleepHtml() {
     const ch = (k, v, l) => `<button class="chip select ${draft[k] === v ? 'on' : ''}" onclick="MilaLife.sl('${k}',${typeof v === 'string' ? `'${v}'` : v})">${esc(l)}</button>`;
-    return `<div class="sheet-title">איך היה הלילה?</div><div class="sheet-sub">מה שנוח לך לענות. הכול לא חובה.</div>
-      <div class="small muted">כמה שעות, בערך</div><div class="chips">${[4, 5, 6, 6.5, 7, 7.5, 8, 9].map(h => ch('value', h, String(h))).join('')}</div>
-      <div class="small muted mt">השינה הייתה רצופה?</div><div class="chips">${[[0, 'רצופה'], [1, 'קמתי פעם-פעמיים'], [2, 'קמתי הרבה']].map(([v, l]) => ch('wakes', v, l)).join('')}</div>
+    return `<div class="sheet-title" tabindex="-1" data-autofocus>איך היה הלילה?</div><div class="sheet-sub">מה שנוח לך לענות. הכול לא חובה.</div>
+      <div class="small muted">כמה שעות, בערך</div><div class="chips soft-pick">${[4, 5, 6, 6.5, 7, 7.5, 8, 9].map(h => ch('value', h, String(h))).join('')}</div>
+      <div class="small muted mt">השינה הייתה רצופה?</div><div class="chips soft-pick">${[[0, 'רצופה'], [1, 'קמתי פעם-פעמיים'], [2, 'קמתי הרבה']].map(([v, l]) => ch('wakes', v, l)).join('')}</div>
       <div class="tiny muted">עם ילדים קטנים, לילה קטוע הוא חלק מהחיים. זה לא כישלון, וזה עוזר לי להבין את הימים שלך.</div>
-      <div class="small muted mt">ואיך הרגיש</div><div class="chips">${[['good', 'ישנתי טוב'], ['ok', 'בסדר'], ['poor', 'לא טוב']].map(([v, l]) => ch('quality', v, l)).join('')}</div>
+      <div class="small muted mt">ואיך הרגיש</div><div class="chips soft-pick">${[['good', 'ישנתי טוב'], ['ok', 'בסדר'], ['poor', 'לא טוב']].map(([v, l]) => ch('quality', v, l)).join('')}</div>
       <button class="btn primary mt" onclick="MilaLife.slSave()" ${draft.value == null && draft.quality == null && draft.wakes == null ? 'disabled' : ''}>רישום</button>`;
   }
   function sl(k, v) { draft[k] = draft[k] === v ? null : v; U().sheet(sleepHtml()); }
   const slSave = () => log([{ kind: 'sleep', value: draft.value, quality: draft.quality, wakes: draft.wakes }], { source: 'one_tap' });
   function moveHtml() {
     const t = T(); const moves = (t && t.life && t.life.labels.moves) || {};
-    return `<div class="sheet-title">תנועה</div><div class="sheet-sub">כל תנועה נחשבת. אין כאן יעד.</div>
-      <div class="chips">${Object.entries(moves).filter(([k]) => k !== 'other').map(([k, l]) => `<button class="chip select ${draft.type === k ? 'on' : ''}" onclick="MilaLife.mv('type','${k}')">${esc(l)}</button>`).join('')}</div>
-      <div class="small muted mt">כמה זמן (לא חובה)</div><div class="chips">${[10, 15, 20, 30, 45, 60].map(m => `<button class="chip select ${draft.minutes === m ? 'on' : ''}" onclick="MilaLife.mv('minutes',${m})">${m} דק׳</button>`).join('')}</div>
+    return `<div class="sheet-title" tabindex="-1" data-autofocus>תנועה</div><div class="sheet-sub">כל תנועה נחשבת. אין כאן יעד.</div>
+      <div class="chips soft-pick">${Object.entries(moves).filter(([k]) => k !== 'other').map(([k, l]) => `<button class="chip select ${draft.type === k ? 'on' : ''}" onclick="MilaLife.mv('type','${k}')">${esc(l)}</button>`).join('')}</div>
+      <div class="small muted mt">כמה זמן (לא חובה)</div><div class="chips soft-pick">${[10, 15, 20, 30, 45, 60].map(m => `<button class="chip select ${draft.minutes === m ? 'on' : ''}" onclick="MilaLife.mv('minutes',${m})">${m} דק׳</button>`).join('')}</div>
       <button class="btn primary mt" onclick="MilaLife.mvSave()">רישום</button>`;
   }
   function mv(k, v) { draft[k] = draft[k] === v && k === 'minutes' ? null : v; U().sheet(moveHtml()); }
@@ -122,7 +122,7 @@ const MilaLife = (() => {
     } catch (e) { U().fail(e); }
   }
   function confirmHtml() {
-    return `<div class="sheet-title">זה מה שהבנתי</div><div class="sheet-sub">אפשר להוריד סימון ממה שלא נכון. נרשם רק מה שמסומן.</div>
+    return `<div class="sheet-title" tabindex="-1" data-autofocus>זה מה שהבנתי</div><div class="sheet-sub">אפשר להוריד סימון ממה שלא נכון. נרשם רק מה שמסומן.</div>
       ${draft.items.map((i, n) => `<label class="ql-ok"><input type="checkbox" ${i.on ? 'checked' : ''} onchange="MilaLife.toggle(${n})"> <span>${esc(i.label)}</span></label>`).join('')}
       ${draft.victory ? `<label class="ql-ok"><input type="checkbox" ${draft.victory.on ? 'checked' : ''} onchange="MilaLife.toggle(-1)"> <span>${esc(draft.victory.label)}</span></label>` : ''}
       <div class="btn-row mt"><button class="btn soft" onclick="App.closeSheet()">ביטול</button><button class="btn primary" onclick="MilaLife.confirm()">לרשום</button></div>`;
@@ -146,8 +146,8 @@ const MilaLife = (() => {
     const t = T(); const L = t && t.life; if (!L) return;
     const all = ['water', 'sleep', 'energy', 'mood', 'movement', ...(L.canMeal ? ['meal'] : []), 'victory'];
     draft = { metrics: [...L.prefs.metrics], show: { ...L.prefs.show } };
-    U().sheet(`<div class="sheet-title">מה מופיע בבית</div><div class="sheet-sub">רק מה שעוזר לך. אפשר לשנות מתי שתרצי.</div>
-      <div class="small muted">רישום מהיר</div><div class="chips" id="pf-m">${all.map(k => `<button class="chip select ${draft.metrics.includes(k) ? 'on' : ''}" data-k="${k}" onclick="MilaLife.pfm('${k}')">${TYPE[k][0]}</button>`).join('')}</div>
+    U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>מה מופיע בבית</div><div class="sheet-sub">רק מה שעוזר לך. אפשר לשנות מתי שתרצי.</div>
+      <div class="small muted">רישום מהיר</div><div class="chips soft-pick" id="pf-m">${all.map(k => `<button class="chip select ${draft.metrics.includes(k) ? 'on' : ''}" data-k="${k}" onclick="MilaLife.pfm('${k}')">${TYPE[k][0]}</button>`).join('')}</div>
       <label class="ql-ok mt"><input type="checkbox" ${draft.show.progress ? 'checked' : ''} onchange="MilaLife.pfs('progress')"> <span>להציג "ההתקדמות שלי" (ניצחונות${F('weight_goals') ? ' ויעד המשקל' : ''})</span></label>
       <label class="ql-ok"><input type="checkbox" ${draft.show.lesson ? 'checked' : ''} onchange="MilaLife.pfs('lesson')"> <span>משהו קטן ללמוד, כשזה מתאים למצב</span></label>
       <label class="ql-ok"><input type="checkbox" ${draft.show.friends ? 'checked' : ''} onchange="MilaLife.pfs('friends')"> <span>מה קורה אצל החברות</span></label>
@@ -185,8 +185,8 @@ const MilaLife = (() => {
   function editSheet(ref, id) {
     const i = tl.items.find(x => x.id === id); if (!i) return;
     const isLevel = i.type === 'energy' || i.type === 'mood';
-    U().sheet(`<div class="sheet-title">תיקון: ${esc(TYPE[i.type][0])}</div>
-      ${isLevel ? `<div class="chips">${[1, 2, 3, 4, 5].map(v => `<button class="chip select ${i.value === v ? 'on' : ''}" onclick="MilaLife.editSave('${esc(ref)}','${esc(id)}',${v})">${esc(LV5[i.type][v])}</button>`).join('')}</div>`
+    U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>תיקון: ${esc(TYPE[i.type][0])}</div>
+      ${isLevel ? `<div class="chips soft-pick">${[1, 2, 3, 4, 5].map(v => `<button class="chip select ${i.value === v ? 'on' : ''}" onclick="MilaLife.editSave('${esc(ref)}','${esc(id)}',${v})">${esc(LV5[i.type][v])}</button>`).join('')}</div>`
       : `<label class="small">${i.type === 'sleep' ? 'שעות' : i.type === 'water' ? 'כמות' : i.type === 'weight' ? 'ק״ג' : 'דקות'}<input id="le-v" class="input" inputmode="decimal" value="${esc(i.value ?? '')}"></label><button class="btn primary mt" onclick="MilaLife.editSave('${esc(ref)}','${esc(id)}')">שמירה</button>`}`);
   }
   async function editSave(ref, id, v) {
@@ -209,15 +209,15 @@ const MilaLife = (() => {
   /* שלושה צעדים קצרים, שאלה אחת בכל מסך: לפני → אחרי → מה הוביל. כל צעד אפשר לדלג */
   function feelHtml(L) {
     const st = draft.step || 1;
-    const head = `<div class="feel-head"><div class="sheet-title">איך הרגשתי</div><div class="feel-dots" aria-label="שלב ${st} מתוך 3">${[1, 2, 3].map(n => `<i class="${n === st ? 'on' : n < st ? 'done' : ''}"></i>`).join('')}</div></div>`;
-    const list = (k, opts) => `<div class="opt-list" role="radiogroup">${Object.entries(opts).map(([v, l]) => { const on = String(draft[k]) === v; return `<button role="radio" aria-checked="${on}" class="opt ${on ? 'on' : ''}" onclick="MilaLife.fset('${k}',${v})"><span>${esc(l)}</span>${on ? icon('check', 18) : ''}</button>`; }).join('')}</div>`;
+    const head = `<div class="feel-head"><div class="sheet-title" tabindex="-1" data-autofocus>איך הרגשתי</div><div class="feel-dots" aria-label="שלב ${st} מתוך 3">${[1, 2, 3].map(n => `<i class="${n === st ? 'on' : n < st ? 'done' : ''}"></i>`).join('')}</div></div>`;
+    const list = (k, opts) => `<div class="opt-list" role="radiogroup">${Object.entries(opts).map(([v, l]) => { const on = String(draft[k]) === v; return `<button role="radio" aria-checked="${on}" class="opt ${on ? 'on' : ''}" onclick="MilaLife.fset('${k}',${v})"><span class="opt-dot" aria-hidden="true"></span><span class="opt-t">${esc(l)}</span></button>`; }).join('')}</div>`;
     const foot = `<div class="feel-foot"><button class="btn text sm" onclick="${st === 1 ? 'App.closeSheet()' : 'MilaLife.fstep(-1)'}">${st === 1 ? 'לא עכשיו' : 'חזרה'}</button><button class="btn primary" onclick="${st < 3 ? 'MilaLife.fstep(1)' : 'MilaLife.fsave()'}">${st < 3 ? (draft[st === 1 ? 'hunger' : 'fullness'] ? 'הבא' : 'דילוג') : 'שמירה'}</button></div>`;
     if (st === 1) return `${head}<div class="feel-sub">לא חובה. לאכול בלי רעב זה לגיטימי.</div><div class="feel-q">לפני הארוחה, כמה רעבה היית?</div>${list('hunger', L.hunger || {})}${foot}`;
     if (st === 2) return `${head}<div class="feel-q">ואחרי, איך הרגשת?</div>${list('fullness', L.fullness || {})}${foot}`;
     return `${head}<div class="feel-q">מה הוביל לארוחה?</div><div class="feel-hint">אפשר לבחור כמה, או כלום</div>
-      <div class="chips feel-chips">${Object.entries(L.why || {}).map(([k, l]) => `<button class="chip select ${draft.why.includes(k) ? 'on' : ''}" onclick="MilaLife.fwhy('${k}')">${esc(l)}</button>`).join('')}</div>
+      <div class="chips feel-chips soft-pick">${Object.entries(L.why || {}).map(([k, l]) => `<button class="chip select ${draft.why.includes(k) ? 'on' : ''}" onclick="MilaLife.fwhy('${k}')">${esc(l)}</button>`).join('')}</div>
       <div class="feel-q feel-gap">היה טעים ומספק?</div>
-      <div class="chips feel-chips">${Object.entries(L.satisfied || {}).map(([v, l]) => `<button class="chip select ${String(draft.satisfied) === v ? 'on' : ''}" onclick="MilaLife.fset('satisfied',${v})">${esc(l)}</button>`).join('')}</div>
+      <div class="chips feel-chips soft-pick">${Object.entries(L.satisfied || {}).map(([v, l]) => `<button class="chip select ${String(draft.satisfied) === v ? 'on' : ''}" onclick="MilaLife.fset('satisfied',${v})">${esc(l)}</button>`).join('')}</div>
       ${foot}${draft.hunger || draft.fullness || draft.why.length || draft.satisfied ? `<div class="feel-clear"><button class="btn text xs" onclick="MilaLife.fclear()">למחוק את מה שסימנתי</button></div>` : ''}`;
   }
   const labelsNow = () => { const t = T(); return (t && t.life && t.life.labels) || {}; };
@@ -251,7 +251,7 @@ const MilaLife = (() => {
   function share(id, shared) {
     if (shared) return call('victoryShare', { id, undo: true }).then(() => { wins = null; U().render(); }).catch(e => U().fail(e));
     const cs = wins.circles || []; if (cs.length === 1) return doShare(id, cs[0].id);
-    U().sheet(`<div class="sheet-title">לשתף עם איזו קבוצה?</div>${cs.map(c => `<button class="list-row clickable card" onclick="MilaLife.doShare('${id}','${c.id}')"><div class="body"><div class="t">${esc(c.name)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
+    U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>לשתף עם איזו קבוצה?</div>${cs.map(c => `<button class="list-row clickable card" onclick="MilaLife.doShare('${id}','${c.id}')"><div class="body"><div class="t">${esc(c.name)}</div></div>${icon('chev', 18)}</button>`).join('')}`);
   }
   async function doShare(id, circleId) { try { const r = await call('victoryShare', { id, circleId }); U().closeSheet(true); if (r && r.safety) U().toast(r.safety); else U().toast('שותף. הקבוצה תראה אותו.', 'lime'); wins = null; U().render(); } catch (e) { U().fail(e); } }
 
@@ -306,9 +306,9 @@ const MilaLife = (() => {
     if (!on) return go();
     U().confirmSheet({ title: 'להסתיר את כל המידע על משקל?', sub: 'היעד והמדידות נשארים שמורים, אבל לא יוצגו, לא יוזכרו בשיחה ולא תגיע תזכורת שקילה. אפשר להחזיר מתי שתרצי.', okText: 'להסתיר', onOk: go });
   }
-  function wEdit(id, value) { U().sheet(`<div class="sheet-title">תיקון מדידה</div><label class="small">ק״ג<input id="le-v" class="input" inputmode="decimal" value="${esc(value)}"></label><button class="btn primary mt" onclick="MilaLife.editSave('weight','${id}')">שמירה</button>`); }
+  function wEdit(id, value) { U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>תיקון מדידה</div><label class="small">ק״ג<input id="le-v" class="input" inputmode="decimal" value="${esc(value)}"></label><button class="btn primary mt" onclick="MilaLife.editSave('weight','${id}')">שמירה</button>`); }
   function addPast() {
-    U().sheet(`<div class="sheet-title">מדידה מהעבר</div><div class="sheet-sub">רק אם יש לך מדידה אמיתית. פעם בשבוע לכל היותר.</div>
+    U().sheet(`<div class="sheet-title" tabindex="-1" data-autofocus>מדידה מהעבר</div><div class="sheet-sub">רק אם יש לך מדידה אמיתית. פעם בשבוע לכל היותר.</div>
       <label class="small">תאריך<input id="wp-d" class="input" type="date" max="${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}"></label><label class="small">ק״ג<input id="wp-v" class="input" inputmode="decimal"></label>
       <button class="btn primary mt" onclick="MilaLife.addPastSave()">שמירה</button>`);
   }
