@@ -226,7 +226,7 @@ async function showPlan(env, user, g) {
   const pl = W.plan({ height: g.height_cm, weight: g.start_weight, goal: g.asked_goal || g.goal_weight, pace: g.pace || 0.5 });
   await saveGoal(env, user.id, { goal_weight: pl.goal, pace: pl.pace });
   const quick = [{ label: 'מתאים לי', value: 'w:ok' }, ...(!pl.maintain && pl.pace > 0.25 ? [{ label: 'לאט יותר', value: 'w:slower' }] : []), ...(!pl.maintain && pl.pace < pl.maxPace ? [{ label: 'מהר יותר', value: 'w:faster' }] : [])];
-  return say(env, user.id, W.planText(pl, g.weigh_day), { meta: { step: 25, quick } });
+  return say(env, user.id, W.planText(pl, g.weigh_day, g.weigh_time || '07:30'), { meta: { step: 25, quick } });
 }
 async function onboardWeight(env, user, step, text, value, next) {
   const toContract = async () => { await next(7); return showContract(env, user); };
@@ -673,7 +673,7 @@ async function startNow(env, user) {
     'זהו, מתחילות עכשיו. לא מחר.',
     titles.length ? `• ${titles.map(t => `"${t}"`).join(' · ')} ${titles.length === 1 ? 'מחכה' : 'מחכים'} לך במסך "היום". מה שאפשר לעשות כבר היום, עושים היום ומסמנים.` : '• במסך "היום" אפשר לבחור הרגל ראשון.',
     '• גם "לא היום" הוא דיווח טוב. ככה אני לומדת מה עובד לך ומה לא.',
-    g && g.status === 'active' ? `• שקילה פעם בשבוע, ביום ${W.WEEKDAYS[g.weigh_day]} בבוקר. היעד והמגמה ב"המסע", רק אצלך.` : null,
+    g && g.status === 'active' ? `• שקילה פעם בשבוע, ביום ${W.WEEKDAYS[g.weigh_day]} ב-${g.weigh_time || '07:30'}, ואזכיר לך. היעד והמגמה ב"המסע", רק אצלך.` : null,
     '• בבוקר מסך "היום" ישאל איך את מגיעה ליום, ובערב יזכיר מה נשאר לסמן. בסוף כל שבוע: סיכום ב"המסע".',
     '• אחרי 14 יום מחליטות יחד: ממשיכות, משנות או מחליפות.',
     '• יום קשה, ארוחה בחוץ, או שבא לך לוותר? כותבת לי כאן, בכל שעה.',
@@ -751,7 +751,7 @@ export async function weightState(env, user) {
   const ins = await all(env, `select id, local_date, value from body_metrics where user_id = ? and kind = 'weight' order by local_date desc limit 26`, user.id);
   const today = localDate(user.timezone); const last = ins[0];
   const due = !last || last.local_date <= addDays(today, -6);
-  return { goal: { start: g.start_weight, startDate: g.start_date, goal: g.goal_weight, pace: g.pace, weighDay: g.weigh_day, weighDayName: W.WEEKDAYS[g.weigh_day], height: g.height_cm, status: g.status, adjusted: !!g.asked_goal }, progress: W.progress(g, ins), weighIns: ins, due, canSet: true };
+  return { goal: { start: g.start_weight, startDate: g.start_date, goal: g.goal_weight, pace: g.pace, weighDay: g.weigh_day, weighDayName: W.WEEKDAYS[g.weigh_day], weighTime: g.weigh_time || '07:30', height: g.height_cm, status: g.status, adjusted: !!g.asked_goal }, progress: W.progress(g, ins), weighIns: ins, due, canSet: true };
 }
 export async function weightIn(env, user, b) {
   await needWeight(env, user);
@@ -785,10 +785,11 @@ export async function weightUpdate(env, user, b) {
     const today = localDate(user.timezone); const pl = W.plan({ height: h, weight: w, goal, pace: Number(b.pace) || 0.5 });
     if (pl.adjusted) await logSafety(env, user.id, 'goal_below_healthy', 'info', 'input', 'adjusted');
     const day = new Date(today + 'T12:00:00Z').getUTCDay();
-    await saveGoal(env, user.id, { height_cm: h, start_weight: w, start_date: today, goal_weight: pl.goal, asked_goal: pl.adjusted ? goal : null, pace: pl.pace, weigh_day: day, status: 'active' });
+    const wt = W.validTime(b.weighTime) || '07:30'; const wd = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : day;
+    await saveGoal(env, user.id, { height_cm: h, start_weight: w, start_date: today, goal_weight: pl.goal, asked_goal: pl.adjusted ? goal : null, pace: pl.pace, weigh_day: wd, weigh_time: wt, status: 'active' });
     await S(env, `delete from body_metrics where user_id = ? and kind = 'weight' and local_date = ?`, user.id, today).run();
     await S(env, `insert into body_metrics(id, user_id, local_date, kind, value) values (?,?,?,?,?)`, uid(), user.id, today, 'weight', w).run();
-    return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, day), weight: await weightState(env, user) };
+    return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, wd, wt), weight: await weightState(env, user) };
   }
   await needWeight(env, user);
   const g = await weightGoal(env, user.id); if (!g) throw err('VALIDATION', 'אין יעד');
@@ -797,8 +798,9 @@ export async function weightUpdate(env, user, b) {
   const now = (await first(env, `select value from body_metrics where user_id = ? and kind = 'weight' order by local_date desc limit 1`, user.id) || {}).value || g.start_weight;
   const pl = W.plan({ height: g.height_cm, weight: now, goal: b.goal != null ? Number(b.goal) || g.goal_weight : g.goal_weight, pace: b.pace != null ? Number(b.pace) || g.pace : g.pace });
   const weighDay = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : g.weigh_day;
-  await saveGoal(env, user.id, { goal_weight: pl.goal, asked_goal: pl.adjusted ? pl.askedGoal : null, pace: pl.pace, weigh_day: weighDay });
-  return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, weighDay), weight: await weightState(env, user) };
+  const weighTime = W.validTime(b.weighTime) || g.weigh_time || '07:30';
+  await saveGoal(env, user.id, { goal_weight: pl.goal, asked_goal: pl.adjusted ? pl.askedGoal : null, pace: pl.pace, weigh_day: weighDay, weigh_time: weighTime });
+  return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, weighDay, weighTime), weight: await weightState(env, user) };
 }
 
 export const COACH_TABLES = ['strategy_decisions', 'open_threads', 'proactive_decisions', 'coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'weight_goals', 'consents', 'coach_profiles'];

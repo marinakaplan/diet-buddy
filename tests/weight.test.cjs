@@ -90,6 +90,25 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   await test('שינוי יעד ממסך המסע עובר את אותם גבולות', async () => {
     const r = await ADM.ok('weightUpdate', { goal: '40', pace: 1 }); assert.ok(r.adjusted); assert.strictEqual(r.weight.goal.goal, 50.5); assert.ok(r.weight.goal.pace <= 0.75);
   });
+  await test('יום ושעה לשקילה: נשמרים, שעה לא תקינה נדחית, ותזכורת נשלחת רק ביום ובשעה האלה ורק אם לא נשקלה השבוע', async () => {
+    if ((await ADM.st()).profile.status !== 'active') await ADM.ok('send', { value: 'sign', label: 'חותמת' });
+    const tz = 'Asia/Jerusalem'; const d = new Date(Date.now() - 2 * 60000);
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(d);
+    const dow = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d) + 'T12:00:00Z').getUTCDay();
+    let r = await ADM.ok('weightUpdate', { weighDay: dow, weighTime: '25:99' }); assert.strictEqual(r.weight.goal.weighTime, '07:30', 'שעה לא תקינה לא נשמרת');
+    r = await ADM.ok('weightUpdate', { weighDay: dow, weighTime: hm }); assert.strictEqual(r.weight.goal.weighTime, hm); assert.match(r.text, new RegExp('ב-' + hm));
+    for (const k of ['proactive']) await flag(k, 'all');
+    await ADM.ok('prefs', { quietStart: '03:00', quietEnd: '03:01' });
+    sql(`delete from coach_proactive_log where user_id = '${ADM.id}'`);
+    const run = () => ADM.req('/api/admin/runProactive', { method: 'POST', body: { userId: ADM.id } });
+    let x = await run(); assert.ok(!x.data.kinds.weigh_in, 'כבר נשקלה השבוע → אין תזכורת');
+    sql(`delete from coach_proactive_log where user_id = '${ADM.id}'`);
+    sql(`update body_metrics set local_date = date(local_date, '-7 day') where user_id = '${ADM.id}'`);
+    x = await run(); assert.strictEqual(x.data.kinds.weigh_in, 1, JSON.stringify(x.data));
+    const s = await ADM.st(); assert.ok(s.messages.some(m => m.meta && m.meta.proactive === 'weigh_in' && /יום השקילה השבועית/.test(m.text)));
+    x = await run(); assert.ok(!x.data.kinds.weigh_in, 'פעם אחת בלבד');
+    await flag('proactive', 'off');
+  });
   await test('המספרים מוסתרים כשיש אמצעי זהירות (קושי סביב אכילה)', async () => {
     const care = JSON.stringify({ ed_history: { source: 'test', at: new Date().toISOString() } });
     sql(`update coach_profiles set care = '${care}' where user_id = '${ADM.id}'`);

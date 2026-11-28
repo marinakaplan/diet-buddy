@@ -201,26 +201,28 @@ const MilaCoach = (() => {
       <div class="co-rb"><span class="bold">${esc(String(p.now || g.start))} ק״ג</span><span class="small muted">יעד ${esc(String(g.goal))} ק״ג</span></div>
       ${g.goal < g.start ? `<div class="co-bar" role="img" aria-label="התקדמות ${pct}%"><i style="width:${pct}%"></i></div><div class="tiny muted">${p.lost > 0 ? `ירדת ${esc(String(p.lost))} ק״ג מתוך ${esc(String(Math.round((g.start - g.goal) * 10) / 10))}` : 'ההתחלה'} · קצב ${esc(String(g.pace))} ק״ג בשבוע</div>` : '<div class="tiny muted">שמירה על המשקל</div>'}
       ${g.status === 'paused' ? '<div class="small mt">היעד מושהה. השקילה לא תוזכר.</div>' : w.due
-        ? `<div class="co-weigh mt"><label class="small" for="co-w">השקילה השבועית (יום ${esc(g.weighDayName)})</label><div class="btn-row"><input id="co-w" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:120px"><button class="btn primary" onclick="MilaCoach.weighIn()">רישום</button></div></div>`
-        : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(g.weighDayName)}. פעם בשבוע מספיק: מסתכלות על המגמה.</div>`}
-      <div class="btn-row mt"><button class="btn soft xs" onclick="MilaCoach.goalSheet(true)">לשנות יעד או קצב</button></div>
+        ? `<div class="co-weigh mt"><label class="small" for="co-w">השקילה השבועית (יום ${esc(g.weighDayName)} ב-${esc(g.weighTime)})</label><div class="btn-row"><input id="co-w" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:120px"><button class="btn primary" onclick="MilaCoach.weighIn()">רישום</button></div></div>`
+        : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(g.weighDayName)} ב-${esc(g.weighTime)}. פעם בשבוע מספיק: מסתכלות על המגמה.</div>`}
+      <div class="btn-row mt"><button class="btn soft xs" onclick="MilaCoach.goalSheet(true)">לשנות יעד, קצב, יום או שעה</button></div>
     </div>`;
   }
   function goalSheet(edit) {
     const g = st.weight && st.weight.goal;
     const paces = [0.25, 0.5, 0.75, 1].map(v => `<option value="${v}"${g && g.pace === v ? ' selected' : (!g && v === 0.5 ? ' selected' : '')}>${v === 0.25 ? 'רבע קילו' : v === 0.5 ? 'חצי קילו' : v === 0.75 ? '750 גרם' : 'קילו'} בשבוע</option>`).join('');
-    U().sheet(`<div class="sheet-title">${edit ? 'לשנות יעד או קצב' : 'יעד משקל'}</div>
+    U().sheet(`<div class="sheet-title">${edit ? 'לשנות יעד, קצב או מועד שקילה' : 'יעד משקל'}</div>
       <div class="sheet-sub">נשמר רק אצלך, לא מוצג בקבוצה. היעד לא יורד מתחת לטווח הבריא לגובה שלך, והקצב לא עולה על קילו בשבוע.</div>
       ${edit ? '' : `<label class="small">משקל היום (ק״ג)<input id="g-w" class="input" inputmode="decimal"></label><label class="small">גובה (ס״מ)<input id="g-h" class="input" inputmode="numeric"></label>`}
       <label class="small">יעד (ק״ג)<input id="g-g" class="input" inputmode="decimal" value="${g ? esc(String(g.goal)) : ''}"></label>
       <label class="small">קצב<select id="g-p" class="input">${paces}</select></label>
-      ${edit ? `<label class="small">יום שקילה<select id="g-d" class="input">${WD.map((d, i) => `<option value="${i}"${g.weighDay === i ? ' selected' : ''}>${d}</option>`).join('')}</select></label>` : ''}
+      <div class="btn-row"><label class="small" style="flex:1">יום שקילה<select id="g-d" class="input">${WD.map((d, i) => `<option value="${i}"${(g ? g.weighDay : new Date().getDay()) === i ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label class="small" style="flex:1">שעה<input id="g-t" class="input" type="time" value="${esc(g && g.weighTime || '07:30')}"></label></div>
+      <div class="tiny muted">אזכיר לך ביום ובשעה האלה, חוץ משעות שקטות.</div>
       <button class="btn primary mt" onclick="MilaCoach.goalSave(${edit ? 'true' : 'false'})">שמירה</button>
       ${edit ? `<div class="btn-row mt"><button class="btn soft sm" onclick="MilaCoach.goalAct('pause')">${g.status === 'paused' ? 'להמשיך' : 'להשהות'}</button><button class="btn text sm" onclick="MilaCoach.goalAct('delete')">למחוק את היעד והשקילות</button></div>` : ''}`);
   }
   async function goalSave(edit) {
     const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
-    const body = edit ? { goal: v('g-g'), pace: Number(v('g-p')), weighDay: Number(v('g-d')) } : { action: 'create', weight: v('g-w'), height: v('g-h'), goal: v('g-g'), pace: Number(v('g-p')) };
+    const body = edit ? { goal: v('g-g'), pace: Number(v('g-p')), weighDay: Number(v('g-d')), weighTime: v('g-t') } : { action: 'create', weight: v('g-w'), height: v('g-h'), goal: v('g-g'), pace: Number(v('g-p')), weighDay: Number(v('g-d')), weighTime: v('g-t') };
     try { const r = await post('weightUpdate', body); U().closeSheet(true); if (r && r.text) U().sheet(`<div class="sheet-title">התוכנית שלך</div><div class="small" style="white-space:pre-line">${esc(r.text)}</div><button class="btn primary mt" onclick="App.closeSheet()">סגור</button>`); else U().render(); } catch (e) { /* הוצג */ }
   }
   async function goalAct(action) {
@@ -392,7 +394,7 @@ const MilaCoach = (() => {
       <div class="card tight">${Object.entries(P).map(([k, v]) => `<button class="list-row clickable" onclick="MilaCoach.pref({personality:'${k}'})"><div class="body"><div class="t">${esc(v.name)}</div><div class="m">${esc(v.desc)}</div></div>${p.personality === k ? icon('check', 18) : ''}</button>`).join('')}</div>
       <div class="section-title">מתי לפנות אלייך</div>
       <div class="card">
-        ${Object.entries(K).map(([k, l]) => tog(p.proactive[k], l, `MilaCoach.pref({proactive:{${k}:${!p.proactive[k]}}})`, k === 'morning' ? `ב-${esc(p.checkinTime)}` : k === 'evening' ? `ב-${esc(p.eveningTime)}` : k === 'weekly' ? `ביום ${DAYS[p.weeklyDay]}` : k === 'midday' ? 'ב-13:00, רק אם משהו פתוח' : k === 'return' ? 'אחרי 3 ימים בלי כניסה' : 'יום לפני ובבוקר של האירוע')).join('')}
+        ${Object.entries(K).map(([k, l]) => tog(p.proactive[k], l, `MilaCoach.pref({proactive:{${k}:${!p.proactive[k]}}})`, k === 'morning' ? `ב-${esc(p.checkinTime)}` : k === 'evening' ? `ב-${esc(p.eveningTime)}` : k === 'weekly' ? `ביום ${DAYS[p.weeklyDay]}` : k === 'weigh' ? (st.weight && st.weight.goal ? `ביום ${esc(st.weight.goal.weighDayName)} ב-${esc(st.weight.goal.weighTime)} · משנים ב"המסע"` : 'רק כשיש יעד משקל') : k === 'midday' ? 'ב-13:00, רק אם משהו פתוח' : k === 'return' ? 'אחרי 3 ימים בלי כניסה' : 'יום לפני ובבוקר של האירוע')).join('')}
         <div class="field mt"><label>שעת פתיחת יום</label><input class="input ltr" type="time" value="${esc(p.checkinTime)}" onchange="MilaCoach.pref({checkinTime:this.value})"></div>
         <div class="field"><label>שעת סיכום ערב</label><input class="input ltr" type="time" value="${esc(p.eveningTime)}" onchange="MilaCoach.pref({eveningTime:this.value})"></div>
         <div class="field"><label>יום השיחה השבועית</label><select class="input" onchange="MilaCoach.pref({weeklyDay:Number(this.value)})">${DAYS.map((d, i) => `<option value="${i}" ${p.weeklyDay === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div>

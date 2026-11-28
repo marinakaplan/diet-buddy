@@ -16,8 +16,8 @@ const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
 const first = (env, sql, ...b) => S(env, sql, ...b).first();
 const all = async (env, sql, ...b) => (await S(env, sql, ...b).all()).results || [];
 const safe = (s, d = {}) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
-export const KINDS = { morning: 'פתיחת יום', midday: 'בדיקת אמצע יום', evening: 'סיכום ערב', weekly: 'שיחה שבועית', return: 'חזרה אחרי הפסקה', event: 'הכנה לאירועים' };
-export const DEFAULT_PREFS = { morning: true, midday: false, evening: true, weekly: true, return: true, event: true };
+export const KINDS = { morning: 'פתיחת יום', midday: 'בדיקת אמצע יום', evening: 'סיכום ערב', weekly: 'שיחה שבועית', return: 'חזרה אחרי הפסקה', event: 'הכנה לאירועים', weigh: 'תזכורת לשקילה השבועית' };
+export const DEFAULT_PREFS = { morning: true, midday: false, evening: true, weekly: true, return: true, event: true, weigh: true };
 const PLAN_LABEL = { family_meal: 'ארוחה משפחתית', restaurant: 'מסעדה', event: 'אירוע', travel: 'נסיעה', hard_day: 'יום עמוס', other: '' };
 const minutesOf = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
 export function inQuiet(nowMin, qs, qe) { const s = minutesOf(qs), e = minutesOf(qe); return s <= e ? nowMin >= s && nowMin < e : nowMin >= s || nowMin < e; }
@@ -108,6 +108,7 @@ export const CATEGORY = {
   support: { pref: 'midday', label: 'תמיכה', purpose: 'להציע עזרה אחרי בוקר קשה (תשובה או SOS)' },
   adjust: { pref: 'morning', label: 'בדיקת שינוי', purpose: 'להחליט אם השינוי האחרון עוזר' },
   reconnect: { pref: 'return', label: 'חזרה', purpose: 'שתחזור לשיחה בתוך יום' },
+  weigh_in: { pref: 'weigh', label: 'שקילה שבועית', purpose: 'שתרשום את השקילה ביום ובשעה שבחרה' },
 };
 const sentKinds = async (env, userId, today) => new Set((await all(env, `select kind from coach_proactive_log where user_id = ? and local_date = ?`, userId, today)).map(r => r.kind));
 async function ignoredStreak(env, userId) { const r = await all(env, `select responded from coach_proactive_log where user_id = ? and kind not in ('review_check','raise','review') and kind not like 'slot:%' order by created_at desc limit 3`, userId); return r.length === 3 && r.every(x => !x.responded); }
@@ -138,8 +139,32 @@ async function candidates(env, user, r, ctx, slot) {
   if (slot === 'weekly') P('review', 1, 'הסיכום השבועי שלך מוכן: מה למדתי עלייך, מה עזר, מה לא, ובמה נתמקד בשבוע הבא. מוצאים אותו ב"המסע". רוצה לעבור עליו יחד?', 'הסיכום השבועי שלך מוכן', ['שבוע עבר']);
   return out.sort((a, b) => a.priority - b.priority);
 }
+/* תזכורת לשקילה השבועית: ביום ובשעה שבחרה. משבצת נפרדת, כדי לא לדחוק את הפנייה הרגילה של אותה שעה.
+   לא נשלחת: אם כבר נשקלה השבוע, אם היכולת לא זמינה לה (כולל אמצעי זהירות), אם כיבתה, בהפסקה או בשעות שקטות. */
+async function weighReminder(env, user, r, today, now, stmts, out) {
+  const sent = await sentKinds(env, r.user_id, today); if (sent.has('slot:weigh')) return;
+  await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind, responded) values (?,?,?,1)`, r.user_id, today, 'slot:weigh').run();
+  const c = { category: 'weigh_in', evidence: [`יום ושעת השקילה שבחרה: ${r.w_time || '07:30'}`] };
+  const { activePrecautions } = await import('./safety.js'); const { CAPABILITIES } = await import('./capabilities.js');
+  const pre = activePrecautions(r.care); const prefs = { ...DEFAULT_PREFS, ...safe(r.proactive) };
+  const recent = await first(env, `select count(*) as n from body_metrics where user_id = ? and kind = 'weight' and local_date > ?`, r.user_id, addDays(today, -6));
+  const reason = !(await can(env, user, 'weight_goals')) ? 'היכולת לא זמינה'
+    : [...pre].some(k => CAPABILITIES.weight_numeric_goals.contraindications.includes(k)) ? 'אמצעי זהירות פעיל'
+    : prefs.weigh === false ? 'הסוג הזה כבוי אצלה'
+    : r.paused_until && r.paused_until > today ? 'בהפסקה'
+    : inQuiet(hmNow(r.timezone, now), r.quiet_start, r.quiet_end) ? 'שעות שקטות'
+    : recent.n > 0 ? 'כבר נשקלה השבוע' : null;
+  if (reason) { await logDecision(env, r.user_id, today, c, 'skip', reason); out.skipped++; return; }
+  const mid = uid();
+  await S(env, `insert into coach_messages(id, user_id, role, content, source, meta) values (?,?, 'coach', ?, 'proactive', ?)`, mid, r.user_id, 'היום יום השקילה השבועית. פעם אחת, באותם תנאים כמו בשבוע שעבר, ולרשום ב"המסע". זה רק נתון למגמה, לא ציון.', JSON.stringify({ proactive: 'weigh_in', why: 'שקילה שבועית: היום והשעה שבחרה' })).run();
+  await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind) values (?,?,?)`, r.user_id, today, 'weigh_in').run();
+  const lockPrivate = safe(r.settings).lockScreenPrivacy !== false; let pushed = 0;
+  for (const sub of await all(env, `select * from push_subscriptions where user_id = ?`, r.user_id)) { const res = await sendOne(env, sub, { title: 'המאמנת שלך', body: lockPrivate ? 'יש לך הודעה חדשה' : 'היום יום השקילה השבועית', url: '/?go=journey', tag: 'coach-weigh' }, { ttl: 6 * 3600 }); stmts.push(...res.stmts); if (res.r === 'ok') pushed++; }
+  await logDecision(env, r.user_id, today, c, 'send', 'היום והשעה שבחרה', mid, pushed);
+  out.sent++; out.kinds.weigh_in = (out.kinds.weigh_in || 0) + 1;
+}
 export async function runProactive(env, now = new Date(), { onlyUser = null } = {}) {
-  const rows = await all(env, `select p.*, u.timezone, u.display_name, u.is_admin, u.adult_from, u.settings from coach_profiles p join users u on u.id = p.user_id
+  const rows = await all(env, `select p.*, u.timezone, u.display_name, u.is_admin, u.adult_from, u.settings, w.status as w_status, w.weigh_day as w_day, w.weigh_time as w_time from coach_profiles p join users u on u.id = p.user_id left join weight_goals w on w.user_id = p.user_id
     where p.status = 'active' and u.status = 'active' ${onlyUser ? 'and p.user_id = ?' : ''} limit 300`, ...(onlyUser ? [onlyUser] : []));
   const out = { checked: rows.length, sent: 0, skipped: 0, kinds: {}, reasons: {} }; const stmts = [];
   for (const r of rows) {
@@ -149,6 +174,7 @@ export async function runProactive(env, now = new Date(), { onlyUser = null } = 
       const tz = r.timezone; const today = localDate(tz, now);
       const at = (hm, window = 15) => { const t = zonedToUtc(today, ...hm.split(':').map(Number), tz).getTime(); return now.getTime() >= t && now.getTime() - t <= window * 60000; };
       const dow = new Date(today + 'T12:00:00Z').getUTCDay();
+      if (r.w_status === 'active' && dow === r.w_day && at(r.w_time || '07:30')) await weighReminder(env, user, r, today, now, stmts, out);
       const slot = dow === r.weekly_day && at('10:00') ? 'weekly' : at(r.checkin_time) ? 'morning' : at('13:00') ? 'midday' : at(r.evening_time) ? 'evening' : null;
       if (!slot) continue;   // לא משבצת — לא מחליטות ולא רושמות
       const sent = await sentKinds(env, r.user_id, today);
