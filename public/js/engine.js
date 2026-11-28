@@ -335,8 +335,8 @@ const Mila = (() => {
     }
     return counts;
   }
-  function capCheck(userId, startDate, days = RULES.ROUND_DAYS) {
-    const dates = dateRange(startDate, days);
+  function capCheck(userId, startDate, days = RULES.ROUND_DAYS, weekdays = null) {
+    const dates = dateRange(startDate, days).filter(d => !weekdays || weekdays.includes(new Date(d + 'T12:00:00Z').getUTCDay()));
     const counts = bindingCountByDate(userId, dates);
     const conflicts = dates.filter(d => counts[d] >= RULES.DAILY_CAP);
     const maxCount = Math.max(...dates.map(d => counts[d]));
@@ -389,7 +389,7 @@ const Mila = (() => {
     save();
     return { shared };
   }
-  function createPersonalWord({ title, rule, icon = 'leaf', startDate = today(), circleId = null, libraryId = null, reward = '', rewardShared = false, shareSensitive = false, private: onlyMe = false, days = RULES.ROUND_DAYS }) {
+  function createPersonalWord({ title, rule, icon = 'leaf', startDate = today(), circleId = null, libraryId = null, reward = '', rewardShared = false, shareSensitive = false, private: onlyMe = false, days = RULES.ROUND_DAYS , weekdays = null, remindTime = null }) {
     days = [1, 7, 14, 21, 30].includes(Number(days)) ? Number(days) : RULES.ROUND_DAYS;   // 14 כברירת מחדל; גם פעולה חד-פעמית (1), ניסוי (7), 21, או חודש (30)
     let lib = null, category = null, sensitive = false;
     if (libraryId) {
@@ -406,11 +406,13 @@ const Mila = (() => {
     if (!priv && !circleId) circleId = (myCircles()[0] || {}).id || null;
     const visibility = priv ? 'private' : 'status';
     reward = String(reward || '').trim().slice(0, 80);
-    const cap = capCheck(state.me, startDate, days);
+    const wd = Array.isArray(weekdays) && weekdays.length && weekdays.length < 7 ? [...new Set(weekdays.map(Number))].sort() : null;   // שגרת אימונים: רק בימים שנבחרו
+    const cap = capCheck(state.me, startDate, days, wd);
     if (!cap.ok) throw Object.assign(err('כבר יש לך 3 הרגלים בימים האלה'), { code: 'CAP', cap });
     const def = { id: uid('w'), kind: 'personal', circleId, ownerId: state.me, title: title.trim(), rule: rule.trim(), icon, visibility, version: 1, startDate, status: 'active', createdAt: nowISO(), libraryId: libraryId || null, category, sensitive };
     state.wordDefs[def.id] = def;
-    const c = createCommitment(def.id, state.me, startDate, days);
+    const c = createCommitment(def.id, state.me, startDate, days, wd);
+    c.weekdays = wd; c.remindTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(remindTime || '')) ? remindTime : null;
     c.reward = reward; c.rewardShared = !!(reward && rewardShared);
     if (circleId && visibility !== 'private') addEvent(circleId, state.me, 'word_committed', { defId: def.id, title: def.title });
     grant(state.me, 'first_word', def.id);
@@ -419,10 +421,11 @@ const Mila = (() => {
     return { def, commitment: c };
   }
 
-  function createCommitment(defId, userId, startDate, days = RULES.ROUND_DAYS) {
+  const dowOf = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+  function createCommitment(defId, userId, startDate, days = RULES.ROUND_DAYS, weekdays = null) {
     const c = { id: uid('k'), defId, userId, startDate, endDate: addDays(startDate, days - 1), status: 'active', createdAt: nowISO() };
     state.commitments[c.id] = c;
-    for (const d of dateRange(startDate, days)) {
+    for (const d of dateRange(startDate, days).filter(x => !weekdays || weekdays.includes(dowOf(x)))) {
       const o = { id: uid('o'), commitmentId: c.id, userId, localDate: d, status: 'scheduled', outcome: null, resolvedAt: null, reportedAt: null };
       state.obligations[o.id] = o;
     }

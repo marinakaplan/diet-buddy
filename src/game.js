@@ -66,30 +66,39 @@ function validateWord(title, rule) {
   if (/(הרעב|לא לאכול כלום|צום של|להקיא|לפגוע|חיתוך|סמים|לשתות עד|להשמין)/.test(title + ' ' + rule)) throw err('VALIDATION', 'הניסוח הזה עלול להיות מסוכן. נסי הרגל שמוסיף משהו טוב ליום.');
   return { title, rule };
 }
-const ICONS = new Set(['walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 'sleep', 'moon', 'noSugar', 'leaf', 'meditate', 'pencil', 'heart', 'smile', 'home', 'users', 'coffee', 'call', 'tools', 'star']);
+const ICONS = new Set(['muscle', 'flame', 'walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 'sleep', 'moon', 'noSugar', 'leaf', 'meditate', 'pencil', 'heart', 'smile', 'home', 'users', 'coffee', 'call', 'tools', 'star']);
 const icon = (i) => (ICONS.has(i) ? i : 'leaf');
 const COLORS = new Set(['lime', 'pink', 'lavender', 'mint', 'peach', 'sky']);
 
 /* ---------- תקרה ---------- */
-export async function capInfo(env, userId, start, days = ROUND_DAYS) {
+/* שגרת אימונים: ימים בשבוע (0=ראשון). מחזיר מערך ממוין, או null = כל יום */
+export function parseWeekdays(v) {
+  if (v == null || v === '') return null;
+  const arr = [...new Set((Array.isArray(v) ? v : String(v).split(',')).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort();
+  if (!arr.length) throw err('VALIDATION', 'צריך לבחור לפחות יום אחד');
+  return arr.length === 7 ? null : arr;
+}
+const dowOf = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+export async function capInfo(env, userId, start, days = ROUND_DAYS, weekdays = null) {
   const end = addDays(start, days - 1);
   const horizon = addDays(start, 60 + days);
   const rows = await all(env, `select local_date, count(*) as n from daily_obligations where user_id = ? and status <> 'cancelled' and local_date between ? and ? group by local_date`, userId, start, horizon);
   const count = Object.fromEntries(rows.map(r => [r.local_date, r.n]));
-  const dates = Array.from({ length: days }, (_, i) => addDays(start, i));
+  const dates = Array.from({ length: days }, (_, i) => addDays(start, i)).filter(d => !weekdays || weekdays.includes(dowOf(d)));
   const conflicts = dates.filter(d => (count[d] || 0) >= DAILY_CAP);
   const maxCount = Math.max(0, ...dates.map(d => count[d] || 0));
   let nextFree = null;
-  for (let i = 0; i < 60 && !nextFree; i++) { const s = addDays(start, i); if (Array.from({ length: days }, (_, k) => addDays(s, k)).every(d => (count[d] || 0) < DAILY_CAP)) nextFree = s; }
+  for (let i = 0; i < 60 && !nextFree; i++) { const s = addDays(start, i); if (Array.from({ length: days }, (_, k) => addDays(s, k)).filter(d => !weekdays || weekdays.includes(dowOf(d))).every(d => (count[d] || 0) < DAILY_CAP)) nextFree = s; }
   let conflictingWords = [];
   if (conflicts.length) conflictingWords = await all(env, `select d.title from daily_obligations o join word_commitments k on k.id = o.commitment_id join word_definitions d on d.id = k.definition_id where o.user_id = ? and o.local_date = ? and o.status <> 'cancelled'`, userId, conflicts[0]);
   return { ok: conflicts.length === 0, conflicts, maxCount, nextFree, conflictingWords, end };
 }
 
-function commitmentStmts(env, defId, user, start, end) {
+function commitmentStmts(env, defId, user, start, end, weekdays = null, remindTime = null) {
   const kid = uid(); const today = localDate(user.timezone);
   const stmts = [S(env, `insert into word_commitments(id, definition_id, user_id, start_date, end_date, timezone) values (?,?,?,?,?,?)`, kid, defId, user.id, start, end, user.timezone)];
-  for (let d = start; d <= end; d = addDays(d, 1)) stmts.push(S(env, `insert into daily_obligations(id, commitment_id, user_id, local_date, status) values (?,?,?,?,?)`, uid(), kid, user.id, d, d <= today ? 'open' : 'scheduled'));
+  if (weekdays || remindTime) stmts.push(S(env, `update word_commitments set weekdays = ?, remind_time = ? where id = ?`, weekdays ? weekdays.join(',') : null, remindTime, kid));
+  for (let d = start; d <= end; d = addDays(d, 1)) if (!weekdays || weekdays.includes(dowOf(d))) stmts.push(S(env, `insert into daily_obligations(id, commitment_id, user_id, local_date, status) values (?,?,?,?,?)`, uid(), kid, user.id, d, d <= today ? 'open' : 'scheduled'));
   return { kid, stmts };
 }
 async function runBatch(env, stmts) {
@@ -138,10 +147,14 @@ export async function createPersonalWord(env, user, b) {
   const rewardShared = reward && b.rewardShared === true ? 1 : 0;
   // אורך ההרגל: 14 יום כברירת מחדל, או 21 יום אם נבחר (הרגל משלי)
   const days = DURATIONS.includes(Number(b.days)) ? Number(b.days) : ROUND_DAYS;   // פעולה חד-פעמית, ניסוי של שבוע, 14/21, או הרגל של חודש
-  const cap = await capInfo(env, user.id, start, days);
+  // שגרת אימונים: רק בימים שבחרה, ושעה לתזכורת
+  const weekdays = parseWeekdays(b.weekdays);
+  const remindTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.remindTime || '')) ? String(b.remindTime) : null;
+  if (weekdays && !Array.from({ length: days }, (_, i) => addDays(start, i)).some(d => weekdays.includes(dowOf(d)))) throw err('VALIDATION', 'בתקופה הזו אין אף יום מהימים שבחרת');
+  const cap = await capInfo(env, user.id, start, days, weekdays);
   if (!cap.ok) throw err('CAP', 'כבר יש לך 3 הרגלים בימים האלה', 409, { cap });
   const did = uid(); const end = addDays(start, days - 1);
-  const { kid, stmts } = commitmentStmts(env, did, user, start, end);
+  const { kid, stmts } = commitmentStmts(env, did, user, start, end, weekdays, remindTime);
   const batch = [S(env, `insert into word_definitions(id, kind, circle_id, owner_id, title, rule, icon, visibility, start_date, end_date, status, library_id, category, library_version) values (?,?,?,?,?,?,?,?,?,?,'active',?,?,?)`, did, 'personal', circleId, user.id, title, rule, icon(lib ? lib.icon : b.icon), vis, start, end, lib ? lib.id : null, lib ? lib.cat : null, lib ? lib.version : null), ...stmts];
   if (reward) batch.push(S(env, `update word_commitments set reward = ?, reward_shared = ? where id = ?`, reward, rewardShared, kid));
   if (circleId && vis !== 'private') batch.push(eventStmt(env, circleId, user.id, 'word_committed', { defId: did, title }));

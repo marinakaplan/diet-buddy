@@ -16,8 +16,8 @@ const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
 const first = (env, sql, ...b) => S(env, sql, ...b).first();
 const all = async (env, sql, ...b) => (await S(env, sql, ...b).all()).results || [];
 const safe = (s, d = {}) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
-export const KINDS = { morning: 'פתיחת יום', midday: 'בדיקת אמצע יום', evening: 'סיכום ערב', weekly: 'שיחה שבועית', return: 'חזרה אחרי הפסקה', event: 'הכנה לאירועים', weigh: 'תזכורת לשקילה השבועית' };
-export const DEFAULT_PREFS = { morning: true, midday: false, evening: true, weekly: true, return: true, event: true, weigh: true };
+export const KINDS = { morning: 'פתיחת יום', midday: 'בדיקת אמצע יום', evening: 'סיכום ערב', weekly: 'שיחה שבועית', return: 'חזרה אחרי הפסקה', event: 'הכנה לאירועים', weigh: 'תזכורת לשקילה השבועית', workout: 'תזכורת לאימון בשעה שקבעתי' };
+export const DEFAULT_PREFS = { morning: true, midday: false, evening: true, weekly: true, return: true, event: true, weigh: true, workout: true };
 const PLAN_LABEL = { family_meal: 'ארוחה משפחתית', restaurant: 'מסעדה', event: 'אירוע', travel: 'נסיעה', hard_day: 'יום עמוס', other: '' };
 const minutesOf = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
 export function inQuiet(nowMin, qs, qe) { const s = minutesOf(qs), e = minutesOf(qe); return s <= e ? nowMin >= s && nowMin < e : nowMin >= s || nowMin < e; }
@@ -109,6 +109,7 @@ export const CATEGORY = {
   adjust: { pref: 'morning', label: 'בדיקת שינוי', purpose: 'להחליט אם השינוי האחרון עוזר' },
   reconnect: { pref: 'return', label: 'חזרה', purpose: 'שתחזור לשיחה בתוך יום' },
   weigh_in: { pref: 'weigh', label: 'שקילה שבועית', purpose: 'שתרשום את השקילה ביום ובשעה שבחרה' },
+  workout: { pref: 'workout', label: 'אימון', purpose: 'שתגיע לאימון שקבעה, ושתסמן אחרי' },
 };
 const sentKinds = async (env, userId, today) => new Set((await all(env, `select kind from coach_proactive_log where user_id = ? and local_date = ?`, userId, today)).map(r => r.kind));
 async function ignoredStreak(env, userId) { const r = await all(env, `select responded from coach_proactive_log where user_id = ? and kind not in ('review_check','raise','review') and kind not like 'slot:%' order by created_at desc limit 3`, userId); return r.length === 3 && r.every(x => !x.responded); }
@@ -164,6 +165,28 @@ async function weighReminder(env, user, r, today, now, stmts, out) {
   await logDecision(env, r.user_id, today, c, 'send', 'היום והשעה שבחרה', mid, pushed);
   out.sent++; out.kinds.weigh_in = (out.kinds.weigh_in || 0) + 1;
 }
+/* תזכורת לאימון: בימים ובשעה שקבעה בשגרת האימונים, רק אם היום עוד לא סומן.
+   משבצת נפרדת לכל שגרה, לא נספרת בתקרה היומית (היא בחרה את השעה). מכבדת שעות שקטות, הפסקה, "בלי פניות" והעדפה. */
+async function workoutReminders(env, user, r, today, now, at, stmts, out) {
+  const rows = await all(env, `select k.id, k.remind_time, d.title from word_commitments k join word_definitions d on d.id = k.definition_id join daily_obligations o on o.commitment_id = k.id and o.local_date = ?
+    where k.user_id = ? and k.status = 'active' and k.remind_time is not null and o.outcome is null and o.status in ('scheduled','open')`, today, r.user_id);
+  for (const k of rows) {
+    if (!at(k.remind_time)) continue;
+    const kind = 'workout:' + k.id;
+    const ins = await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind, responded) values (?,?,?,1)`, r.user_id, today, kind).run();
+    if (!ins.meta || !ins.meta.changes) continue;
+    const prefs = { ...DEFAULT_PREFS, ...safe(r.proactive) };
+    const c = { category: 'workout', evidence: [`שגרה: ${k.title} ב-${k.remind_time}`] };
+    const reason = prefs.workout === false ? 'הסוג הזה כבוי אצלה' : r.max_per_day <= 0 ? 'ביקשה בלי פניות' : r.paused_until && r.paused_until > today ? 'בהפסקה' : inQuiet(hmNow(r.timezone, now), r.quiet_start, r.quiet_end) ? 'שעות שקטות' : null;
+    if (reason) { await logDecision(env, r.user_id, today, c, 'skip', reason); out.skipped++; continue; }
+    const mid = uid();
+    await S(env, `insert into coach_messages(id, user_id, role, content, source, meta) values (?,?, 'coach', ?, 'proactive', ?)`, mid, r.user_id, `היום ${k.title}, ב-${k.remind_time}. אחרי האימון מסמנים "עשיתי" במסך "היום". ואם היום לא מסתדר, גם זה בסדר לסמן.`, JSON.stringify({ proactive: 'workout', why: `שגרת אימונים: ${k.title} ב-${k.remind_time}` })).run();
+    const lockPrivate = safe(r.settings).lockScreenPrivacy !== false; let pushed = 0;
+    for (const sub of await all(env, `select * from push_subscriptions where user_id = ?`, r.user_id)) { const res = await sendOne(env, sub, { title: 'המאמנת שלך', body: lockPrivate ? 'יש לך הודעה חדשה' : `היום ${k.title} ב-${k.remind_time}`, url: '/', tag: 'workout-' + k.id }, { ttl: 3 * 3600 }); stmts.push(...res.stmts); if (res.r === 'ok') pushed++; }
+    await logDecision(env, r.user_id, today, c, 'send', 'השעה שקבעה', mid, pushed);
+    out.sent++; out.kinds.workout = (out.kinds.workout || 0) + 1;
+  }
+}
 export async function runProactive(env, now = new Date(), { onlyUser = null } = {}) {
   const rows = await all(env, `select p.*, u.timezone, u.display_name, u.is_admin, u.adult_from, u.settings, w.status as w_status, w.weigh_day as w_day, w.weigh_time as w_time from coach_profiles p join users u on u.id = p.user_id left join weight_goals w on w.user_id = p.user_id
     where p.status = 'active' and u.status = 'active' and coalesce(u.email, '') not like 'lab-%@lab.local' ${onlyUser ? 'and p.user_id = ?' : ''} limit 300`, ...(onlyUser ? [onlyUser] : []));
@@ -176,6 +199,7 @@ export async function runProactive(env, now = new Date(), { onlyUser = null } = 
       const at = (hm, window = 15) => { const t = zonedToUtc(today, ...hm.split(':').map(Number), tz).getTime(); return now.getTime() >= t && now.getTime() - t <= window * 60000; };
       const dow = new Date(today + 'T12:00:00Z').getUTCDay();
       if (r.w_status === 'active' && dow === r.w_day && at(r.w_time || '07:30')) await weighReminder(env, user, r, today, now, stmts, out);
+      await workoutReminders(env, user, r, today, now, at, stmts, out);
       const slot = dow === r.weekly_day && at('10:00') ? 'weekly' : at(r.checkin_time) ? 'morning' : at('13:00') ? 'midday' : at(r.evening_time) ? 'evening' : null;
       if (!slot) continue;   // לא משבצת — לא מחליטות ולא רושמות
       const sent = await sentKinds(env, r.user_id, today);
@@ -188,7 +212,7 @@ export async function runProactive(env, now = new Date(), { onlyUser = null } = 
       if (!cands.length) { await skip({ category: 'none', evidence: [] }, 'אין משהו שיועיל עכשיו — שתיקה'); continue; }
       const c = cands[0]; for (const x of cands.slice(1)) await skip(x, 'נבחרה פנייה חשובה יותר באותה משבצת');
       const nowMin = hmNow(tz, now);
-      const sentToday = [...sent].filter(k => !k.startsWith('slot:') && !['review', 'raise', 'review_check', 'weigh_in'].includes(k)).length;   // תזכורת השקילה שבחרה לא תופסת את המקום של פנייה אחרת
+      const sentToday = [...sent].filter(k => !k.startsWith('slot:') && !k.startsWith('workout:') && !['review', 'raise', 'review_check', 'weigh_in'].includes(k)).length;   // תזכורת השקילה שבחרה לא תופסת את המקום של פנייה אחרת
       const lastUser = ctx.lastUserAt ? now.getTime() - Date.parse(ctx.lastUserAt) : Infinity;
       const reason = !prefs[CATEGORY[c.category].pref] ? 'הסוג הזה כבוי אצלה'
         : r.paused_until && r.paused_until > today ? 'בהפסקה'

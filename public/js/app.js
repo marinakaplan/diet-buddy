@@ -600,7 +600,7 @@ const App = (() => {
         </div>` : `${lateCards.length ? `<div class="section-title">עוד לא דיווחת על אתמול <small>אפשר עד ${Mila.RULES.GRACE_HOUR}:00</small></div>${lateCards.map(todayRow).join('')}` : ''}
       ${nowCards.length || !lateCards.length ? `<div class="section-title">ההרגלים שלי היום ${nowCards.length ? `<small>${nowCards.filter(x => x.outcome).length}/${nowCards.length}</small>` : ''}</div>
       ${nowCards.length ? nowCards.map(todayRow).join('') : emptyState({ mood: 'sleepy', title: 'אין לך הרגל היום', text: 'ההרגלים שבחרת עוד לא התחילו, או שכבר נגמרו.', actions: active.length < Mila.RULES.DAILY_CAP ? `<button class="btn primary" onclick="App.openPick()">בוחרת הרגל</button>` : '' })}` : ''}`}
-      ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<button class="btn ghost mt" onclick="App.openPick()">${icon('plus', 20)} עוד הרגל</button>` : ''}
+      ${cards.length && active.length < Mila.RULES.DAILY_CAP ? `<div class="btn-row mt"><button class="btn ghost" onclick="App.openPick()">${icon('plus', 20)} עוד הרגל</button><button class="btn ghost" onclick="App.openRoutine()">${icon('dumbbell', 20)} שגרת אימונים</button></div>` : ''}
       ${typeof MilaCoach !== 'undefined' && MilaCoach.homeFood ? MilaCoach.homeFood() : ''}
       ${groupInvites().slice(0, 1).map(groupInviteCard).join('')}
       ${sharedWaiting.slice(0, 1).map(sharedInviteCard).join('')}
@@ -736,6 +736,50 @@ const App = (() => {
     ideasOpen = false; ideasCat = 0;
     go('wordNew');
   }
+  /* ============================================================
+     שגרת אימונים: סוג, ימים בשבוע, שעה ומשך. הרגל שקורה רק בימים שנבחרו (ימי מנוחה לא נספרים כפספוס)
+     ============================================================ */
+  const RT_TYPES = [['walk', 'הליכה', 'walk'], ['run', 'ריצה', 'run'], ['gym', 'חדר כושר', 'dumbbell'], ['pilates', 'פילאטיס', 'muscle'], ['yoga', 'יוגה', 'meditate'], ['swim', 'שחייה', 'water'], ['dance', 'ריקוד', 'heart'], ['other', 'משהו אחר', 'flame']];
+  const RT_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const RT_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+  let rt = null;
+  function openRoutine() { rt = { type: 'walk', custom: '', days: [], time: '18:00', minutes: 30, period: 30 }; go('routine'); }
+  const rtTitle = () => { const t = RT_TYPES.find(x => x[0] === rt.type); return rt.type === 'other' ? (rt.custom.trim() || 'אימון') : t[1]; };
+  const rtDaysText = () => rt.days.slice().sort().map(d => RT_DAYS[d]).join(', ');
+  const rtCount = () => { let n = 0; const t0 = Mila.today(); for (let i = 0; i < rt.period; i++) { const d = new Date(Mila.addDays ? Mila.addDays(t0, i) + 'T12:00:00Z' : Date.parse(t0 + 'T12:00:00Z') + i * 864e5); if (rt.days.includes(d.getUTCDay())) n++; } return n; };
+  SCREENS.routine = () => {
+    if (!rt) openRoutine();
+    const n = rt.days.length; const cnt = n ? rtCount() : 0;
+    return `${topbar({ title: 'שגרת אימונים' })}
+      <div class="rt">
+        <div class="small muted mb">בימים שתבחרי האימון יופיע במסך "היום", עם תזכורת בשעה שקבעת. ימי מנוחה לא נחשבים פספוס.</div>
+        <div class="section-title">איזה אימון?</div>
+        <div class="chips rt-types">${RT_TYPES.map(([k, l, ic]) => `<button class="chip select ${rt.type === k ? 'on' : ''}" onclick="App.rtSet('type','${k}')">${icon(ic, 15)} ${l}</button>`).join('')}</div>
+        ${rt.type === 'other' ? `<input id="rt-custom" class="input mt" maxlength="30" placeholder="למשל: אימון כוח בבית" value="${esc(rt.custom)}" oninput="App.rtSet('custom', this.value, true)">` : ''}
+        <div class="section-title">באילו ימים?</div>
+        <div class="rt-days" role="group" aria-label="ימים בשבוע">${RT_SHORT.map((d, i) => `<button class="rt-day ${rt.days.includes(i) ? 'on' : ''}" aria-pressed="${rt.days.includes(i)}" aria-label="${RT_DAYS[i]}" onclick="App.rtDay(${i})">${d}</button>`).join('')}</div>
+        <div class="tiny muted mt">${n ? `${n} ${n === 1 ? 'פעם' : 'פעמים'} בשבוע: ${esc(rtDaysText())}` : 'אפשר להתחיל מפעמיים בשבוע. עדיף פחות, ובקביעות.'}</div>
+        <div class="btn-row mt">
+          <label class="small" style="flex:1">באיזו שעה?<input class="input" type="time" value="${esc(rt.time)}" onchange="App.rtSet('time', this.value, true)"></label>
+          <label class="small" style="flex:1">כמה זמן?<select class="input" onchange="App.rtSet('minutes', Number(this.value), true)">${[15, 20, 30, 45, 60, 90].map(m => `<option value="${m}"${rt.minutes === m ? ' selected' : ''}>${m} דקות</option>`).join('')}</select></label>
+        </div>
+        <div class="section-title">לכמה זמן?</div>
+        <div class="seg">${[[14, 'שבועיים'], [30, 'חודש']].map(([v, l]) => `<button class="${rt.period === v ? 'on' : ''}" onclick="App.rtSet('period', ${v})">${l}</button>`).join('')}</div>
+        ${n ? `<div class="card tight mt rt-sum"><div class="bold">${esc(rtTitle())}</div><div class="small muted">${esc(rtDaysText())} · ${esc(rt.time)} · ${rt.minutes} דקות</div><div class="tiny muted">${cnt} אימונים ב${rt.period === 14 ? 'שבועיים' : 'חודש'} הקרובים. אחרי כל אימון מסמנים "עשיתי".</div></div>` : ''}
+        <button class="btn primary mt" ${n && !busy ? '' : 'disabled'} onclick="App.rtCommit()">${busy ? 'רגע…' : 'מתחילה'}</button>
+      </div>`;
+  };
+  function rtSet(k, v, quiet) { if (!rt) return; rt[k] = v; if (!quiet) render(); }
+  function rtDay(i) { const j = rt.days.indexOf(i); if (j >= 0) rt.days.splice(j, 1); else rt.days.push(i); render(); }
+  async function rtCommit() {
+    if (!rt || !rt.days.length || busy) return;
+    const title = rtTitle(); const ic = (RT_TYPES.find(x => x[0] === rt.type) || [])[2] || 'flame';
+    busy = true; render();
+    try {
+      await Store().createPersonalWord({ title, rule: `${rtDaysText()}, ב-${rt.time}, ${rt.minutes} דקות`, icon: ic, startDate: Mila.today(), days: rt.period, weekdays: rt.days.slice().sort(), remindTime: rt.time, reward: '' });
+      busy = false; rt = null; FX.buzz && FX.buzz(10); toast('השגרה בפנים. אזכיר לך בשעה שקבעת.', 'lime'); go('today', {}, { reset: true });
+    } catch (e) { busy = false; render(); fail(e); }
+  }
   SCREENS.wordNew = () => {
     if (!wiz) wiz = { step: 1, title: '', rule: '', icon: 'leaf', startDate: Mila.today(), circleId: null };
     const steps = `<div class="steps">${[1, 2].map(i => `<i class="${i <= wiz.step ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -832,7 +876,8 @@ const App = (() => {
       }; return main.map(row).join('') + (rest.length ? `<details class="pick-more" ${rest.some(c => c.id === pick.open || L.inCategory(c.id).some(ch => pick.selected.includes(ch.id))) ? 'open' : ''}><summary class="small muted">תחומים נוספים</summary>${rest.map(row).join('')}</details>` : ''); })()}
       <div class="pick-bar"><span class="small">${n === 0 ? '0 מתוך 3 נבחרו' : n === 1 ? 'אחד מתוך 3 נבחר' : `${n} מתוך 3 נבחרו`}</span>${n ? `<button class="btn text xs" onclick="App.pickClear()">ניקוי בחירה</button>` : ''}</div>
       <button class="btn primary" ${n ? '' : 'disabled'} onclick="App.pickNext()">בחרתי. מה הלאה?</button>
-      <button class="btn text mt" onclick="App.pickCustom()">${icon('plus', 16)} לא מצאת? צרי הרגל משלך</button>`;
+      <button class="btn text mt" onclick="App.pickCustom()">${icon('plus', 16)} לא מצאת? צרי הרגל משלך</button>
+      <button class="btn text" onclick="App.openRoutine()">${icon('dumbbell', 16)} שגרת אימונים: ימים ושעה קבועים</button>`;
   };
   const REWARD_EXAMPLES = ['למשל: אוכלת את השוקולד שהחבאתי מהילדים', 'למשל: ערב שלם שאף אחד לא קורא לי אמא', 'למשל: קונה את השמלה שאין לי לאן ללבוש', 'למשל: ישנה עד 10 בשבת, ומישהו אחר קם לילדים', 'למשל: אמבטיה. עם דלת נעולה.', 'למשל: יוצאת מקבוצת הוואטסאפ של הגן', 'למשל: מספרת לכולן. פעמיים.', 'למשל: מזמינה סושי ולא מתחלקת', 'למשל: כוס יין ושעה שאף אחד לא מדבר איתי', 'למשל: מסאז׳, ומישהו אחר משלם'];
   const rewardExample = (id, i) => REWARD_EXAMPLES[((pick.exStart || 0) + i) % REWARD_EXAMPLES.length]; // כל הרגל דוגמה אחרת, ומשתנה בכל פתיחה
@@ -969,12 +1014,12 @@ const App = (() => {
     const mine = c.userId === Mila.me().id;
     return `${topbar({ title: '', end: mine ? `<button class="icon-btn" aria-label="עוד" onclick="App.wordMenu('${id}')">${icon('more', 22)}</button>` : '' })}
       <div class="sheet-hero" style="margin-top:-6px">${wordTile(def, 'lg')}<div class="sheet-title">${esc(def.title)}</div><div class="sheet-sub" style="margin-bottom:6px">${esc(def.rule)}</div>
-        <div class="chips">${def.kind === 'group' ? `<span class="chip lav">${icon('users', 13)} הרגל משותף</span>` : `<span class="chip">${icon('user', 13)} אישי</span>`}${circle ? `<span class="chip outline" onclick="App.go('circle',{id:'${circle.id}'})">${esc(circle.name)}</span>` : def.kind !== 'group' && def.visibility === 'private' ? '<span class="chip outline">רק אני</span>' : ''}${c.status !== 'active' ? `<span class="chip outline">${c.status === 'completed' ? 'נגמר' : 'נעצר'}</span>` : ''}</div></div>
+        <div class="chips">${c.weekdays ? `<span class="chip lime">${icon('calendar', 13)} ${c.weekdays.map(d => ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][d]).join(' ')}${c.remindTime ? ` · ${esc(c.remindTime)}` : ''}</span>` : ''}${def.kind === 'group' ? `<span class="chip lav">${icon('users', 13)} הרגל משותף</span>` : `<span class="chip">${icon('user', 13)} אישי</span>`}${circle ? `<span class="chip outline" onclick="App.go('circle',{id:'${circle.id}'})">${esc(circle.name)}</span>` : def.kind !== 'group' && def.visibility === 'private' ? '<span class="chip outline">רק אני</span>' : ''}${c.status !== 'active' ? `<span class="chip outline">${c.status === 'completed' ? 'נגמר' : 'נעצר'}</span>` : ''}</div></div>
       ${fresh ? `<div class="note lime">${icon('sparkle', 18)}<span>מתחיל ${Mila.relDay(c.startDate)}. דיווח עד ${Mila.RULES.GRACE_HOUR}:00 למחרת.</span></div>` : ''}
       <div class="stat-grid mb"><div class="stat lime"><div class="n">${st.success}</div><div class="l">עמדתי</div></div><div class="stat pink"><div class="n">${st.miss}</div><div class="l">פספסתי</div></div><div class="stat lav"><div class="n">${st.current}${icon('flame', 18)}</div><div class="l">ברצף</div></div></div>
       ${c.reward ? `<div class="card tight pastel-lav"><div class="tiny muted">${mine ? 'אם אצליח, אני…' : `${esc(Mila.user(c.userId).name)} הבטיחה לעצמה`}</div><div class="bold">${esc(c.reward)}</div></div>` : ''}
       ${mine && c.status === 'active' ? `<div class="btn-row mb word-invite"><button class="btn ghost sm" onclick="App.inviteFlow({ commitmentId: '${id}', kind: 'follow' })">בואי תעזרי לי לעמוד במילה שלי</button><button class="btn ghost sm" onclick="App.inviteFlow({ commitmentId: '${id}', kind: 'same' })">בואי, שתינו צריכות את זה</button></div>` : ''}
-      <div class="card"><div class="card-title">${st.length || 14} הימים <span class="link">${c.status === 'active' ? `יום ${Math.max(st.dayIndex, 1)}` : `${Mila.fmtDate(c.startDate)} – ${Mila.fmtDate(c.endDate)}`}</span></div>${days14(id)}</div>
+      <div class="card"><div class="card-title">${c.weekdays ? `${Mila.obligationsOf ? Mila.obligationsOf(c.id).filter(o => o.status !== 'cancelled').length : ''} האימונים` : `${st.length || 14} הימים`} <span class="link">${c.status === 'active' ? `יום ${Math.max(st.dayIndex, 1)}` : `${Mila.fmtDate(c.startDate)} – ${Mila.fmtDate(c.endDate)}`}</span></div>${days14(id)}</div>
       ${mine && todayOb && !todayOb.outcome && Mila.isOpenNow(todayOb) ? `<button class="btn primary mb" onclick="App.reportSheet('${todayOb.id}')">${icon('check', 20)} דיווח על היום</button>` : ''}
       <div class="card tight">
         <div class="kv"><span class="k">${icon('calendar', 18)} הסבב</span><span class="v">${Mila.fmtDate(c.startDate)} – ${Mila.fmtDate(c.endDate)}</span></div>
@@ -2241,6 +2286,7 @@ const App = (() => {
   document.addEventListener('DOMContentLoaded', init);
 
   return {
+    openRoutine, rtSet, rtDay, rtCommit,
     go, back, tab, refresh, closeSheet, toast,     suChange, suToggle, signup, googleSignIn, authSet, completeProfile, signOut,
     sendEncouragement, rotateInvite, openInvite, rename, unblock, ideasCat: setIdeasCat, ideasToggle,
     reportSheet, confirmMiss, excuseSheet, doReport, correctionSheet, _corrPick, doCorrect,

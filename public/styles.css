@@ -1283,3 +1283,10 @@ button.list-row.card { width: 100%; text-align: start; }
 .sup-mini { display: flex; align-items: center; gap: 4px; margin-top: 18px; padding: 8px 10px; border: 1px dashed #F2C6D6; background: #FFF7FA; }
 .sup-mini-b { flex: 1; display: flex; align-items: center; gap: 10px; text-align: start; font-size: .82rem; color: var(--ink2, #5E5866); }
 .sup-mini-b b { color: var(--ink); }
+/* שגרת אימונים */
+.rt-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.rt-day { aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--line-2, #D9CFD6); background: var(--card, #fff); font-weight: 700; font-size: .95rem; color: var(--ink); }
+.rt-day.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.rt-types .chip { display: inline-flex; align-items: center; gap: 4px; }
+.rt-sum { background: var(--lime-soft, #F4FBD7); }
+.rt label .input { margin-top: 4px; }
