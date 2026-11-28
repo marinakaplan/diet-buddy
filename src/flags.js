@@ -51,7 +51,8 @@ export async function planOf(env, user) {
   if (user.__plan !== undefined) return user.__plan;
   let row = null;
   try { row = await env.DB.prepare(`select plan, expires_at from entitlements where user_id = ?`).bind(user.id).first(); } catch (e) { row = null; }
-  const plan = row && (!row.expires_at || row.expires_at > nowISO()) ? row.plan : 'free';
+  // מנהלת המערכת (המייסדת) בלי מסלול מוגדר: חוויה מלאה, כדי לראות את מה שהמשתמשות רואות (כולל מכסת שיחה עם מודל)
+  const plan = row && (!row.expires_at || row.expires_at > nowISO()) ? row.plan : (user.is_admin ? 'together' : 'free');
   user.__plan = plan; user.__planExpires = row && row.expires_at;
   return plan;
 }
