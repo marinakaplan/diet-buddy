@@ -1391,3 +1391,7 @@ body:has(#cookie-note) #a11y-btn { bottom: calc(96px + env(safe-area-inset-botto
 /* כרטיס "שמרי במסך הבית": שורה שקטה, לא באנר */
 .inst-card.inst-hero { padding: 12px 14px; }
 .inst-card.inst-hero .inst-icon.sm { width: 36px; height: 36px; }
+
+/* שדה טקסט במיקוד: מסגרת כהה דקה והילה עדינה — אותה שפה כמו סימון בחירה. בלי המסגרת הכחולה העבה */
+.input:focus, textarea.input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(28, 26, 31, .07); }
+.input:focus-visible, textarea.input:focus-visible { outline: none; }

@@ -456,9 +456,9 @@ const App = (() => {
     return `<div class="ob">
       ${obDots(1)}
       <div class="ob-hero">${liveLogo(72)}</div>
-      <h1 class="ob-title">נעים להכיר!<br>איך קוראים לך?</h1>
-      <p class="ob-sub">${invitePeek && invitePeek.ok ? `<b>${esc(invitePeek.inviter.name)}</b> מחכה לך בקבוצה ״${esc(invitePeek.circleName)}״. ככה היא תראה אותך.` : 'ככה החברות יראו אותך.'}</p>
-      <input class="input ob-input" id="pf-name" placeholder="השם שלך" maxlength="30" value="${esc(authForm.name || (Api.me && Api.me.name) || '')}" oninput="App.authSet('name', this.value)">
+      <h1 class="ob-title">בואי נכיר!<br>איך קוראים לך?</h1>
+      <p class="ob-sub">${invitePeek && invitePeek.ok ? `<b>${esc(invitePeek.inviter.name)}</b> מחכה לך בקבוצה ״${esc(invitePeek.circleName)}״. ככה היא תראה אותך.` : 'ככה המאמנת והחברות יפנו אלייך.'}</p>
+      <input class="input ob-input" id="pf-name" placeholder="השם שלך" maxlength="30" autocomplete="given-name" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" value="${esc(authForm.name || (Api.me && Api.me.name) || '')}" oninput="App.authSet('name', this.value)">
       <div class="checkbox-row ob-agree ${agreed ? 'on' : ''}" role="presentation" tabindex="-1" onclick="App.authAgree()"><span class="box" role="checkbox" tabindex="0" aria-checked="${agreed}" aria-labelledby="agree-text" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();App.authAgree()}">${agreed ? icon('check', 16) : ''}</span><span id="agree-text">אני מסכימה לתנאי השימוש ולמדיניות הפרטיות</span></div>
       <div class="ob-legal">לקריאה: <a href="/terms" target="_blank" rel="noopener">תנאי השימוש</a> · <a href="/privacy" target="_blank" rel="noopener">מדיניות הפרטיות</a></div>
       <div class="ob-foot"><button class="btn primary" id="pf-go" ${busy ? 'disabled' : ''} onclick="App.completeProfile()">${busy ? 'רגע…' : 'ממשיכה'}</button>
