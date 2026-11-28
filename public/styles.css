@@ -41,6 +41,7 @@
   --sky-ink: #2F67B0;
 
   --danger: #D23B63;
+  --pick-soft: #F7F4F6;  /* רקע של אפשרות שנבחרה. כלל אחד לכל האפליקציה: מסגרת כהה דקה + הרקע הזה. ראו docs/UI-RULES.md */
 
   --r-xl: 0; --r-lg: 0; --r-md: 0; --r-sm: 0;
   --shadow: none;
@@ -156,7 +157,7 @@ img, svg { display: block; }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; margin: 0 -20px; padding-inline: 20px; }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chip.select { background: var(--card); border: 1px solid var(--line-2); color: var(--ink); padding: 8px 12px; font-size: .85rem; font-weight: 500; cursor: pointer; }
-.chip.select.on { background: var(--lime-soft); border-color: var(--lime-deep); }
+.chip.select.on { background: var(--pick-soft); border-color: var(--ink); font-weight: 600; }
 
 /* ---------- סטטיסטיקות ---------- */
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -238,9 +239,12 @@ textarea.input { min-height: 84px; resize: vertical; }
 .input-row { display: flex; gap: 8px; }
 .input-row .input { flex: 1; }
 .choice { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line-2); padding: 12px 14px; margin-bottom: 8px; cursor: pointer; transition: all .15s; }
-.choice.on { border-color: var(--ink); }
+.choice.on { border-color: var(--ink); background: var(--pick-soft); }
 .choice .radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--ink-4); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #1B1B1F; }
-.choice.on .radio { background: var(--lime); border-color: var(--lime-deep); }
+.choice .radio { position: relative; }
+.choice .radio svg { display: none; }
+.choice.on .radio { border-color: var(--ink); }
+.choice.on .radio::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--ink); }
 .choice .body { flex: 1; }
 .choice .t { font-weight: 500; }
 .choice .m { font-size: .78rem; color: var(--ink-2); }
@@ -253,7 +257,7 @@ textarea.input { min-height: 84px; resize: vertical; }
 .switch.on::after { transform: translateX(-18px); }
 .checkbox-row { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; font-size: .88rem; cursor: pointer; }
 .checkbox-row .box { width: 18px; height: 18px; border: 1.5px solid var(--ink-4); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; color: #1B1B1F; }
-.checkbox-row.on .box { background: var(--lime); border-color: var(--lime-deep); }
+.checkbox-row.on .box { background: var(--ink); border-color: var(--ink); color: #fff; }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .kv:last-child { border-bottom: 0; }
 .kv .k { color: var(--ink-2); display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; }
@@ -394,7 +398,7 @@ textarea.input { min-height: 84px; resize: vertical; }
 .pick-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .pick-row:last-child { border-bottom: 0; }
 .pick-row .box { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--ink-4); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #1B1B1F; }
-.pick-row.on .box { background: var(--lime); border-color: var(--lime-deep); }
+.pick-row.on .box { background: var(--ink); border-color: var(--ink); color: #fff; }
 .pick-row.off { opacity: .45; }
 .pick-row .body { flex: 1; min-width: 0; }
 .pick-row .t { font-weight: 500; font-size: .92rem; }
@@ -765,7 +769,7 @@ body.wide #screen { padding-inline: 24px; }
 .ob-pick:active { transform: scale(.97); }
 
 .ob-pick .t { font-weight: 700; font-size: .95rem; line-height: 1.3; }
-.ob-pick.on { background: var(--lime); border-color: var(--ink); animation: obpop .3s cubic-bezier(.2, 1.6, .4, 1); }
+.ob-pick.on { background: var(--pick-soft); border-color: var(--ink); animation: obpop .3s cubic-bezier(.2, 1.6, .4, 1); }
 .ob-pick .ok { position: absolute; top: 10px; inset-inline-end: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; }
 @keyframes obpop { 50% { transform: scale(1.05); } }
 .ob-more { margin-top: 8px; font-size: .9rem; color: var(--ink-2); }
@@ -774,7 +778,7 @@ body.wide #screen { padding-inline: 24px; }
 
 .ob-choice b { display: block; font-size: 1.05rem; }
 .ob-choice small { display: block; color: var(--ink-2); font-size: .84rem; margin-top: 2px; }
-.ob-choice.on { background: var(--lime); border-color: var(--ink); }
+.ob-choice.on { background: var(--pick-soft); border-color: var(--ink); }
 .ob-choice.on small { color: var(--ink); }
 .ob-go { font-size: 1.05rem; padding-block: 15px; }
 @media (prefers-reduced-motion: reduce) { .ob-in, .ob-hero, .ob-title, .ob-sub, .ob-input, .ob-agree, .ob-pick, .ob-choice { animation-name: w2fade !important; } }
@@ -785,7 +789,7 @@ body.wide #screen { padding-inline: 24px; }
 .ob-hero .ll-smile, .th-brand .ll-smile { opacity: 1; animation: llsmirk 9s ease 4s infinite; }
 .ob-hero .ll-eyes-narrow, .th-brand .ll-eyes-narrow { animation: llside-n 9s ease 4s infinite; }
 .ob-pick > .ic, .ob-choice > .ic { width: 40px; height: 40px; display: grid; place-items: center; background: var(--bg); color: var(--ink); flex: none; }
-.ob-pick.on > .ic, .ob-choice.on > .ic { background: rgba(255,255,255,.6); }
+.ob-pick.on > .ic, .ob-choice.on > .ic { background: var(--card); }
 .ob-title-sm { font-size: 1.55rem; }
 .ob-title-gap { margin-bottom: 22px; }
 .stamp.with-sub { flex-direction: column; gap: 22px; background: #FCFAF9; }
@@ -1310,9 +1314,7 @@ button.list-row.card { width: 100%; text-align: start; }
 /* ---------- מידע מחובר: רישום מהיר, ציר זמן, ניצחונות, מגמת משקל ---------- */
 .ql-card { padding: 14px; }
 .ql-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
-.ql-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); text-align: start; font: inherit; cursor: pointer; min-height: 72px; border-radius: 12px; }
-.ql-btn.on { border-color: var(--lime-deep); background: var(--lime-soft); }
-.ql-btn:focus-visible { outline: 3px solid var(--lav-ink); outline-offset: 2px; }
+.ql-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); text-align: start; font: inherit; cursor: pointer; min-height: 72px; }
 .ql-ic { color: var(--ink); opacity: .8; }
 .ql-t { font-weight: 600; font-size: 14px; }
 .ql-s { font-size: 12px; color: var(--ink-2); }
@@ -1346,10 +1348,7 @@ button.list-row.card { width: 100%; text-align: start; }
 
 /* "איך הרגשתי": שאלה אחת בכל מסך, מרווח נדיב */
 .feel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.feel-dots { display: flex; gap: 6px; }
-.feel-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
-.feel-dots i.on { background: var(--ink); width: 20px; border-radius: 4px; }
-.feel-dots i.done { background: var(--ink-3); }
+.feel-steps { width: 90px; margin: 0; }
 .feel-sub { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
 .feel-q { font-size: 18px; font-weight: 600; margin: 22px 0 12px; line-height: 1.4; }
 .feel-q.feel-gap { margin-top: 30px; }
@@ -1357,11 +1356,10 @@ button.list-row.card { width: 100%; text-align: start; }
 .opt-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .opt { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 52px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 16px; text-align: start; cursor: pointer; }
 .opt.on { background: transparent; }
-.opt-dot { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-2); position: relative; transition: border-color .15s; }
+.opt-dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--ink-4); position: relative; transition: border-color .15s; }   /* זהה ל-.choice .radio */
 .opt.on .opt-dot { border-color: var(--ink); }
-.opt.on .opt-dot::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--ink); }
+.opt.on .opt-dot::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--ink); }
 .opt.on .opt-t { font-weight: 600; }
-.opt:focus-visible { outline: 2px solid rgba(103, 82, 201, .35); outline-offset: -2px; }
 .feel-chips { gap: 10px; }
 .feel-chips .chip { padding: 10px 14px; }
 .feel-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; gap: 12px; }
@@ -1369,10 +1367,8 @@ button.list-row.card { width: 100%; text-align: start; }
 .feel-clear { text-align: center; margin-top: 14px; }
 
 /* בחירה עדינה בגיליונות של הרישום: מסגרת דקה כהה, בלי צבע חזק */
-.soft-pick .chip.select { border-radius: 999px; transition: border-color .15s, background .15s; }
-.soft-pick .chip.select.on { background: #F7F4F6; border-color: var(--ink); font-weight: 600; }
-.soft-pick .chip.select:focus-visible, .ql-btn:focus-visible { outline: 2px solid rgba(103, 82, 201, .35); outline-offset: 2px; }
-.ql-btn.on { border-color: var(--line-2); background: #F7F4F6; }
+.chip.select { transition: border-color .15s, background .15s; }
+.ql-btn.on { border-color: var(--ink); background: var(--pick-soft); }
 
 /* מיקוד אוטומטי על כותרת הגיליון (לקוראי מסך), בלי מסגרת שנראית כמו בחירה */
-[data-autofocus]:focus { outline: none; }
+[data-autofocus]:focus, .sheet-title:focus { outline: none; }

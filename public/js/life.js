@@ -209,7 +209,7 @@ const MilaLife = (() => {
   /* שלושה צעדים קצרים, שאלה אחת בכל מסך: לפני → אחרי → מה הוביל. כל צעד אפשר לדלג */
   function feelHtml(L) {
     const st = draft.step || 1;
-    const head = `<div class="feel-head"><div class="sheet-title" tabindex="-1" data-autofocus>איך הרגשתי</div><div class="feel-dots" aria-label="שלב ${st} מתוך 3">${[1, 2, 3].map(n => `<i class="${n === st ? 'on' : n < st ? 'done' : ''}"></i>`).join('')}</div></div>`;
+    const head = `<div class="feel-head"><div class="sheet-title" tabindex="-1" data-autofocus>איך הרגשתי</div><div class="ob-dots feel-steps" aria-label="שלב ${st} מתוך 3">${[1, 2, 3].map(n => `<i class="${n <= st ? 'on' : ''}"></i>`).join('')}</div></div>`;
     const list = (k, opts) => `<div class="opt-list" role="radiogroup">${Object.entries(opts).map(([v, l]) => { const on = String(draft[k]) === v; return `<button role="radio" aria-checked="${on}" class="opt ${on ? 'on' : ''}" onclick="MilaLife.fset('${k}',${v})"><span class="opt-dot" aria-hidden="true"></span><span class="opt-t">${esc(l)}</span></button>`; }).join('')}</div>`;
     const foot = `<div class="feel-foot"><button class="btn text sm" onclick="${st === 1 ? 'App.closeSheet()' : 'MilaLife.fstep(-1)'}">${st === 1 ? 'לא עכשיו' : 'חזרה'}</button><button class="btn primary" onclick="${st < 3 ? 'MilaLife.fstep(1)' : 'MilaLife.fsave()'}">${st < 3 ? (draft[st === 1 ? 'hunger' : 'fullness'] ? 'הבא' : 'דילוג') : 'שמירה'}</button></div>`;
     if (st === 1) return `${head}<div class="feel-sub">לא חובה. לאכול בלי רעב זה לגיטימי.</div><div class="feel-q">לפני הארוחה, כמה רעבה היית?</div>${list('hunger', L.hunger || {})}${foot}`;
