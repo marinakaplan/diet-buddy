@@ -50,7 +50,8 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   await test('יכולות נעולות: בסביבת הבדיקות רק "רק אני", ולעולם לא בטא או כולן', async () => {
     assert.strictEqual((await flag('nutrition_photo', 'beta')).status, 409);
     assert.strictEqual((await flag('body_metrics', 'all')).status, 409);
-    assert.strictEqual((await flag('nutrition_estimates', 'admins')).status, 409, 'לא ממומש — נעול גם לבדיקה');
+    assert.strictEqual((await flag('cycle_context', 'admins')).status, 409, 'לא ממומש — נעול גם לבדיקה');
+    assert.strictEqual((await flag('nutrition_estimates', 'beta')).status, 409, 'הערכת קלוריות (החלטת המייסדת): רק "רק אני"');
     assert.strictEqual((await flag('nutrition_photo', 'admins')).status, 200);
     assert.strictEqual((await flag('nutrition_plan', 'admins')).status, 200);
     assert.strictEqual((await flag('body_metrics', 'admins')).status, 200);

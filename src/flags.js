@@ -11,7 +11,7 @@ export const FLAGS = {
   nutrition_log: 'יומן ארוחות בטקסט ובקול, ארוחות שמורות ודפוסים',
   nutrition_photo: 'זיהוי רכיבי ארוחה מתמונה (נעול עד בדיקה מקצועית)',
   nutrition_plan: 'תכנון ארוחות, מתכונים, קניות, מה יש בבית, אירועים ומסעדות (נעול עד בדיקה מקצועית)',
-  nutrition_estimates: 'הערכת קלוריות וערכים תזונתיים (נעול; לא ממומש)',
+  nutrition_estimates: 'הערכת קלוריות בטווח לכל ארוחה, למי שהפעילה (החלטת המייסדת; נעול בייצור עד סקירה מקצועית)',
   body_metrics: 'מעקב משקל והיקפים (נעול; ובנוסף דורש אישור מקצועי לכל משתמשת)',
   weight_goals: 'יעד משקל, קצב ושקילה שבועית (החלטת המייסדת; נעול בייצור עד סקירה מקצועית)',
   group_coach: 'המאמנת של הקבוצה: סיכום שבועי, שאלות והצעת הרגל משותף',
@@ -26,7 +26,7 @@ export const FLAGS = {
 };
 /* יכולות רגישות: בייצור תמיד כבויות. בסביבת הבדיקות אפשר רק "admins" — לבדיקה פנימית, לא למשתמשות. */
 export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals', 'hunger_fullness', 'lessons', 'cycle_context']);
-const NOT_BUILT = new Set(['nutrition_estimates', 'cycle_context']);
+const NOT_BUILT = new Set(['cycle_context']);
 const MODES = new Set(['off', 'admins', 'beta', 'all']);
 const isProd = (env) => env.APP_ENV === 'production';
 

@@ -392,6 +392,43 @@ const MilaCoach = (() => {
   async function memAdd(cat) { const el = document.getElementById('co-mem-new'); const v = (el && el.value || '').trim(); if (!v) return; try { await post('memoryAdd', { text: v, category: cat }); addFor = null; U().render(); } catch (e) { /* הוצג */ } }
 
   /* ---------- יומן אוכל ---------- */
+  /* רכיבים והערכת קלוריות לארוחה (החלטת המייסדת): רכיבים לכל ארוחה; קלוריות רק אם הפעלת, בטווח, ותמיד "הערכה" */
+  const bdBusy = new Set(); const bdFail = new Set();
+  function mealExtra(m) {
+    const v = st.mealView || {}; if (!v.breakdown) return '';
+    if (m.broken && v.calories && !m.kcal && !bdFail.has(m.id) && !bdBusy.has(m.id) && bdBusy.size < 1) breakdownOne(m.id);
+    if (!m.broken && !bdBusy.has(m.id) && !bdFail.has(m.id) && bdBusy.size < 1) breakdownOne(m.id);
+    if (!m.broken) return bdBusy.has(m.id) ? '<div class="tiny muted mt">מפרקת לרכיבים…</div>' : '';
+    const items = (m.items || []).map(x => typeof x === 'string' ? { name: x, sure: true } : x);
+    return `<div class="meal-x">${items.length ? `<div class="tiny">${items.map(x => esc(x.name) + (x.sure ? '' : '<span class="muted">?</span>')).join(' · ')}</div>` : ''}
+      ${m.kcal ? `<div class="tiny muted">בערך ${m.kcal.low}–${m.kcal.high} קלוריות · הערכה בלבד</div>` : ''}
+      <button class="btn text xs" onclick="MilaCoach.itemsEdit('${m.id}')">לתקן רכיבים</button></div>`;
+  }
+  async function breakdownOne(id) {
+    bdBusy.add(id);
+    try { const r = await Api.call('coach/mealBreakdown', { method: 'POST', body: { id } }); if (!r.ok) { bdFail.add(id); if (r.needExternal && !bdFail.has('ext')) { bdFail.add('ext'); U().toast(r.hint); } } else { const m = st.meals.find(x => x.id === id); if (m) { m.items = r.items; m.kcal = r.kcal; m.broken = true; } if (!r.kcal) bdFail.add(id); } }
+    catch (e) { bdFail.add(id); }
+    finally { bdBusy.delete(id); if (cur() === 'coachMeals' && !U().sheetOpen()) U().render(); }
+  }
+  function itemsEdit(id) {
+    const m = st.meals.find(x => x.id === id); const items = (m && m.items || []).map(x => typeof x === 'string' ? x : x.name);
+    U().sheet(`<div class="sheet-title">הרכיבים</div><div class="sheet-sub">אפשר לתקן, להוסיף או למחוק. מפרידים בפסיק.</div>
+      <textarea id="it-e" class="input" rows="3" maxlength="400">${esc(items.join(', '))}</textarea>
+      <button class="btn primary mt" onclick="MilaCoach.itemsSaveEdit('${id}')">שמירה</button>`);
+  }
+  async function itemsSaveEdit(id) {
+    const items = ((document.getElementById('it-e') || {}).value || '').split(/[,،\n]/).map(x => x.trim()).filter(Boolean);
+    try { await post('mealItems', { id, items }); U().closeSheet(true); bdFail.delete(id); U().render(); } catch (e) { /* הוצג */ }
+  }
+  function calRow() {
+    const v = st.mealView || {}; if (!F('nutrition_estimates')) return '';
+    return `<div class="toggle-row card" style="padding:12px 14px;margin-top:16px"><div><div class="t">הערכת קלוריות לכל ארוחה</div><div class="m">טווח בלבד, לכל ארוחה בנפרד. בלי סכום יומי ובלי יעד.</div></div><button class="switch ${v.caloriesOn ? 'on' : ''}" role="switch" aria-checked="${!!v.caloriesOn}" aria-label="הערכת קלוריות" onclick="MilaCoach.calSet(${!v.caloriesOn})"></button></div>`;
+  }
+  function calSet(on) {
+    const go = async () => { try { await post('caloriesPref', { on }); bdFail.clear(); U().closeSheet(true); U().render(); } catch (e) { /* הוצג */ } };
+    if (!on) return U().confirmSheet({ title: 'לכבות את הערכת הקלוריות?', sub: 'כל ההערכות שנשמרו יימחקו. הרכיבים נשארים.', okText: 'לכבות', onOk: go });
+    U().confirmSheet({ title: 'להציג הערכת קלוריות?', sub: 'ליד כל ארוחה תופיע הערכה גסה בטווח, למשל "בערך 450–600". זו הערכה של מודל ולא מדידה, ולא נועדה לספירה. אין סכום יומי ואין יעד. אם המספרים מתחילים להעסיק אותך יותר מדי, אפשר לכבות מתי שתרצי.', okText: 'להציג', okClass: 'dark', onOk: go });
+  }
   function screenMeals() {
     if (needLoad()) return loadingHtml('יומן אוכל', true);
     if (!saved) { saved = { items: [] }; Api.call('coach/savedList', { method: 'POST', body: {} }).then(r => { saved = r; if (cur() === 'coachMeals') U().render(); }).catch(() => {}); }
@@ -408,9 +445,10 @@ const MilaCoach = (() => {
         : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום הצלחת" onclick="if (!MilaCoach.camReady()) { event.preventDefault(); MilaCoach.camAsk(); }">${icon('camera', 20)}<input id="co-cam" type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
         ${saved && saved.items.length ? `<div class="small muted mt">ארוחות שמורות</div><div class="chips">${saved.items.map(s => `<button class="chip select" onclick="MilaCoach.savedUse('${s.id}')">${esc(s.name)}</button>`).join('')}</div>` : ''}
       </div>
-      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}${m.hunger ? ' · רעב לפני: ' + ['', 'לא רעבה', 'קצת', 'רעבה', 'רעבה מאוד', 'מורעבת'][m.hunger] : ''}</div></div>${F('hunger_fullness') && typeof MilaLife !== 'undefined' ? `<button class="btn text xs" onclick="MilaLife.feel('${m.id}')">איך הרגשתי</button>` : ''}<button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
-      ${days.length ? `<details class="card co-kb"><summary>הימים הקודמים</summary>${days.map(d => `<div class="small bold mt">${esc(fmt(d))}</div>${st.meals.filter(m => m.date === d).map(m => `<div class="small">• ${MEAL[m.meal] || ''}: ${esc(m.text)}</div>`).join('')}`).join('')}</details>` : ''}
+      ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}${m.hunger ? ' · רעב לפני: ' + ['', 'לא רעבה', 'קצת', 'רעבה', 'רעבה מאוד', 'מורעבת'][m.hunger] : ''}</div>${mealExtra(m)}</div>${F('hunger_fullness') && typeof MilaLife !== 'undefined' ? `<button class="btn text xs" onclick="MilaLife.feel('${m.id}')">איך הרגשתי</button>` : ''}<button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
+      ${days.length ? `<details class="card co-kb"><summary>הימים הקודמים</summary>${days.map(d => `<div class="small bold mt">${esc(fmt(d))}</div>${st.meals.filter(m => m.date === d).map(m => `<div class="small">• ${MEAL[m.meal] || ''}: ${esc(m.text)}${m.kcal ? ` <span class="tiny muted">· בערך ${m.kcal.low}–${m.kcal.high} קל׳ (הערכה)</span>` : ''}</div>`).join('')}`).join('')}</details>` : ''}
       ${F('nutrition_plan') ? `<div class="section-title">תכנון <small class="muted">בדיקה פנימית</small></div><div class="card"><div class="chips">${[['week', 'ארוחות לשבוע'], ['shopping', 'רשימת קניות'], ['pantry', 'מה יש בבית'], ['event', 'אירוע או מסעדה'], ['recipe', 'מתכון']].map(([k, l]) => `<button class="chip select" onclick="MilaCoach.planOpen('${k}')">${l}</button>`).join('')}</div>${planRes ? `<div class="mt small">${planView(planRes)}</div>` : ''}</div>` : ''}
+      ${calRow()}
       <div class="tiny muted mt">היומן הוא בשבילך: לראות מתי ואיך את אוכלת. אין כאן קלוריות, אין אוכל "טוב" או "רע", ואף אחת בקבוצה לא רואה אותו.</div>`;
   }
   function planView(r) {
@@ -642,7 +680,7 @@ const MilaCoach = (() => {
   }
   register();
   const todayData = () => today; const refreshToday = () => { todayAt = 0; };
-  return { extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { itemsEdit, itemsSaveEdit, calSet, extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

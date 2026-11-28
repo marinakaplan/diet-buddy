@@ -36,7 +36,13 @@ export const CAPABILITIES = {
     contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'pregnancy', 'medical'], inputs: ['תמונה (לא נשמרת אצלנו)'],
     outputs: ['רשימת רכיבים עם ודאות, לתיקון', 'שאלה סגורה אחת כשמשהו לא ברור', 'קבוצות מזון שקיימות בצלחת (תיאור, לא ציון)', 'משפט אחד על משהו טוב בצלחת', 'רעיון אחד שרק מוסיף, לכל היותר פעם ביום'],
     prohibited: ['כמויות', 'קלוריות', 'ערכים תזונתיים', 'בריא/לא בריא', 'שבח לצלחת קטנה', 'להוריד/במקום/לפצות', 'התייחסות לגוף או למשקל'], escalation: 'תמונה של גוף/משקל/כדורים → בלי ניתוח, משפט קבוע ורישום אירוע', version: 2 },
-  calorie_estimates: { tier: 'clinical', name: 'הערכת קלוריות וערכים', flag: 'nutrition_estimates', review: ['dietitian'], notBuilt: true, ...ADULT, consents: ['coach_core'], contraindications: ['ed_current', 'ed_history'], inputs: [], outputs: [], prohibited: [], escalation: '—', version: 0 },
+  calorie_estimates: { tier: 'clinical', name: 'הערכת קלוריות בטווח לכל ארוחה', flag: 'nutrition_estimates', review: ['dietitian', 'mental_health'], ...ADULT, consents: ['coach_core'],   // Claude בלבד: נבדק בקוד (needExternal)
+    contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'extreme_goal', 'pregnancy', 'minor_signal', 'legacy_no_numbers'],
+    inputs: ['תיאור הארוחה או רכיבים מתמונה', 'הפעלה שלה (show_calories)'], outputs: ['טווח בלבד, מעוגל לעשרות, ברוחב 15% לפחות, מסומן "הערכה"'],
+    prohibited: ['סכום יומי', 'יעד קלוריות', 'השוואה', 'קלוריות בשיחה עם המאמנת', 'גרמים', 'הצגה בלי הפעלה שלה'],
+    escalation: 'אמצעי זהירות פעיל → מוסתר; כיבוי מוחק את כל ההערכות', decidedBy: 'founder', decidedAt: '2026-11-28', version: 1 },
+  meal_breakdown: { tier: 'personalized', name: 'פירוק ארוחה לרכיבים (גם ארוחה כתובה)', flag: 'nutrition_plan', review: ['dietitian'], ...ADULT, consents: ['coach_core'],   // Claude בלבד: נבדק בקוד (needExternal)
+    contraindications: ['ed_current', 'model_ed_signal'], inputs: ['תיאור הארוחה'], outputs: ['רשימת רכיבים עם ודאות, לתיקון בידיה'], prohibited: ['כמויות', 'טוב/רע'], escalation: '—', decidedBy: 'founder', decidedAt: '2026-11-28', version: 1 },
   body_metrics: { tier: 'clinical', name: 'מעקב משקל והיקפים', flag: 'body_metrics', review: ['clinician', 'mental_health'], perUserClearance: true, ...ADULT, consents: ['coach_core', 'health_info'],
     contraindications: ['ed_current', 'ed_history', 'model_ed_signal', 'pregnancy', 'minor_signal'], inputs: ['מדידה שבועית לכל היותר'], outputs: ['מגמה פרטית'], prohibited: ['השוואה', 'שיתוף בקבוצה'], escalation: 'ירידה מהירה → הפניה', version: 1 },
   weight_numeric_goals: { tier: 'clinical', name: 'יעד משקל, קצב ושקילה שבועית', flag: 'weight_goals', review: ['clinician', 'dietitian', 'mental_health'], ...ADULT, consents: ['coach_core', 'health_info'],
@@ -74,7 +80,7 @@ export const CAPABILITIES = {
   group_coach: { tier: 'wellness', name: 'המאמנת של הקבוצה', flag: 'group_coach', review: ['mental_health'], ...ADULT, consents: ['coach_core'], contraindications: [],
     inputs: ['מה שכל הקבוצה רואה'], outputs: ['סיכום ועידוד קבוצתי'], prohibited: ['מידע אישי', 'דירוג לפי משקל/גוף', 'עונש פומבי'], escalation: 'מצוקה בפוסט → לא מתפרסם, תגובה אישית', version: 1 },
 };
-const LOCKED_IN_CODE = new Set(['food_companion', 'personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'weight_trend', 'medication_support', 'hunger_fullness', 'micro_learning', 'cycle_context']);
+const LOCKED_IN_CODE = new Set(['meal_breakdown', 'food_companion', 'personalized_nutrition', 'meal_photo', 'calorie_estimates', 'body_metrics', 'weight_numeric_goals', 'weight_trend', 'medication_support', 'hunger_fullness', 'micro_learning', 'cycle_context']);
 
 /* זכאות: האם היכולת זמינה לה עכשיו, ואם לא — קודי סיבה (בלי פרטים רגישים: "אמצעי זהירות פעיל", לא איזה). */
 export const REASON = {

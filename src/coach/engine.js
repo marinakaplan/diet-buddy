@@ -98,7 +98,7 @@ export async function coachState(env, user) {
     all(env, `select * from coach_actions where user_id = ? and (status = 'proposed' or decided_at > ?) order by created_at desc limit 20`, user.id, new Date(Date.now() - 2 * 86400000).toISOString()),
     first(env, `select mood, energy, note from coach_checkins where user_id = ? and local_date = ?`, user.id, today),
     first(env, `select journey_key, status, focus, started_at from journeys where user_id = ? and status <> 'left' order by started_at desc limit 1`, user.id),
-    feats.nutrition_log ? all(env, `select id, local_date, meal, description, input, items, source, hunger, fullness, context, created_at from meal_logs where user_id = ? and local_date >= ? order by created_at desc limit 60`, user.id, addDays(today, -6)) : [],
+    feats.nutrition_log ? all(env, `select id, local_date, meal, description, input, items, source, hunger, fullness, context, kcal_low, kcal_high, breakdown_at, created_at from meal_logs where user_id = ? and local_date >= ? order by created_at desc limit 60`, user.id, addDays(today, -6)) : [],
     planOf(env, user), profileView(env, user.id), contractOf(env, user.id), consents(env, user.id),
     all(env, `select id, local_date, time, kind, title from coach_plans where user_id = ? and local_date >= ? order by local_date limit 10`, user.id, today),
     first(env, `select version, data, updated_at from coach_strategy where user_id = ?`, user.id),
@@ -109,6 +109,8 @@ export async function coachState(env, user) {
   if (profile && profile.status === 'active') await trackUnansweredQuestion(env, user);
   const [pmodel, openT, decs] = profile && profile.status === 'active' ? await Promise.all([personalModel(env, user), threads(env, user.id), listDecisions(env, user.id, 10)]) : [null, [], []];
   const b = feats.coach_ai ? await budget(env, user.id, AI_DAILY_PER_USER[plan] || 0) : null;
+  const bdv = feats.nutrition_log ? await import('./breakdown.js').then(m => m.viewFor(env, user)).catch(() => ({ breakdown: false, calories: false })) : { breakdown: false, calories: false };
+  const showCal = await first(env, `select show_calories from coach_profiles where user_id = ?`, user.id).then(r => !!(r && r.show_calories)).catch(() => false);
   return {
     enabled: true, features: feats, plan, planExpires: user.__planExpires || null, today,
     adult: user.adult_from ? isAdultUser(user, today) : null,
@@ -120,7 +122,8 @@ export async function coachState(env, user) {
     weight: feats.weight_goals ? await weightState(env, user).catch(() => null) : null,
     checkin: checkin || null,
     journey: journey ? { key: journey.journey_key, status: journey.status, focus: journey.focus, startedAt: journey.started_at, name: (JOURNEYS[journey.journey_key] || {}).name || '' } : null,
-    meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at, hunger: m.hunger, fullness: m.fullness, context: safeJson(m.context) })),
+    meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at, hunger: m.hunger, fullness: m.fullness, context: safeJson(m.context), items: bdv.breakdown ? safeJson(m.items, null) : null, broken: !!m.breakdown_at, kcal: bdv.calories && m.kcal_low != null ? { low: m.kcal_low, high: m.kcal_high } : null })),
+    mealView: { ...bdv, caloriesOn: showCal },
     ai: feats.coach_ai ? { on: b.systemOk && b.userOk, left: Math.max(0, b.userCap - b.userCalls) } : { on: false },
     catalog: { personalities: Object.fromEntries(Object.entries(PERSONALITIES).map(([k, p]) => [k, { name: p.name, desc: p.desc }])), journeys: Object.fromEntries(Object.entries(JOURNEYS).map(([k, j]) => [k, { name: j.name, intro: j.intro, focus: Object.fromEntries(Object.entries(j.focus).map(([f, v]) => [f, v.label])) }])), sos: Object.fromEntries(Object.entries(SOS).map(([k, v]) => [k, v.label])),
       knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, updated: k.updated, title: k.title, text: k.text, source: k.source })), knowStatus: KNOW_STATUS, decisionKinds: DECISION_KIND, help: HELP, consentVersion: CONSENT_VERSION, consents: Object.fromEntries(Object.entries(CONSENT_KINDS).map(([k, v]) => [k, v.label])), domains: Object.fromEntries(Object.entries(DOMAINS).map(([k, v]) => [k, v.label])), proactiveKinds: PROACTIVE_KINDS, weeklySections: SECTIONS },

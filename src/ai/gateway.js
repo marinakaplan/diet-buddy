@@ -109,6 +109,7 @@ async function testProvider(env, { task, messages, userId }) {
   let out;
   if (task === 'weekly') out = { learned: [{ text: 'בדיקה: יש לך דפוס בערבים', facts: ['f1'] }], patterns: [{ text: 'בדיקה: דפוס', facts: ['f1', 'nope'] }], helped: [], didnt: [], change: [], focus: { text: 'בדיקה: להתמקד בבוקר', facts: ['f1'] } };
   else if (task === 'vision') out = { items: ['ביצים', 'רוטב עגבניות', 'לחם'], meal: 'lunch', confidence: 'medium' };
+  else if (task === 'estimate') out = { items: [{ name: 'שקשוקה', sure: true }, { name: 'לחם', sure: true }, { name: 'שמן זית', sure: false }, { name: 'מזון דיאטטי', sure: false }], kcal_low: 452, kcal_high: 470, confidence: 'medium' };
   else if (task === 'food') out = { summary: 'בדיקה: את אוכלת שלוש ארוחות ביום, הבוקר קצר והערב משפחתי.', usual: [{ slot: 'breakfast', text: 'בבוקר בדרך כלל פרוסה עם גבינה', meals: ['m1', 'm2'] }, { slot: 'dinner', text: 'חסר מזהה', meals: ['m99'] }],
     patterns: [{ text: 'לארוחת הערב את מגיעה רעבה מאוד', kind: 'observed', meals: ['m3', 'm4', 'm5'] }, { text: 'בדיקה: 1800 קלוריות ביום', kind: 'observed', meals: ['m1', 'm2', 'm3'] }, { text: 'דפוס עם שתי ארוחות בלבד', kind: 'observed', meals: ['m1', 'm2'] }],
     strengths: [{ text: 'יש ירק כמעט בכל צהריים', meals: ['m2', 'm4'] }], question: 'מה הכי מקשה עלייך בבוקר?',

@@ -1376,3 +1376,6 @@ button.list-row.card { width: 100%; text-align: start; }
 /* המתנה לתשובה: נקודות + משפט קצר שמתעדכן, כדי שיהיה ברור שמשהו קורה */
 .co-wait { display: flex; align-items: center; gap: 10px; }
 .co-wait-t { font-size: 14px; color: var(--ink-2); }
+
+.meal-x { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.meal-x .btn.text { padding: 4px 0; }
