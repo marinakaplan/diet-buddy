@@ -1255,3 +1255,6 @@ button.list-row.card { width: 100%; text-align: start; }
 .lab-rate { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .lab-rate select { margin-inline-start: 4px; }
 .lab-tech { color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 6px; }
+.w2-sub { margin: 14px 0 0; font-size: 1.02rem; line-height: 1.5; color: var(--ink2, #5E5866); animation: w2up .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: .8s; }
+.pick-more { margin-top: 10px; }
+.pick-more > summary { cursor: pointer; padding: 10px 2px; list-style-position: inside; }

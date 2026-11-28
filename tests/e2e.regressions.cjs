@@ -80,7 +80,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
   await test('תחום מגיל 18: נעול, שואל תאריך לידה; צעירה נשארת נעולה, בוגרת נכנסת', async () => {
     const yr = new Date().getFullYear();
     // B (צעירה)
-    await B.page.evaluate(() => { App.closeSheet(); App.tab('today'); App.openPick(); });
+    await B.page.evaluate(() => { App.closeSheet(); App.tab('today'); App.openPick(); }); await B.page.evaluate(() => { const d = document.querySelector('.pick-more'); if (d) d.open = true; });   // תחומים שאינם אוכל ותנועה מקופלים
     await B.page.waitForSelector('.cat.locked'); assert.ok(/מגיל 18/.test(await B.page.innerText('.cat.locked')));
     await B.page.click('.cat.locked .cat-head'); await B.page.waitForSelector('#age-bd');
     assert.ok(/לא מתאימים למי שעוד לא בת 18/.test(await B.page.innerText('#sheet')));
@@ -91,7 +91,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     assert.strictEqual(await B.page.evaluate(async () => { try { await Api.call('action/createPersonalWord', { method: 'POST', body: { libraryId: 'cpl_hug_20' } }); return 'created'; } catch (e) { return e.code; } }), 'ADULT_ONLY', 'גם ישירות מול השרת');
     await B.page.evaluate(() => App.pickCancel());
     // A (בוגרת)
-    await A.page.evaluate(() => { App.tab('today'); App.openPick(); });
+    await A.page.evaluate(() => { App.tab('today'); App.openPick(); }); await A.page.evaluate(() => { const d = document.querySelector('.pick-more'); if (d) d.open = true; });
     await A.page.click('.cat.locked .cat-head'); await A.page.waitForSelector('#age-bd');
     await A.page.fill('#age-bd', '1988-07-01'); await A.page.click('#sheet .btn.primary');
     await A.page.waitForFunction(() => document.querySelectorAll('.cat.locked').length === 0 && !!document.querySelector('.cat.open'), null, { timeout: 15000 });

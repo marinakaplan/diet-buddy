@@ -102,6 +102,7 @@ const App = (() => {
     document.body.classList.toggle('wide', cur.name === 'admin' || cur.name === 'lab');
     document.body.classList.toggle('co-chat', cur.name === 'coach');   // כפתור הנגישות עולה מעל שורת הכתיבה
     $('#nav').classList.toggle('hidden', !isTop);
+    if (typeof MilaCoach !== 'undefined') MilaCoach.boot();   // לשוניות המאמנת והמסע: גם למי שהצטרפה עכשיו (היכולות נטענות רק אחרי השלמת הפרופיל)
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === cur.name));
     if (lastScreen !== cur.name) { FX.pop(root, 'scr-in'); if (cur.name === 'today') countUpNext = true; }
     lastScreen = cur.name;
@@ -313,12 +314,13 @@ const App = (() => {
 
   /* הבטחות מתחלפות במסך הפתיחה: יומיומיות, בגוף ראשון */
   const PROMISES = [
-    'יאללה, מהיום אני לא נוגעת בטלפון כשאני עם הילדים.',
+    'יאללה, מהיום ירקות בשתי ארוחות ביום.',
     'יאללה, מהיום אני מתכננת את ארוחת הערב מראש.',
-    'יאללה, מהיום אני הולכת לישון ב-22:00.',
-    'יאללה, מהיום 8,000 צעדים ביום.',
-    'יאללה, מהיום אני אוכלת ארוחה אחת ביום בלי מסך.',
-    'יאללה, מהיום אני לא צועקת על הילדים.',
+    'יאללה, מהיום מים במקום שתייה מתוקה.',
+    'יאללה, מהיום ארוחה אחת ביום בלי מסך.',
+    'יאללה, מהיום הליכה של חצי שעה.',
+    'יאללה, מהיום מתוק בערב, בישיבה ובהנאה.',
+    'יאללה, מהיום אני במיטה ב-23:00.',
   ];
   SCREENS.welcome = () => {
     const cta = Api.enabled ? `<button class="btn dark hero-btn" onclick="App.googleSignIn()">${googleMark()} ${invitePeek && invitePeek.ok ? 'אני בפנים' : 'יאללה, אני בפנים'}</button>` : `<button class="btn dark hero-btn" onclick="App.go('signup')">יאללה, אני בפנים</button>`;
@@ -333,6 +335,7 @@ const App = (() => {
         <div class="w2-logo">${liveLogo(76)}</div>
         <div class="w2-brand">מילה.</div>
         <h1 class="w2-h"><span>כולנו מבטיחות.</span><span>בואי נראה מי <mark>מקיימת</mark>.</span></h1>
+        <p class="w2-sub">מאמנת אישית לתזונה ולאורח חיים, וחברות שמחזיקות איתך.<br>בלי דיאטות. הרגלים שנשארים.</p>
         <div class="w2-rot" aria-hidden="true">${PROMISES.map((t, i) => `<span style="--i:${i}">${t}</span>`).join('')}</div>
       </div>
       ${pendingInviteToken ? `<div class="invited-banner w2-inv">חברה הזמינה אותך לקבוצה שלה. נכנסת עם Google, ומצטרפת.</div>` : ''}`}
@@ -350,9 +353,10 @@ const App = (() => {
     sheet(`<div class="how">
       <div class="sheet-title">איך זה עובד?</div>
       <ol class="how-steps">
-        <li><b>1</b><div><div class="t">בוחרת עד 3 דברים לעמוד בהם</div><div class="m">ל-14 יום. למשל: בלי טלפון כשהילדים איתך.</div></div></li>
-        <li><b>2</b><div><div class="t">כל ערב מסמנת: עמדתי או לא</div><div class="m">שתי שניות. מילה מזכירה לך.</div></div></li>
-        <li><b>3</b><div><div class="t">החברות שלך רואות</div><div class="m">מפרגנות, מעודדות, ומתחרות איתך על התמדה.</div></div></li>
+        <li><b>1</b><div><div class="t">המאמנת מכירה אותך</div><div class="m">מה חשוב לך, יעד וקצב שמתאימים לך, ומה קשה לך באוכל ביום-יום.</div></div></li>
+        <li><b>2</b><div><div class="t">בוחרות יחד עד 3 הרגלים</div><div class="m">ל-14 יום. למשל: ירקות בשתי ארוחות, או ארוחת ערב מתוכננת מראש.</div></div></li>
+        <li><b>3</b><div><div class="t">כל יום מסמנת, והתוכנית מתעדכנת</div><div class="m">שתי שניות. מה שלא עובד, משנות. בלי אשמה.</div></div></li>
+        <li><b>4</b><div><div class="t">ואם רוצה, עם חברות</div><div class="m">מפרגנות ומחזיקות איתך. מה שאת מספרת למאמנת נשאר רק אצלך.</div></div></li>
       </ol>
       <div class="how-why"><div class="t">למה זה עובד?</div><p>כי כשמישהי רואה, הרבה יותר קשה לוותר. ו-14 יום זה מספיק קצר כדי להתחיל, ומספיק ארוך כדי שזה יהפוך להרגל.</p></div>
       ${cta}
@@ -440,6 +444,7 @@ const App = (() => {
     Api.startAutoSync();
     const token = pendingInviteToken; pendingInviteToken = null;
     const first = !Mila.activeCommitments().length && !Mila.myCircles().length;
+    if (first && !token && typeof MilaCoach !== 'undefined' && MilaCoach.on()) { go('today', {}, { reset: true }); tab('coach'); return; }   // הכניסה הראשונה: היכרות עם המאמנת (יעד, קצב, עד 3 הרגלים)
     if (first && !token) { ob = { step: 2, picks: [], friend: null }; go('onboard', {}, { reset: true }); return; }
     go('today', {}, { reset: true });
     if (token) openInvite(token);
@@ -480,7 +485,7 @@ const App = (() => {
      אונבורדינג: 3 שלבים קצרים — שם · הבטחה ראשונה · לבד או עם חברה
      ============================================================ */
   let ob = null;
-  const OB_PICKS = ['fam_no_phone_kids', 'food_no_choc_20', 'hab_no_insta_bed', 'move_walk_anyway', 'move_bed_22', 'hab_zero_cart'];
+  const OB_PICKS = ['food_veg_two_meals', 'food_no_delivery', 'food_no_sweet_drinks', 'food_no_screen_eating', 'move_walk_30', 'move_bed_22'];   // תזונה ואורח חיים
   SCREENS.onboard = () => {
     if (!ob) ob = { step: 2, picks: [], friend: null };
     const L = Mila.LIBRARY; const first = (Mila.me().name || '').split(' ')[0];
@@ -488,9 +493,10 @@ const App = (() => {
       const n = ob.picks.length;
       return `<div class="ob ob-in">
         ${obDots(2)}
-        <h1 class="ob-title ob-title-sm ob-title-gap">${esc(first)},<br>תני את המילה שלך<br>לעמוד ב…</h1>
+        <h1 class="ob-title ob-title-sm ob-title-gap">${esc(first)},<br>במה מתחילות<br>את השינוי?</h1>
+        <p class="ob-sub">עד 3 הרגלים לאוכל ולאורח חיים, ל-14 יום.</p>
         <div class="ob-grid">${OB_PICKS.map((id, i) => { const ch = L.get(id); const on = ob.picks.includes(id); return `<button class="ob-pick ${on ? 'on' : ''}" style="--i:${i}" onclick="App.obToggle('${id}')"><span class="ic">${icon(ch.icon || 'leaf', 22)}</span><span class="t">${esc(ch.title)}</span></button>`; }).join('')}</div>
-        <button class="btn text ob-more" onclick="App.obMore()">עוד ${L.CHALLENGES.length - OB_PICKS.length} רעיונות, או אתגר משלך ›</button>
+        <button class="btn text ob-more" onclick="App.obMore()">עוד ${L.inCategory('food').length + L.inCategory('move').length - OB_PICKS.length} רעיונות לאוכל ולתנועה, או אתגר משלך ›</button>
         <div class="ob-foot"><button class="btn primary" ${n ? '' : 'disabled'} onclick="App.obNext()">${n ? `ממשיכה עם ${n === 1 ? 'אתגר אחד' : `${n} אתגרים`}` : 'בוחרת לפחות אחד'}</button>
         <div class="ob-links"><button class="btn text" onclick="App.joinByCodeSheet()">יש לי קוד מחברה</button><button class="btn text" onclick="App.obSkip()">קודם להציץ</button></div></div>
       </div>`;
@@ -814,14 +820,14 @@ const App = (() => {
     return `${header}
       <div class="pick-head"><div class="step-sub" style="margin:0">בחרי עד 3 אתגרים ל-14 הימים הקרובים.</div><span class="chip ${n ? 'lime' : ''} lg">${n}/${Mila.RULES.DAILY_CAP}</span></div>
       ${free === 0 ? `<div class="note warn">${icon('info', 18)}<span>כבר יש לך 3 אתגרים בימים האלה. אפשר להתחיל חדש כשאחד נגמר.</span></div>` : free < Mila.RULES.DAILY_CAP ? `<div class="tiny muted mb">יש לך כבר ${Mila.RULES.DAILY_CAP - free}. נשאר מקום ל${free === 1 ? 'אתגר אחד' : `-${free}`}.</div>` : ''}
-      ${L.CATEGORIES.map(cat => {
+      ${(() => { const main = L.CATEGORIES.filter(c => c.id === 'food' || c.id === 'move'), rest = L.CATEGORIES.filter(c => c.id !== 'food' && c.id !== 'move'); const row = (cat) => {
         const locked = cat.sensitive && !Mila.isAdult();   // התחום שמגיל 18: נעול עד שנשאלה על תאריך הלידה
         const items = L.inCategory(cat.id); const open = !locked && pick.open === cat.id; const chosen = items.filter(ch => pick.selected.includes(ch.id)).length;
         return `<div class="cat ${open ? 'open' : ''} ${locked ? 'locked' : ''}">
           <button class="cat-head" onclick="App.pickCat('${cat.id}')"><span class="emoji">${cat.emoji}</span><span class="name">${esc(cat.name)}</span><span class="count">${locked ? `<span class="chip">${icon('lock', 12)} מגיל 18</span>` : chosen ? `<span class="chip lime">${chosen}</span>` : items.length}</span>${icon('chev', 18)}</button>
           ${open ? `<div class="cat-body">${items.map(ch => { const on = pick.selected.includes(ch.id); const off = !on && n >= free; return `<div class="pick-row ${on ? 'on' : ''} ${off ? 'off' : ''}" onclick="App.pickToggle('${ch.id}')"><span class="box">${on ? icon('check', 14) : ''}</span><div class="body"><div class="t">${esc(ch.title)}</div>${on ? `<div class="m">${esc(ch.rule)}</div>` : ''}</div>${cat.sensitive ? `<span class="chip">${icon('lock', 12)} פרטי</span>` : ''}</div>`; }).join('')}</div>` : ''}
         </div>`;
-      }).join('')}
+      }; return main.map(row).join('') + (rest.length ? `<details class="pick-more" ${rest.some(c => c.id === pick.open || L.inCategory(c.id).some(ch => pick.selected.includes(ch.id))) ? 'open' : ''}><summary class="small muted">תחומים נוספים</summary>${rest.map(row).join('')}</details>` : ''); })()}
       <div class="pick-bar"><span class="small">${n === 0 ? '0 מתוך 3 נבחרו' : n === 1 ? 'אחד מתוך 3 נבחר' : `${n} מתוך 3 נבחרו`}</span>${n ? `<button class="btn text xs" onclick="App.pickClear()">ניקוי בחירה</button>` : ''}</div>
       <button class="btn primary" ${n ? '' : 'disabled'} onclick="App.pickNext()">בחרתי. מה הלאה?</button>
       <button class="btn text mt" onclick="App.pickCustom()">${icon('plus', 16)} לא מצאת? צרי אתגר משלך</button>`;
