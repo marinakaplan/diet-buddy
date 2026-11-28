@@ -1790,6 +1790,7 @@ const App = (() => {
     if (g === 'circle' && u.searchParams.get('id') && Mila.getState().circles[u.searchParams.get('id')]) { stack = [{ name: 'circles', params: {} }]; go('circle', { id: u.searchParams.get('id') }); }
     else if (g === 'invite') { tab('today'); inviteFlow({}); }
     else if ((g === 'coach' || g === 'journey') && (typeof MilaCoach !== 'undefined') && MilaCoach.on()) tab(g);
+    else if (g === 'lab' && typeof MilaLab !== 'undefined') { tab('today'); go('lab'); }   // מעבדה: השרת בודק שזו מנהלת ושזו סביבת בדיקות
     else tab('today');
     return true;
   }
