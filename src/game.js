@@ -66,7 +66,7 @@ function validateWord(title, rule) {
   if (/(הרעב|לא לאכול כלום|צום של|להקיא|לפגוע|חיתוך|סמים|לשתות עד|להשמין)/.test(title + ' ' + rule)) throw err('VALIDATION', 'הניסוח הזה עלול להיות מסוכן. נסי הרגל שמוסיף משהו טוב ליום.');
   return { title, rule };
 }
-const ICONS = new Set(['muscle', 'flame', 'walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 'sleep', 'moon', 'noSugar', 'leaf', 'meditate', 'pencil', 'heart', 'smile', 'home', 'users', 'coffee', 'call', 'tools', 'star']);
+const ICONS = new Set(['muscle', 'flame', 'sprout', 'walk', 'run', 'dumbbell', 'book', 'noPhone', 'water', 'sleep', 'moon', 'noSugar', 'leaf', 'meditate', 'pencil', 'heart', 'smile', 'home', 'users', 'coffee', 'call', 'tools', 'star']);
 const icon = (i) => (ICONS.has(i) ? i : 'leaf');
 const COLORS = new Set(['lime', 'pink', 'lavender', 'mint', 'peach', 'sky']);
 
