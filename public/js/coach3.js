@@ -22,7 +22,7 @@ const MilaCoach3 = (() => {
   const v = { on: false, phase: 'idle', interim: '', rec: null, media: null, chunks: [], stream: null, lastSeen: null, err: '' };
   const prefs = () => Object.assign({ rate: 1, autoListen: true, speak: true, driving: false, voiceName: '' }, ((st() || {}).profile || {}).voice || {});
   const canVoice = () => !!(SR || (REC && C().F('voice')));
-  function voiceButton() { return canVoice() ? `<button class="co-tool" onclick="MilaCoach3.open()" aria-label="שיחה קולית" title="שיחה קולית">${icon('call', 19)}</button>` : ''; }
+  function voiceButton() { return canVoice() ? `<button class="co-tool" onclick="MilaCoach3.open()" aria-label="שיחה קולית עם המאמנת" title="שיחה קולית עם המאמנת">${icon('wave', 19)}</button>` : ''; }
   function panel() {
     if (!v.on) return '';
     const p = prefs(); const s = st(); const consent = !!(s && s.consents && s.consents.voice_transcript);

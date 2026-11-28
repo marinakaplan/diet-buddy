@@ -35,6 +35,7 @@ const ICONS = (() => {
     dumbbell: w('<path d="M4 10v4M20 10v4M6.5 8v8M17.5 8v8M6.5 12h11"/>'),
     mic: w('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>'),
     send: w('<path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/>'),
+    wave: w('<path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 7v10"/><path d="M20 10v4"/>'),
     arrowUp: w('<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'),
     call: w('<path d="M5 4h4l1.5 4L8.5 9.5a11 11 0 0 0 6 6L16 13.5l4 1.5v4a1.5 1.5 0 0 1-1.5 1.5C10 20.5 3.5 14 3.5 5.5A1.5 1.5 0 0 1 5 4z"/>'),
     calendar: w('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
