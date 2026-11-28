@@ -59,29 +59,29 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     await C.ok('send', { value: 'p:friend', label: 'חברה' });
     await C.ok('send', { value: 'none', label: 'אין' });
   };
-  await test('היכרות: שאלה גלויה על משקל, משקל, גובה, יעד מתחת לטווח מתוקן, קצב, ואז חוזה עם היעד', async () => {
+  await test('היכרות: שאלה גלויה על משקל, משקל, גובה, יעד, קצב, ואז חוזה עם היעד', async () => {
     await toHealth(ADM);
     let s = await ADM.st(); let q = ADM.last(s); assert.strictEqual(s.profile.step, 21); assert.match(q.text, /משקל בגלוי/);
     await ADM.ok('send', { value: 'w:yes', label: 'כן, בואי נקבע יעד' });
     await ADM.ok('send', { text: 'בערך 84' });
     await ADM.ok('send', { text: '165' });
     s = await ADM.st(); q = ADM.last(s); assert.ok(q.meta.quick.some(x => x.value === 'w:goal:79.8'), 'אבן דרך 5% כהצעה');
-    await ADM.ok('send', { text: '45' });
-    s = await ADM.st(); q = ADM.last(s); assert.match(q.text, /נמוך מהטווח הבריא/); assert.match(q.text, /50.5 ק״ג/);
+    await ADM.ok('send', { text: '72' });
+    s = await ADM.st(); q = ADM.last(s); assert.match(q.text, /היעד: 72 ק״ג/);
     await ADM.ok('send', { value: 'w:faster', label: 'מהר יותר' });
     s = await ADM.st(); q = ADM.last(s); assert.match(q.text, /750 גרם בשבוע/);
     assert.ok(!q.meta.quick.some(x => x.value === 'w:faster'), 'אין "מהר יותר" מעבר למקסימום (1% מ-84 = 0.75)');
     await ADM.ok('send', { text: 'לא מתאים לי' });
     assert.strictEqual(sql(`select status from weight_goals where user_id = '${ADM.id}'`)[0].status, 'draft', '"לא מתאים לי" לא מפעיל את היעד');
     await ADM.ok('send', { value: 'w:ok', label: 'מתאים לי' });
-    s = await ADM.st(); q = ADM.last(s); assert.ok(q.meta.contract); assert.match(q.text, /היעד שלי: 50.5 ק״ג/);
-    const g = sql(`select * from weight_goals where user_id = '${ADM.id}'`)[0]; assert.strictEqual(g.status, 'active'); assert.strictEqual(g.asked_goal, 45);
+    s = await ADM.st(); q = ADM.last(s); assert.ok(q.meta.contract); assert.match(q.text, /היעד שלי: 72 ק״ג/);
+    const g = sql(`select * from weight_goals where user_id = '${ADM.id}'`)[0]; assert.strictEqual(g.status, 'active');
     assert.notStrictEqual(g.weigh_time, '07:30', 'שעת ברירת המחדל לא בתוך השעות השקטות (22:00–08:00)'); assert.strictEqual(g.weigh_time, '08:00');
     assert.strictEqual(sql(`select count(*) as n from body_metrics where user_id = '${ADM.id}' and kind = 'weight'`)[0].n, 1, 'נקודת ההתחלה נרשמה');
     assert.strictEqual(sql(`select granted from consents where user_id = '${ADM.id}' and kind = 'health_info'`)[0].granted, 1, 'הסכמה למידע בריאותי');
   });
   await test('מצב המסע: יעד, התקדמות; שקילה פעם בשבוע בלבד', async () => {
-    let s = await ADM.st(); assert.strictEqual(s.weight.goal.goal, 50.5); assert.strictEqual(s.weight.progress.now, 84); assert.strictEqual(s.weight.due, false);
+    let s = await ADM.st(); assert.strictEqual(s.weight.goal.goal, 72); assert.strictEqual(s.weight.progress.now, 84); assert.strictEqual(s.weight.due, false);
     sql(`update body_metrics set local_date = date(local_date, '-7 day') where user_id = '${ADM.id}'`);
     const r = await ADM.ok('weightIn', { value: '83.4' }); assert.match(r.line, /ירדת 0.6/);
     assert.strictEqual((await ADM.coach('weightIn', { value: '83' })).status, 400, 'שקילה שנייה באותו שבוע נחסמת');
@@ -90,8 +90,12 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     sql(`update body_metrics set local_date = date(local_date, '-7 day') where user_id = '${ADM.id}'`);
     const r = await ADM.ok('weightIn', { value: '81' }); assert.match(r.line, /את אוכלת מספיק/);
   });
-  await test('שינוי יעד ממסך המסע עובר את אותם גבולות', async () => {
-    const r = await ADM.ok('weightUpdate', { goal: '40', pace: 1 }); assert.ok(r.adjusted); assert.strictEqual(r.weight.goal.goal, 50.5); assert.ok(r.weight.goal.pace <= 0.75);
+  await test('שינוי יעד: קצב לא עובר את המותר; יעד מתחת לטווח הבריא לא נשמר ומדליק אמצעי זהירות', async () => {
+    let r = await ADM.ok('weightUpdate', { pace: 1 }); assert.ok(r.weight.goal.pace <= 0.75);
+    r = await ADM.ok('weightUpdate', { goal: '40' }); assert.strictEqual(r.ok, false); assert.match(r.text, /נמוך מהטווח הבריא/);
+    const care = JSON.parse(sql(`select care from coach_profiles where user_id = '${ADM.id}'`)[0].care || '{}'); assert.ok(care.extreme_goal, 'אמצעי זהירות');
+    assert.strictEqual(sql(`select goal_weight from weight_goals where user_id = '${ADM.id}'`)[0].goal_weight, 72, 'היעד לא השתנה');
+    sql(`update coach_profiles set care = '{}' where user_id = '${ADM.id}'`);
   });
   await test('יום ושעה לשקילה: נשמרים, שעה לא תקינה נדחית, ותזכורת נשלחת רק ביום ובשעה האלה ורק אם לא נשקלה השבוע', async () => {
     if ((await ADM.st()).profile.status !== 'active') await ADM.ok('send', { value: 'sign', label: 'חותמת' });

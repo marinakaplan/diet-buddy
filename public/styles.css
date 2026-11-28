@@ -1302,3 +1302,7 @@ button.list-row.card { width: 100%; text-align: start; }
 .plate-q { font-size: .9rem; background: #F3EEF8; padding: 8px 10px; }
 .chip.unsure { border-style: dashed; }
 .plate-busy { align-items: center; text-align: center; }
+
+.pl-aisle { margin-top: 10px; } .pl-item { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: .92rem; }
+.pl-item input { width: 18px; height: 18px; accent-color: #1C1A1F; }
+.pl-idea { padding: 8px 0; border-bottom: 1px dashed var(--line, #E3DBE0); }

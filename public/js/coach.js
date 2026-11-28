@@ -372,6 +372,7 @@ const MilaCoach = (() => {
       <div class="card">
         <div class="chips mb">${Object.entries(MEAL).map(([k, l]) => `<button class="chip select ${meal.meal === k ? 'on' : ''}" onclick="MilaCoach.mealPick('${k}')">${l}</button>`).join('')}</div>
         ${meal.busy ? `<div class="plate-card plate-busy">${meal.preview ? `<img class="plate-img" src="${meal.preview}" alt="">` : ''}<div class="small">${icon('sparkle', 16)} מסתכלת על הצלחת…</div></div>` : ''}
+        ${meal.plate && meal.plate.flag ? plateCard(meal.plate) : ''}
         ${meal.items ? `${plateCard(meal.plate)}<div class="small muted mb">${meal.plate ? 'הרכיבים. אפשר להוריד, להוסיף או לתקן:' : 'זה מה שזיהיתי. אפשר להוריד או להוסיף:'}</div><div class="chips mb">${meal.items.map((x, i) => `<button class="chip select on ${meal.plate && (meal.plate.unsure || []).includes(x) ? 'unsure' : ''}" onclick="MilaCoach.itemDel(${i})">${esc(x)}${meal.plate && (meal.plate.unsure || []).includes(x) ? ' ?' : ''} ${icon('x', 12)}</button>`).join('')}</div>
           <div class="input-row co-row"><input id="co-item" class="input" maxlength="40" placeholder="עוד משהו?"><button class="btn soft" onclick="MilaCoach.itemAdd()">${icon('plus', 16)}</button></div>
           <div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.itemsCancel()">ביטול</button><button class="btn primary" onclick="MilaCoach.itemsSave()">רישום</button></div>`
@@ -386,11 +387,15 @@ const MilaCoach = (() => {
   function planView(r) {
     if (!r.ok) return esc(r.hint || '');
     const d = r.data || {};
-    if (d.days) return d.days.map(x => `<div>• <b>${esc(x.day)}</b>: ${esc(x.idea)}</div>`).join('') + (d.notes || []).map(n => `<div class="tiny muted">${esc(n)}</div>`).join('');
-    if (d.groups) return d.groups.map(g => `<div><b>${esc(g.name)}</b>: ${esc((g.items || []).join(', '))}</div>`).join('');
-    if (d.ideas) return d.ideas.map(x => `<div>• <b>${esc(x.title)}</b> — ${esc(x.how)}</div>`).join('');
-    if (d.before) return ['before', 'during', 'after'].map(k => (d[k] || []).length ? `<div><b>${{ before: 'לפני', during: 'בזמן', after: 'אחרי' }[k]}</b>: ${esc(d[k].join(' · '))}</div>` : '').join('');
-    if (d.title) return `<div class="bold">${esc(d.title)}</div><div>${esc((d.ingredients || []).join(', '))}</div>${(d.steps || []).map((x, i) => `<div>${i + 1}. ${esc(x)}</div>`).join('')}`;
+    const txt = (x) => typeof x === 'string' ? x : (x && (x.text || x.name)) || '';
+    const notes = (d.notes || []).map(n => `<div class="tiny muted">${n && n.type === 'fact' && n.source ? `עובדה (${esc(n.source)}): ` : ''}${esc(txt(n))}</div>`).join('');
+    const idea = (x) => `<div class="pl-idea"><div class="bold">${esc(x.title || '')}${x.minutes ? ` <span class="tiny muted">· ${esc(String(x.minutes))} דק׳</span>` : ''}</div>${(x.uses || []).length ? `<div class="small">${esc(x.uses.join(', '))}${(x.add_optional || []).length ? ` <span class="muted">(אפשר להוסיף: ${esc(x.add_optional.join(', '))})</span>` : ''}</div>` : ''}${(x.steps || []).map((s, i) => `<div class="small">${i + 1}. ${esc(txt(s))}</div>`).join('')}${x.how ? `<div class="small">${esc(x.how)}</div>` : ''}</div>`;
+    if (d.days) return d.days.map(x => `<div>• <b>${esc(x.day)}</b>: ${esc(x.main || x.idea || '')}${x.with_veg ? ` · ${esc(x.with_veg)}` : ''}${x.prep ? ` <span class="tiny muted">(הכנה: ${esc(x.prep)})</span>` : ''}</div>`).join('') + (d.flex_day ? `<div class="small mt"><b>ערב גמיש:</b> ${esc(d.flex_day)}</div>` : '') + ((d.batch || []).length ? `<div class="small"><b>להכין מראש:</b> ${esc(d.batch.map(txt).join(' · '))}</div>` : '') + notes;
+    if (d.aisles) return d.aisles.map(a => `<div class="pl-aisle"><div class="bold small">${esc(a.aisle)}</div>${(a.items || []).map(i => `<label class="pl-item"><input type="checkbox"> ${esc(txt(i))}${i.optional ? ' <span class="tiny muted">(לא חובה)</span>' : ''}</label>`).join('')}</div>`).join('') + ((d.check_home || []).length ? `<div class="small mt"><b>לבדוק בבית:</b> ${esc(d.check_home.map(txt).join(', '))}</div>` : '') + notes;
+    if (d.groups) return d.groups.map(g => `<div><b>${esc(g.name)}</b>: ${esc((g.items || []).map(txt).join(', '))}</div>`).join('') + notes;
+    if (d.ideas) return ((d.seen || []).length ? `<div class="small muted mb">ראיתי: ${esc(d.seen.map(txt).join(', '))}</div>` : '') + (d.question ? `<div class="plate-q small">${esc(d.question)}</div>` : '') + d.ideas.map(idea).join('') + notes;
+    if (d.before) return ['before', 'during', 'after'].map(k => (d[k] || []).length ? `<div><b>${{ before: 'לפני', during: 'בזמן', after: 'למחרת' }[k]}</b>: ${esc(d[k].map(txt).join(' · '))}</div>` : '').join('') + notes;
+    if (d.title) return `<div class="bold">${esc(d.title)}${d.minutes ? ` <span class="tiny muted">· ${esc(String(d.minutes))} דק׳</span>` : ''}</div><div class="small">${esc((d.ingredients || []).map(i => typeof i === 'string' ? i : `${i.name}${i.household_amount ? ` (${i.household_amount})` : ''}`).join(', '))}</div>${(d.steps || []).map((x, i) => `<div class="small">${i + 1}. ${esc(txt(x))}</div>`).join('')}` + notes;
     return esc(JSON.stringify(d).slice(0, 300));
   }
   function planOpen(kind) {
@@ -418,23 +423,23 @@ const MilaCoach = (() => {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       const b64 = c.toDataURL('image/jpeg', 0.8).split(',')[1]; U().toast('מסתכלת…');
       meal.busy = true; meal.preview = c.toDataURL('image/jpeg', 0.6); U().render();
-      try { const r = await Api.call('coach/mealPhoto', { method: 'POST', body: { mime: 'image/jpeg', b64 } }); meal.busy = false; if (!r.ok) { U().toast(r.hint || 'לא הצלחתי'); U().render(); return; } meal.items = r.items; meal.plate = r; meal.meal = meal.meal || r.meal; U().render(); } catch (e) { meal.busy = false; U().render(); U().fail(e); }
+      try { const r = await Api.call('coach/mealPhoto', { method: 'POST', body: { mime: 'image/jpeg', b64 } }); meal.busy = false; if (!r.ok) { U().toast(r.hint || 'לא הצלחתי'); U().render(); return; } if (r.flag) { meal.plate = r; meal.items = null; U().render(); return; } meal.items = r.items; meal.plate = r; meal.meal = meal.meal || r.meal; U().render(); } catch (e) { meal.busy = false; U().render(); U().fail(e); }
     };
     img.src = url;
   }
   /* "מה בצלחת": קבוצות לפי הקשת של משרד הבריאות, משהו טוב, רעיון אחד ושאלה אם משהו לא ברור. בלי כמויות ובלי קלוריות */
-  const GROUP_HE = { veg: ['ירקות', 'leaf'], fruit: ['פרי', 'heart'], whole_grains: ['דגנים מלאים', 'sprout'], grains: ['דגנים', 'sprout'], legumes: ['קטניות', 'sprout'], protein: ['חלבון', 'muscle'], dairy: ['חלב', 'water'], healthy_fat: ['שומן טוב', 'water'], sweet: ['מתוק', 'star'] };
+  const GROUP_HE = { veg: 'ירקות', fruit: 'פירות', whole_grains: 'דגנים מלאים', starch: 'דגנים ועמילנים', legumes: 'קטניות', dairy: 'מוצרי חלב', poultry_fish_eggs: 'עוף, דגים וביצים', meat: 'בשר', oils_nuts_seeds: 'שמן זית, טחינה ואגוזים', sweets_snacks: 'מתוקים וחטיפים' };
   function plateCard(p) {
     if (!p) return '';
-    const has = new Set(p.groups || []);
-    const core = ['veg', 'whole_grains', 'legumes', 'protein', 'healthy_fat'];
+    if (p.flag) return `<div class="plate-card">${meal.preview && p.flag === 'not_food' ? `<img class="plate-img" src="${meal.preview}" alt="">` : ''}<div class="small">${esc(p.message || '')}</div></div>`;
+    // רק מה שיש בצלחת — לא רשימת "חסר". הגיוון נבחן לאורך שבוע, לא בכל צלחת
     return `<div class="plate-card">
       ${meal.preview ? `<img class="plate-img" src="${meal.preview}" alt="הצלחת שצילמת">` : ''}
       ${p.good ? `<div class="plate-good">${icon('sparkle', 16)} ${esc(p.good)}</div>` : ''}
-      <div class="plate-groups" aria-label="מה יש בצלחת לפי הקשת">${[...core, ...[...has].filter(g => !core.includes(g))].map(g => `<span class="pg ${has.has(g) ? 'on' : ''}">${has.has(g) ? icon('check', 12) : '·'} ${esc((GROUP_HE[g] || [g])[0])}</span>`).join('')}</div>
-      ${p.idea ? `<div class="plate-idea"><b>רעיון:</b> ${esc(p.idea)}</div>` : ''}
+      ${(p.groups || []).length ? `<div class="plate-groups" aria-label="מה יש בצלחת">${p.groups.map(g => `<span class="pg on">${esc(GROUP_HE[g] || g)}</span>`).join('')}</div>` : ''}
+      ${p.idea ? `<div class="plate-idea"><b>רעיון, אם בא לך:</b> ${esc(p.idea)}</div>` : ''}
       ${p.question ? `<div class="plate-q">${icon('info', 14)} ${esc(p.question)} <span class="tiny muted">אפשר לתקן ברכיבים למטה.</span></div>` : ''}
-      <div class="tiny muted">לפי הקשת של ${esc(p.source || 'משרד הבריאות')}. בלי כמויות ובלי קלוריות: זיהוי מתמונה לא מדויק מספיק בשביל זה.</div>
+      <div class="tiny muted">בלי כמויות ובלי קלוריות: זיהוי מתמונה לא מדויק מספיק בשביל זה.</div>
     </div>`;
   }
   function itemDel(i) { meal.items.splice(i, 1); U().render(); }

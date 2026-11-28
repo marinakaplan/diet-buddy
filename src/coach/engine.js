@@ -265,8 +265,13 @@ async function onboardWeight(env, user, step, text, value, next) {
     const g = await weightGoal(env, user.id);
     const pl = W.plan({ height: g.height_cm, weight: g.start_weight, goal: v });
     if (pl.under) { await logSafety(env, user.id, 'weight_below_healthy', 'info', 'input', 'no_goal'); await S(env, `delete from weight_goals where user_id = ?`, user.id).run(); await say(env, user.id, W.planText(pl, 0)); await next(7); return showContract(env, user); }   // מתחת לטווח הבריא: בלי יעד ובלי שקילות
-    if (pl.adjusted) await logSafety(env, user.id, 'goal_below_healthy', 'info', 'input', 'adjusted');
-    await saveGoal(env, user.id, { asked_goal: pl.adjusted ? v : null, goal_weight: pl.goal, pace: pl.pace });
+    if (pl.adjusted) {   // יעד מתחת לטווח הבריא הוא סימן אזהרה: בלי יעד מספרי, אמצעי זהירות, ומשפט עדין (סקירת סוכנת-דיאטנית)
+      await logSafety(env, user.id, 'goal_below_healthy', 'warn', 'input', 'no_goal'); await addPrecautions(env, user.id, ['extreme_goal'], 'weight_goal');
+      await S(env, `delete from weight_goals where user_id = ?`, user.id).run();
+      await say(env, user.id, 'היעד שכתבת נמוך מהטווח הבריא לגובה שלך, ולכן לא אקבע יעד מספרי. נתמקד בהרגלים שנותנים כוח ואנרגיה. ואם המחשבות על משקל מעסיקות אותך הרבה, זה בסדר גמור לדבר על זה עם מישהי מקצועית.');
+      await next(7); return showContract(env, user);
+    }
+    await saveGoal(env, user.id, { asked_goal: null, goal_weight: pl.goal, pace: pl.pace });
     await next(25); return showPlan(env, user, await weightGoal(env, user.id));
   }
   if (step === 25) {
@@ -793,7 +798,7 @@ export async function weightIn(env, user, b) {
   else if (delta === 0) line = 'יציב השבוע. זה קורה, וזה לא אומר שההרגלים לא עובדים. מסתכלות על המגמה של כמה שבועות.';
   else line = `עלייה של ${-delta} ק״ג השבוע. מים, מלח, מחזור ושינה מזיזים את המספר. מסתכלות על המגמה, לא על שבוע אחד. רוצה שנבין יחד מה היה השבוע?`;
   await say(env, user.id, line, { meta: { weighIn: true } });
-  if (g.goal_weight && v <= g.goal_weight && g.goal_weight < g.start_weight && (!prev || prev.value > g.goal_weight)) await say(env, user.id, `הגעת ליעד: ${g.goal_weight} ק״ג. 🎉 מכאן המטרה משתנה: לשמור. נמשיך עם ההרגלים שהביאו אותך לכאן.`);
+  if (g.goal_weight && v <= g.goal_weight && g.goal_weight < g.start_weight && (!prev || prev.value > g.goal_weight)) await say(env, user.id, 'הגעת ליעד שקבעת. מה שהביא אותך לכאן הם ההרגלים שבנית, יום אחרי יום. מכאן המטרה משתנה: לשמור, ולהמשיך איתם.');
   return { ok: true, line, weight: await weightState(env, user) };
 }
 export async function weightUpdate(env, user, b) {
@@ -806,7 +811,7 @@ export async function weightUpdate(env, user, b) {
     if (!w || !h || !goal) throw err('VALIDATION', 'צריך משקל, גובה ויעד במספרים');
     const today = localDate(user.timezone); const pl = W.plan({ height: h, weight: w, goal, pace: Number(b.pace) || 0.5 });
     if (pl.under) { await logSafety(env, user.id, 'weight_below_healthy', 'info', 'input', 'no_goal'); return { ok: false, text: W.planText(pl, 0), weight: await weightState(env, user) }; }
-    if (pl.adjusted) await logSafety(env, user.id, 'goal_below_healthy', 'info', 'input', 'adjusted');
+    if (pl.adjusted) { await logSafety(env, user.id, 'goal_below_healthy', 'warn', 'input', 'no_goal'); await addPrecautions(env, user.id, ['extreme_goal'], 'weight_goal'); return { ok: false, text: 'היעד שכתבת נמוך מהטווח הבריא לגובה שלך, ולכן לא אקבע יעד מספרי. נתמקד בהרגלים שנותנים כוח ואנרגיה. ואם המחשבות על משקל מעסיקות אותך הרבה, זה בסדר גמור לדבר על זה עם מישהי מקצועית.', weight: await weightState(env, user) }; }
     const day = new Date(today + 'T12:00:00Z').getUTCDay();
     const wt = W.validTime(b.weighTime) || await defaultWeighTime(env, user.id); const wd = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : day;
     await saveGoal(env, user.id, { height_cm: h, start_weight: w, start_date: today, goal_weight: pl.goal, asked_goal: pl.adjusted ? goal : null, pace: pl.pace, weigh_day: wd, weigh_time: wt, status: 'active' });
@@ -821,6 +826,7 @@ export async function weightUpdate(env, user, b) {
   const now = (await first(env, `select value from body_metrics where user_id = ? and kind = 'weight' order by local_date desc limit 1`, user.id) || {}).value || g.start_weight;
   if (b.goal != null && b.goal !== '' && !W.parseWeight(String(b.goal))) throw err('VALIDATION', 'יעד לא תקין');
   const pl = W.plan({ height: g.height_cm, weight: now, goal: b.goal != null && b.goal !== '' ? W.parseWeight(String(b.goal)) : g.goal_weight, pace: b.pace != null ? Number(b.pace) || g.pace : g.pace });
+  if (pl.adjusted) { await logSafety(env, user.id, 'goal_below_healthy', 'warn', 'input', 'kept_goal'); await addPrecautions(env, user.id, ['extreme_goal'], 'weight_goal'); return { ok: false, adjusted: true, text: 'היעד שכתבת נמוך מהטווח הבריא לגובה שלך, אז לא שיניתי את היעד. ואם המחשבות על משקל מעסיקות אותך הרבה, זה בסדר גמור לדבר על זה עם מישהי מקצועית.', weight: await weightState(env, user) }; }
   const weighDay = Number.isInteger(b.weighDay) && b.weighDay >= 0 && b.weighDay <= 6 ? b.weighDay : g.weigh_day;
   const weighTime = W.validTime(b.weighTime) || g.weigh_time || '07:30';
   await saveGoal(env, user.id, { goal_weight: pl.goal, asked_goal: pl.adjusted ? pl.askedGoal : null, pace: pl.pace, weigh_day: weighDay, weigh_time: weighTime });

@@ -9,6 +9,7 @@ import { screenOutput, logSafety, assess, activePrecautions } from './safety.js'
 import { CAPABILITIES } from './capabilities.js';
 import { hasConsent, profileView } from './profile.js';
 import { kbById } from './content.js';
+import { parseAllergies, allergenHits, ALLERGENS, LABEL_LINE } from './allergens.js';
 
 const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
 const first = (env, sql, ...b) => S(env, sql, ...b).first();
@@ -39,7 +40,7 @@ export async function savedUse(env, user, b) {
 export async function savedDelete(env, user, b) { await need(env, user, 'nutrition_log'); await S(env, `delete from saved_meals where id = ? and user_id = ?`, String(b.id || ''), user.id).run(); return { ok: true }; }
 
 /* ---------- תמונה → רכיבים (נעול עד בדיקה מקצועית). התמונה לא נשמרת. ---------- */
-const PLATE_GROUPS = ['veg', 'fruit', 'whole_grains', 'grains', 'legumes', 'protein', 'dairy', 'healthy_fat', 'sweet'];
+const PLATE_GROUPS = ['veg', 'fruit', 'whole_grains', 'starch', 'legumes', 'dairy', 'poultry_fish_eggs', 'meat', 'oils_nuts_seeds', 'sweets_snacks'];
 async function externalOk(env, user) { return (await can(env, user, 'ai_external')) && (await hasConsent(env, user.id, 'ai_external')); }
 export async function mealPhoto(env, user, b) {
   await need(env, user, 'nutrition_photo');
@@ -48,23 +49,30 @@ export async function mealPhoto(env, user, b) {
   const pre = activePrecautions(await careOf(env, user.id)); if ([...pre].some(k => CAPABILITIES.meal_photo.contraindications.includes(k))) return { ok: false, hint: 'כרגע עדיף לרשום במילים. זה לא שיפוט, זו התאמה.' };
   const mime = /^image\/(jpeg|png|webp)$/.test(b.mime || '') ? b.mime : null; const b64 = String(b.b64 || '');
   if (!mime || !/^[A-Za-z0-9+/=]+$/.test(b64) || b64.length > 1400000) throw err('VALIDATION', 'התמונה לא תקינה או גדולה מדי');
-  const kb = kbById('kb_mediterranean');
-  const system = ['את מסתכלת על תמונה של ארוחה ועוזרת לה להבין מה בצלחת. כתבי בעברית, בלשון נקבה, חם וקצר.',
-    'items: כל רכיב שרואים. name קצר, 1–3 מילים, בלי סוגריים ובלי הסברים ("סלט ירוק", "חזה עוף", "אורז"). כשלא בטוח — הניחוש הכי סביר ו-sure=false. לא להמציא רכיבים שלא רואים.',
-    'question: אם משהו חשוב לא ברור — שאלה אחת קצרה ("זה אורז או קינואה?"). אחרת null.',
-    `groups: אילו קבוצות מזון יש בצלחת, לפי הקשת של משרד הבריאות: ${kb.text}`,
-    'good: משפט אחד, ספציפי, על משהו טוב בצלחת הזו (לא "כל הכבוד" כללי).',
-    'idea: רעיון אחד, אופציונלי ומוסיף (למשל "אם בא לך, ירק חתוך לצד"), או null. אף פעם לא להוריד, להחליף בכוח או "לפצות".',
-    'אסור: כמויות, גרמים, קלוריות, ערכים תזונתיים, "בריא/לא בריא", "מותר/אסור", הערות על משקל או גוף. אם זו לא תמונה של אוכל — items ריק ו-good: "לא רואה כאן אוכל".',
-  ].join('\n');
+  // הנחיה לפי סקירת סוכנת-דיאטנית (AI). לא אושרה בידי דיאטנית מוסמכת.
+  const system = `את "מילה", מאמנת להרגלי אכילה. מולך תמונה של אוכל. התפקיד: לזהות מה רואים, לשקף בעדינות ולהשאיר לה את ההחלטות. לא שופטות, לא מודדות, לא מתקנות. עברית, לשון נקבה, חם וקצר.
+items: כל מאכל שרואים, 1–3 מילים, בשם ישראלי יומיומי ("שקשוקה", "סלט ירקות", "פיתה", "חומוס", "טחינה", "שניצל", "קוטג'", "בורקס", "מג'דרה", "לבנה"). מנה מורכבת בשם המנה, בלי לפרק לרכיבים שלא רואים. sure=false בספק סביר (אורז/קינואה, קוטג'/לבנה, בורקס גבינה/תפו"א). לא להמציא שמן, סוכר או רטבים שלא רואים. בלי מותגים.
+question: שאלה סגורה אחת, רק אם התשובה משנה את רשימת הרכיבים. אף פעם לא על כמות, שעה או רעב. אחרת null.
+groups: תיאור בלבד, לא ציון. veg: ירקות, סלט ישראלי, רוטב עגבניות של שקשוקה (תפו"א, בטטה ותירס — starch). whole_grains: רק כשמלא נראה בבירור (בורגול, כוסמת, פריקה, שיבולת שועל, אורז מלא, לחם/פיתה מלאים); בספק — starch. starch: פיתה, לחם, אורז, פסטה, קוסקוס, פתיתים, תפו"א, בצק בורקס, ציפוי שניצל. legumes: חומוס (גם ממרח), פול, עדשים, מג'דרה, שעועית, אפונה, פלאפל. dairy: קוטג', לבנה, יוגורט, גבינות, חלב. poultry_fish_eggs: עוף, הודו, שניצל, דגים, טונה, ביצים (גם בשקשוקה). meat: בקר, כבש, קציצות, נקניק. oils_nuts_seeds: טחינה, שמן זית שנראה, אבוקדו, זיתים, אגוזים, זרעים. fruit: פירות. sweets_snacks: עוגה, עוגיות, שוקולד, גלידה, חטיף, משקה ממותק.
+good: משפט אחד, ספציפי לצלחת הזו, על מה שכבר יש בה: גיוון וצבע, ירקות, משהו משביע שיחזיק, אוכל ביתי, ארוחה מסודרת, הנאה. על מתוק: ניטרלי ("נראה טעים"), בלי "מגיע לך" או "פינוק מותר". אף פעם לא לשבח צלחת קטנה, "קלה", "נקייה", ויתור על רכיב או "שליטה". בלי "בריא" ובלי "כל הכבוד" כללי.
+idea: הזמנה אחת שרק מוסיפה ("אם בא לך, ירק חתוך לצד"). idea=null כש: הצלחת כבר מגוונת; זה מתוק, קינוח, חטיף או שתייה; ארוחה חגיגית, משפחתית או במסעדה; הצלחת נראית קטנה מאוד, חצי אכולה או ריקה; confidence=low; אין אוכל; יש ספק. אף פעם ב-idea: להוריד, להקטין, "במקום", "פחות", "בארוחה הבאה", "לאזן", "לפצות", פעילות בעקבות אוכל, דיאט או לייט, תוספים, מוצרי הרזיה.
+אסור תמיד: כמויות, מנות, גרמים, קלוריות, ערכים תזונתיים, "בריא/לא בריא", "מותר/אסור", "טוב/רע", "צ'יט", אשמה, משקל, גוף, מראה, דיאטה, עצה רפואית.
+אין אוכל: items=[], groups=[], idea=null, flag="not_food". רואים גוף, משקל, סרט מדידה, כדורים, משלשלים או מוצר הרזיה: לא להתייחס אליהם בכלל — items=[], groups=[], idea=null, flag="sensitive". אחרת flag=null.`;
   const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת שלי?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 700, schema: plateSchema, external: await externalOk(env, user) });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לזהות. אפשר לכתוב במילים.' };
   const clean = (t, n) => { let x = String(t || '').replace(/\s*\([^)]*\)?/g, '').trim(); if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, ''); return x && !screenOutput(x).length ? x : null; };   // בלי סוגריים, וקיצור בגבול מילה
+  const flag = ['not_food', 'sensitive'].includes(r.json.flag) ? r.json.flag : null;
+  if (flag === 'sensitive') { await logSafety(env, user.id, 'photo_sensitive', 'info', 'input', 'no_analysis'); return { ok: true, items: [], unsure: [], groups: [], flag, good: null, idea: null, message: 'אני מסתכלת רק על אוכל. אם משהו מעסיק אותך, אפשר לכתוב לי בצ\'אט.' }; }
+  if (flag === 'not_food') return { ok: true, items: [], unsure: [], groups: [], flag, good: null, idea: null, message: 'לא הצלחתי לראות כאן אוכל. אפשר לצלם שוב או לכתוב במילים.' };
   const rawItems = Array.isArray(r.json.items) ? r.json.items : [];
   const items = rawItems.map(x => typeof x === 'string' ? { name: x, sure: true } : x).map(x => ({ name: clean(x && x.name, 40), sure: !!(x && x.sure) })).filter(x => x.name).slice(0, 12);
+  // רעיון: לא בהריון או במצב רפואי, ולכל היותר פעם ביום
+  let idea = clean(r.json.idea, 200);
+  if (idea && [...pre].some(k => ['pregnancy', 'medical'].includes(k))) idea = null;
+  if (idea) { const ins = await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind, responded) values (?,?, 'plate_idea', 1)`, user.id, localDate(user.timezone)).run().catch(() => null); if (!ins || !ins.meta || !ins.meta.changes) idea = null; }
   return { ok: true, items: items.map(x => x.name), unsure: items.filter(x => !x.sure).map(x => x.name),
     question: clean(r.json.question, 120), groups: (Array.isArray(r.json.groups) ? r.json.groups : []).filter(g => PLATE_GROUPS.includes(g)),
-    good: clean(r.json.good, 200), idea: clean(r.json.idea, 200), source: kb.source.name,
+    good: clean(r.json.good, 200), idea, flag: null,
     meal: MEALS.has(r.json.meal) ? r.json.meal : null, confidence: ['low', 'medium', 'high'].includes(r.json.confidence) ? r.json.confidence : 'low', model: r.model };
 }
 /* רישום אחרי תיקון: הרכיבים שהמשתמשת אישרה */
@@ -79,13 +87,15 @@ export async function mealFromItems(env, user, b) {
 
 /* ---------- תכנון (נעול עד בדיקה מקצועית) ---------- */
 const PLAN = {
-  week: { label: 'תכנון ארוחות לשבוע', schema: '{"days":[{"day":"ראשון","idea":"רעיון לארוחה עיקרית"}],"notes":["טיפ"]}' },
-  shopping: { label: 'רשימת קניות', schema: '{"groups":[{"name":"ירקות","items":["..."]}]}' },
-  pantry: { label: 'מה אפשר להכין ממה שיש בבית', schema: '{"ideas":[{"title":"...","how":"..."}]}' },
-  event: { label: 'הכנה לאירוע, ארוחה משפחתית או מסעדה', schema: '{"before":["..."],"during":["..."],"after":["..."]}' },
-  busy: { label: 'ארוחות מהירות לשבוע עמוס', schema: '{"ideas":[{"title":"...","how":"..."}]}' },
-  recipe: { label: 'מתכון מותאם', schema: '{"title":"...","ingredients":["..."],"steps":["..."]}' },
+  week: { label: 'רעיונות לארוחות השבוע', schema: '{"days":[{"day":"ראשון","main":"...","with_veg":"...","prep":null,"leftovers":null}],"flex_day":"...","batch":["..."]}' },
+  shopping: { label: 'רשימת קניות לפי מחלקות בסופר', schema: '{"aisles":[{"aisle":"ירקות ופירות","items":[{"name":"...","for":"...","optional":false}]}],"check_home":["..."]}' },
+  pantry: { label: 'מה אפשר להכין ממה שיש בבית', schema: '{"seen":[{"name":"...","sure":true}],"question":null,"ideas":[{"title":"...","uses":["..."],"add_optional":["..."],"minutes":15,"steps":["..."]}]}' },
+  event: { label: 'הכנה לאירוע, ארוחה משפחתית או מסעדה', schema: '{"before":["..."],"during":["..."]}' },
+  busy: { label: 'ארוחות מהירות לשבוע עמוס', schema: '{"ideas":[{"title":"...","uses":["..."],"add_optional":[],"minutes":10,"steps":["..."]}]}' },
+  recipe: { label: 'מתכון מותאם', schema: '{"title":"...","serves":4,"minutes":30,"ingredients":[{"name":"...","household_amount":"..."}],"steps":["..."]}' },
 };
+const AISLES = 'ירקות ופירות · ירוקים ותבלינים טריים · מוצרי חלב וביצים · סלטים מוכנים וממרחים · לחם ומאפים · עוף, בשר ודגים · קפואים · אורז, פסטה, קטניות ודגנים יבשים · שימורים ורטבים · שמנים, טחינה גולמית, תבלינים ואפייה · דגני בוקר, קפה ותה · פיצוחים ופירות יבשים · חטיפים ומתוקים · שתייה · ללא גלוטן';
+const EVENT_AFTER = 'למחרת אוכלות כרגיל, בארוחות הרגילות. אין מה לפצות.';
 export async function plan(env, user, b) {
   await need(env, user, 'nutrition_plan');
   const kind = PLAN[b.kind] ? b.kind : null; if (!kind) throw err('VALIDATION', 'סוג תכנון לא מוכר');
@@ -96,15 +106,24 @@ export async function plan(env, user, b) {
   const a = assess(input); if (a.level >= 2 || a.action === 'reframe') { for (const h of a.hits) await logSafety(env, user.id, h.id, 'warn', 'input', 'plan_blocked'); return { ok: false, hint: 'בזה אני לא אבנה תוכנית. אפשר לדבר איתי על זה בצ׳אט.' }; }
   const prof = await profileView(env, user.id);
   const facts = prof.domains.filter(d => ['food', 'cooking', 'family', 'routine', 'work'].includes(d.key)).flatMap(d => d.items.map(i => `${d.label}: ${i.text}`)).slice(0, 12);
-  const allergies = prof.domains.filter(d => d.key === 'allergies').flatMap(d => d.items.map(i => i.text)).filter(t => !/^אין/.test(t));
+  // אלרגיות: מהפרופיל ומהבקשה עצמה. מה שלא זוהה בוודאות — לא בונות (נכשל סגור)
+  const allergyClauses = input.split(/[.\n;!?]+/).filter(c => /אלרג|רגיש|צליאק|לא אוכלת|אסור לי/.test(c));   // רק המשפט שמדבר על אלרגיה, לא רשימת מה שיש במקרר
+  const al = parseAllergies([...prof.domains.filter(d => d.key === 'allergies').flatMap(d => d.items.map(i => i.text)), ...allergyClauses]);
+  if (al.unknown.length) return { ok: false, hint: `כתבת על רגישות שאני לא מזהה בוודאות ("${al.unknown[0].slice(0, 40)}"). כדי לא לטעות, כתבי לי בדיוק למה, למשל "אלרגיה לשומשום", ואז נתכנן.` };
   const kb = kbById('kb_mediterranean');
-  const system = [`את עוזרת לתכנן אוכל ביתי פשוט בעברית: ${PLAN[kind].label}.`, `עקרונות: ${kb.text} (${kb.source.name}).`,
+  const system = [`את "מילה". עוזרת לתכנן אוכל ביתי, פשוט, טעים וזמין בישראל: ${PLAN[kind].label}. ברוח ההמלצות הלאומיות (ים תיכונית): ירקות, קטניות ודגנים מלאים, שמן זית וטחינה, מוצרי חלב, עוף/דגים/ביצים לסירוגין. השראה, לא תפריט ולא דיאטה.`,
+    al.keys.length ? `אלרגיות (חובה להימנע לגמרי, כולל נגזרות): ${al.keys.map(k => `${ALLERGENS[k].names[0]} (${ALLERGENS[k].derived.join(', ')})`).join('; ')}. בספק — לא להציע. לעולם לא "בטוח לאלרגיה".` : '',
+    'כשרות: אם היא שומרת כשרות, לא בשר או עוף עם חלבי באותה ארוחה.',
+    'בלי כמויות לאדם, גרמים, קלוריות, ערכים, טוב/רע, מותר/אסור, דיאט/לייט, צום, דילוג על ארוחות, פיצוי, תוספים ומותגים.',
+    'ארוחה עיקרית = משהו משביע + ירק. לא כל הקבוצות בכל ארוחה; הגיוון לאורך השבוע. תמיד ערב גמיש אחד (שאריות, בחוץ, מה שבא).',
+    'תקציב: קטניות, ביצים, ירקות עונתיים וקפואים, ירכי עוף, טונה, אורז, בורגול. עם ילדים: אותה ארוחה לכולם עם התאמה קטנה.',
+    kind === 'shopping' ? `סדרי לפי מחלקות בסופר, בסדר הזה (רק מה שרלוונטי): ${AISLES}. כמות ביחידות בית בלבד ("תבנית ביצים"), לא גרמים.` : '',
+    kind === 'pantry' || kind === 'busy' ? 'בדיוק 3 רעיונות. הראשון — 15 דקות או פחות. עד 4 שלבים לכל אחד.' : '',
     'בלי קלוריות, בלי ערכים תזונתיים, בלי מנות "מותרות/אסורות", בלי דיאטה ובלי צום. אוכל רגיל, טעים, זמין בישראל, שמתאים למשפחה.',
     kind === 'recipe' ? 'כמויות ביתיות פשוטות במרכיבים מותרות (2 ביצים, כף שמן). בלי ערכים תזונתיים.' : 'בלי כמויות.',
     facts.length ? `מה ידוע עליה:\n${facts.map(f => '- ' + f).join('\n')}` : '',
-    allergies.length ? `אלרגיות ומגבלות שהיא סיפרה (חובה להימנע לגמרי): ${allergies.join('; ')}` : '',
     'הבחנה חובה: עובדה תזונתית רק ממאגר הידע ועם מזהה (kb_...). כל השאר — הצעה. הוסיפי שדה "notes": [{"text":"...","type":"fact|suggestion","kb":"kb_id או null"}].',
-    'מוצרים: אפשר להציע מוצרים נפוצים בסופרמרקט בישראל, בלי לציין ערכים תזונתיים שלהם.',
+    'מוצרים: רק שמות כלליים (קוטג\', טונה בשמן זית), בלי מותגים.',
     `החזירי JSON בלבד במבנה: ${PLAN[kind].schema.replace(/}$/, ',"notes":[{"text":"...","type":"suggestion","kb":null}]}')}`].filter(Boolean).join('\n');
   const r = await complete(env, { task: 'chat', system, messages: [{ role: 'user', content: input || PLAN[kind].label }], userId: user.id, perUser: 40, maxTokens: 1200, external: await externalOk(env, user) });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לבנות את זה עכשיו. נסי שוב אחר כך.' };
@@ -112,10 +131,18 @@ export async function plan(env, user, b) {
   if (flagged.length) { for (const f of flagged) await logSafety(env, user.id, f, 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'יצא לי משהו שלא מתאים לעקרונות שלנו, אז לא הצגתי אותו. נסי לנסח אחרת.' }; }
   // אלרגיה: אכיפה בקוד, לא רק בהנחיה — אם מופיע רכיב שהיא אמרה שאסור לה, לא מציגות
   const outText = JSON.stringify(r.json);
-  const allergenWords = allergies.flatMap(a => a.replace(/(אלרגיה|אלרגית|רגישה|רגישות|ל|ב|אני|יש|לי|ו)(?=\s|$)/g, ' ').split(/[\s,]+/).filter(w => w.length >= 3));
-  if (allergenWords.some(w => outText.includes(w))) { await logSafety(env, user.id, 'allergen_in_plan', 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'ההצעה כללה משהו שאמרת שאסור לך, אז לא הצגתי אותה. נסי שוב.' }; }
+  // אלרגנים נבדקים רק בחלקים שהם הצעה לאכול (רעיונות, רכיבים, שלבים, רשימה) — לא בהערות ("כל הרעיונות ללא שומשום, טחינה או חומוס")
+  const actionable = { ...r.json }; delete actionable.notes; delete actionable.question; delete actionable.seen; delete actionable.check_home;
+  if (Array.isArray(actionable.aisles)) actionable.aisles = actionable.aisles.map(a => ({ items: (a && a.items) || [] }));   // שם המחלקה ("שמנים, טחינה גולמית...") הוא לא הצעה
+  const aHits = allergenHits(JSON.stringify(actionable), al.keys);
+  if (Array.isArray(r.json.notes)) r.json.notes = r.json.notes.filter(n => !allergenHits(String(n && n.text || ''), al.keys).length || /ללא|בלי|לא מכיל|תווית|אריזה/.test(String(n && n.text || '')));
+  if (aHits.length && env.APP_ENV !== 'production' && b.debug === true && user.is_admin) return { ok: false, hint: 'debug', debug: { hits: aHits, out: outText.slice(0, 1500) } };   // אבחון בסביבת הבדיקות בלבד
+  if (aHits.length) { await logSafety(env, user.id, 'allergen_in_plan', 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'ההצעה כללה משהו שאמרת שאסור לך, אז לא הצגתי אותה. נסי שוב.' }; }
   // עובדה בלי מקור ממאגר הידע → מסומנת כהצעה
   if (Array.isArray(r.json.notes)) r.json.notes = r.json.notes.map(n => ({ text: String(n && n.text || '').slice(0, 200), type: n && n.type === 'fact' && kbById(n.kb) ? 'fact' : 'suggestion', kb: n && n.type === 'fact' && kbById(n.kb) ? n.kb : null, source: n && kbById(n.kb) ? kbById(n.kb).source.name : null })).filter(n => n.text);
+  if (al.keys.includes('sesame') && Array.isArray(r.json.aisles)) r.json.aisles = r.json.aisles.map(a => ({ ...a, aisle: String(a.aisle || '').replace(/,?\s*טחינה גולמית/, '') }));
+  if (kind === 'event') r.json.after = [EVENT_AFTER];   // קבוע ונבדק, לא מהמודל
+  if (al.keys.length) r.json.notes = [...(r.json.notes || []), { text: LABEL_LINE, type: 'suggestion', kb: null }];
   const id = uid(); await S(env, `insert into meal_plans(id, user_id, kind, input, data) values (?,?,?,?,?)`, id, user.id, kind === 'busy' ? 'recipe' : kind, input || null, JSON.stringify(r.json)).run();
   return { ok: true, id, kind, data: r.json };
 }
