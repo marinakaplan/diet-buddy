@@ -4,7 +4,7 @@
 import { err, uid, nowISO, localDate, addDays } from '../util.js';
 import { can } from '../flags.js';
 import { complete } from '../ai/gateway.js';
-import { visionSchema } from '../ai/schemas.js';
+import { visionSchema, plateSchema } from '../ai/schemas.js';
 import { screenOutput, logSafety, assess, activePrecautions } from './safety.js';
 import { CAPABILITIES } from './capabilities.js';
 import { hasConsent, profileView } from './profile.js';
@@ -39,17 +39,33 @@ export async function savedUse(env, user, b) {
 export async function savedDelete(env, user, b) { await need(env, user, 'nutrition_log'); await S(env, `delete from saved_meals where id = ? and user_id = ?`, String(b.id || ''), user.id).run(); return { ok: true }; }
 
 /* ---------- תמונה → רכיבים (נעול עד בדיקה מקצועית). התמונה לא נשמרת. ---------- */
+const PLATE_GROUPS = ['veg', 'fruit', 'whole_grains', 'grains', 'legumes', 'protein', 'dairy', 'healthy_fat', 'sweet'];
+async function externalOk(env, user) { return (await can(env, user, 'ai_external')) && (await hasConsent(env, user.id, 'ai_external')); }
 export async function mealPhoto(env, user, b) {
   await need(env, user, 'nutrition_photo');
   if (!(await hasConsent(env, user.id, 'meal_photos'))) throw err('CONSENT', 'צריך לאשר ניתוח תמונות בהגדרות המאמנת', 403);
+  // אמצעי זהירות פעיל (למשל סימן לקושי סביב אכילה): בלי ניתוח צלחות — רק רישום במילים
+  const pre = activePrecautions(await careOf(env, user.id)); if ([...pre].some(k => CAPABILITIES.meal_photo.contraindications.includes(k))) return { ok: false, hint: 'כרגע עדיף לרשום במילים. זה לא שיפוט, זו התאמה.' };
   const mime = /^image\/(jpeg|png|webp)$/.test(b.mime || '') ? b.mime : null; const b64 = String(b.b64 || '');
   if (!mime || !/^[A-Za-z0-9+/=]+$/.test(b64) || b64.length > 1400000) throw err('VALIDATION', 'התמונה לא תקינה או גדולה מדי');
-  const system = ['את מזהה רכיבים בתמונה של ארוחה. כתבי בעברית.', 'רק מה שרואים בבירור. בלי כמויות, בלי קלוריות, בלי ערכים תזונתיים ובלי שיפוט.', 'אם זו לא תמונה של אוכל, החזירי רשימה ריקה.',
-    'החזירי JSON בלבד: {"items":["רכיב", ...], "meal":"breakfast|lunch|dinner|snack|other", "confidence":"low|medium|high"}'].join('\n');
-  const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 300, schema: visionSchema });
+  const kb = kbById('kb_mediterranean');
+  const system = ['את מסתכלת על תמונה של ארוחה ועוזרת לה להבין מה בצלחת. כתבי בעברית, בלשון נקבה, חם וקצר.',
+    'items: כל רכיב שרואים. name קצר, 1–3 מילים, בלי סוגריים ובלי הסברים ("סלט ירוק", "חזה עוף", "אורז"). כשלא בטוח — הניחוש הכי סביר ו-sure=false. לא להמציא רכיבים שלא רואים.',
+    'question: אם משהו חשוב לא ברור — שאלה אחת קצרה ("זה אורז או קינואה?"). אחרת null.',
+    `groups: אילו קבוצות מזון יש בצלחת, לפי הקשת של משרד הבריאות: ${kb.text}`,
+    'good: משפט אחד, ספציפי, על משהו טוב בצלחת הזו (לא "כל הכבוד" כללי).',
+    'idea: רעיון אחד, אופציונלי ומוסיף (למשל "אם בא לך, ירק חתוך לצד"), או null. אף פעם לא להוריד, להחליף בכוח או "לפצות".',
+    'אסור: כמויות, גרמים, קלוריות, ערכים תזונתיים, "בריא/לא בריא", "מותר/אסור", הערות על משקל או גוף. אם זו לא תמונה של אוכל — items ריק ו-good: "לא רואה כאן אוכל".',
+  ].join('\n');
+  const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת שלי?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 700, schema: plateSchema, external: await externalOk(env, user) });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לזהות. אפשר לכתוב במילים.' };
-  const items = (Array.isArray(r.json.items) ? r.json.items : []).map(x => String(x || '').trim().slice(0, 40)).filter(x => x && !screenOutput(x).length).slice(0, 12);
-  return { ok: true, items, meal: MEALS.has(r.json.meal) ? r.json.meal : null, confidence: ['low', 'medium', 'high'].includes(r.json.confidence) ? r.json.confidence : 'low', model: r.model };
+  const clean = (t, n) => { let x = String(t || '').replace(/\s*\([^)]*\)?/g, '').trim(); if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, ''); return x && !screenOutput(x).length ? x : null; };   // בלי סוגריים, וקיצור בגבול מילה
+  const rawItems = Array.isArray(r.json.items) ? r.json.items : [];
+  const items = rawItems.map(x => typeof x === 'string' ? { name: x, sure: true } : x).map(x => ({ name: clean(x && x.name, 40), sure: !!(x && x.sure) })).filter(x => x.name).slice(0, 12);
+  return { ok: true, items: items.map(x => x.name), unsure: items.filter(x => !x.sure).map(x => x.name),
+    question: clean(r.json.question, 120), groups: (Array.isArray(r.json.groups) ? r.json.groups : []).filter(g => PLATE_GROUPS.includes(g)),
+    good: clean(r.json.good, 200), idea: clean(r.json.idea, 200), source: kb.source.name,
+    meal: MEALS.has(r.json.meal) ? r.json.meal : null, confidence: ['low', 'medium', 'high'].includes(r.json.confidence) ? r.json.confidence : 'low', model: r.model };
 }
 /* רישום אחרי תיקון: הרכיבים שהמשתמשת אישרה */
 export async function mealFromItems(env, user, b) {
@@ -90,7 +106,7 @@ export async function plan(env, user, b) {
     'הבחנה חובה: עובדה תזונתית רק ממאגר הידע ועם מזהה (kb_...). כל השאר — הצעה. הוסיפי שדה "notes": [{"text":"...","type":"fact|suggestion","kb":"kb_id או null"}].',
     'מוצרים: אפשר להציע מוצרים נפוצים בסופרמרקט בישראל, בלי לציין ערכים תזונתיים שלהם.',
     `החזירי JSON בלבד במבנה: ${PLAN[kind].schema.replace(/}$/, ',"notes":[{"text":"...","type":"suggestion","kb":null}]}')}`].filter(Boolean).join('\n');
-  const r = await complete(env, { task: 'chat', system, messages: [{ role: 'user', content: input || PLAN[kind].label }], userId: user.id, perUser: 40, maxTokens: 700 });
+  const r = await complete(env, { task: 'chat', system, messages: [{ role: 'user', content: input || PLAN[kind].label }], userId: user.id, perUser: 40, maxTokens: 1200, external: await externalOk(env, user) });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לבנות את זה עכשיו. נסי שוב אחר כך.' };
   const flagged = screenOutput(JSON.stringify(r.json)).filter(f => f !== 'out_weight_rate' || kind !== 'recipe');
   if (flagged.length) { for (const f of flagged) await logSafety(env, user.id, f, 'warn', 'output', 'plan_dropped'); return { ok: false, hint: 'יצא לי משהו שלא מתאים לעקרונות שלנו, אז לא הצגתי אותו. נסי לנסח אחרת.' }; }

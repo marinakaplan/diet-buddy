@@ -22,6 +22,13 @@ export function chatSchema(toolNames) {
 const insight = { type: 'object', additionalProperties: false, required: ['text', 'facts'], properties: { text: { type: 'string' }, facts: { type: 'array', items: { type: 'string' } } } };
 export const weeklySchema = { type: 'object', additionalProperties: false, required: ['learned', 'patterns', 'helped', 'didnt', 'change', 'focus'], properties: { learned: { type: 'array', items: insight }, patterns: { type: 'array', items: insight }, helped: { type: 'array', items: insight }, didnt: { type: 'array', items: insight }, change: { type: 'array', items: insight }, focus: nullable(insight) } };
 export const visionSchema = { type: 'object', additionalProperties: false, required: ['items', 'meal', 'confidence'], properties: { items: { type: 'array', items: { type: 'string' } }, meal: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snack', 'other'] }, confidence: { type: 'string', enum: ['low', 'medium', 'high'] } } };
+/* "מה בצלחת": רכיבים עם ודאות, שאלה אחת כשלא בטוח, קבוצות מזון לפי הקשת של משרד הבריאות, משהו טוב ורעיון אחד. בלי כמויות ובלי קלוריות. */
+export const plateSchema = { type: 'object', additionalProperties: false, required: ['items', 'question', 'groups', 'good', 'idea', 'meal', 'confidence'], properties: {
+  items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'sure'], properties: { name: { type: 'string' }, sure: { type: 'boolean' } } } },
+  question: { type: ['string', 'null'] },
+  groups: { type: 'array', items: { type: 'string', enum: ['veg', 'fruit', 'whole_grains', 'grains', 'legumes', 'protein', 'dairy', 'healthy_fat', 'sweet'] } },
+  good: { type: 'string' }, idea: { type: ['string', 'null'] },
+  meal: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snack', 'other'] }, confidence: { type: 'string', enum: ['low', 'medium', 'high'] } } };
 export const groupSchema = { type: 'object', additionalProperties: false, required: ['reply'], properties: { reply: { type: 'string' } } };
 /* תשובה של המודל → הצעה לכלי (תומך גם בפורמט הישן args) */
 export function proposalOf(p) {

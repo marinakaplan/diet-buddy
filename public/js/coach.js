@@ -85,7 +85,7 @@ const MilaCoach = (() => {
       <div class="card home-food">
         <div class="chips">${['breakfast', 'lunch', 'dinner', 'snack'].map(k => `<button class="chip select ${done.has(k) ? 'on' : ''}" onclick="MilaCoach.homeMeal('${k}')">${done.has(k) ? icon('check', 13) + ' ' : ''}${MEAL[k]}</button>`).join('')}</div>
         <div class="tiny muted mt">${done.size ? 'רשום. בלי מספרים, רק כדי לראות דפוסים.' : 'רישום קצר של מה אכלת. בלי מספרים, רק כדי לראות דפוסים.'}</div>
-        <button class="btn soft sm mt home-sos" onclick="MilaCoach.sosSheet()">בא לי לאכול עכשיו</button>
+        <div class="btn-row mt">${F('nutrition_photo') ? `<button class="btn primary sm" onclick="MilaCoach.homeCam()">${icon('camera', 16)} מה בצלחת?</button>` : ''}<button class="btn soft sm home-sos" onclick="MilaCoach.sosSheet()">בא לי לאכול עכשיו</button></div>
       </div>`;
   }
   function homeMeal(k) { meal = { meal: k, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); }
@@ -371,10 +371,11 @@ const MilaCoach = (() => {
     return `${U().topbar({ title: 'יומן אוכל', subtitle: 'בלי מספרים, בלי ציונים' })}
       <div class="card">
         <div class="chips mb">${Object.entries(MEAL).map(([k, l]) => `<button class="chip select ${meal.meal === k ? 'on' : ''}" onclick="MilaCoach.mealPick('${k}')">${l}</button>`).join('')}</div>
-        ${meal.items ? `<div class="small muted mb">זה מה שזיהיתי. אפשר להוריד או להוסיף:</div><div class="chips mb">${meal.items.map((x, i) => `<button class="chip select on" onclick="MilaCoach.itemDel(${i})">${esc(x)} ${icon('x', 12)}</button>`).join('')}</div>
+        ${meal.busy ? `<div class="plate-card plate-busy">${meal.preview ? `<img class="plate-img" src="${meal.preview}" alt="">` : ''}<div class="small">${icon('sparkle', 16)} מסתכלת על הצלחת…</div></div>` : ''}
+        ${meal.items ? `${plateCard(meal.plate)}<div class="small muted mb">${meal.plate ? 'הרכיבים. אפשר להוריד, להוסיף או לתקן:' : 'זה מה שזיהיתי. אפשר להוריד או להוסיף:'}</div><div class="chips mb">${meal.items.map((x, i) => `<button class="chip select on ${meal.plate && (meal.plate.unsure || []).includes(x) ? 'unsure' : ''}" onclick="MilaCoach.itemDel(${i})">${esc(x)}${meal.plate && (meal.plate.unsure || []).includes(x) ? ' ?' : ''} ${icon('x', 12)}</button>`).join('')}</div>
           <div class="input-row co-row"><input id="co-item" class="input" maxlength="40" placeholder="עוד משהו?"><button class="btn soft" onclick="MilaCoach.itemAdd()">${icon('plus', 16)}</button></div>
           <div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.itemsCancel()">ביטול</button><button class="btn primary" onclick="MilaCoach.itemsSave()">רישום</button></div>`
-        : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום">${icon('eye', 20)}<input type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
+        : `<div class="input-row co-row"><input id="co-meal" class="input" maxlength="300" placeholder="מה היה בצלחת?">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-meal', MilaCoach.mealVoice)">${icon('mic', 20)}</button>` : ''}${F('nutrition_photo') ? `<label class="icon-btn" aria-label="צילום הצלחת">${icon('camera', 20)}<input id="co-cam" type="file" accept="image/*" capture="environment" hidden onchange="MilaCoach.photo(this)"></label>` : ''}<button class="btn primary" onclick="MilaCoach.mealAdd()">רישום</button></div>`}
         ${saved && saved.items.length ? `<div class="small muted mt">ארוחות שמורות</div><div class="chips">${saved.items.map(s => `<button class="chip select" onclick="MilaCoach.savedUse('${s.id}')">${esc(s.name)}</button>`).join('')}</div>` : ''}
       </div>
       ${list.length ? `<div class="section-title">היום</div><div class="card tight">${list.map(m => `<div class="list-row"><div class="body"><div class="t">${esc(m.text)}</div><div class="m">${MEAL[m.meal] || ''}${m.source === 'photo_ai' ? ' · מתמונה' : m.source === 'saved' ? ' · שמורה' : ''}</div></div><button class="btn text xs" onclick="MilaCoach.saveMeal('${m.id}')">לשמור</button><button class="icon-btn" aria-label="מחיקה" onclick="MilaCoach.mealDelete('${m.id}')">${icon('trash', 16)}</button></div>`).join('')}</div>` : ''}
@@ -416,14 +417,31 @@ const MilaCoach = (() => {
       const k = Math.min(1, 768 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       const b64 = c.toDataURL('image/jpeg', 0.8).split(',')[1]; U().toast('מסתכלת…');
-      try { const r = await Api.call('coach/mealPhoto', { method: 'POST', body: { mime: 'image/jpeg', b64 } }); if (!r.ok) { U().toast(r.hint || 'לא הצלחתי'); return; } meal.items = r.items; meal.meal = meal.meal || r.meal; U().render(); } catch (e) { U().fail(e); }
+      meal.busy = true; meal.preview = c.toDataURL('image/jpeg', 0.6); U().render();
+      try { const r = await Api.call('coach/mealPhoto', { method: 'POST', body: { mime: 'image/jpeg', b64 } }); meal.busy = false; if (!r.ok) { U().toast(r.hint || 'לא הצלחתי'); U().render(); return; } meal.items = r.items; meal.plate = r; meal.meal = meal.meal || r.meal; U().render(); } catch (e) { meal.busy = false; U().render(); U().fail(e); }
     };
     img.src = url;
   }
+  /* "מה בצלחת": קבוצות לפי הקשת של משרד הבריאות, משהו טוב, רעיון אחד ושאלה אם משהו לא ברור. בלי כמויות ובלי קלוריות */
+  const GROUP_HE = { veg: ['ירקות', 'leaf'], fruit: ['פרי', 'heart'], whole_grains: ['דגנים מלאים', 'sprout'], grains: ['דגנים', 'sprout'], legumes: ['קטניות', 'sprout'], protein: ['חלבון', 'muscle'], dairy: ['חלב', 'water'], healthy_fat: ['שומן טוב', 'water'], sweet: ['מתוק', 'star'] };
+  function plateCard(p) {
+    if (!p) return '';
+    const has = new Set(p.groups || []);
+    const core = ['veg', 'whole_grains', 'legumes', 'protein', 'healthy_fat'];
+    return `<div class="plate-card">
+      ${meal.preview ? `<img class="plate-img" src="${meal.preview}" alt="הצלחת שצילמת">` : ''}
+      ${p.good ? `<div class="plate-good">${icon('sparkle', 16)} ${esc(p.good)}</div>` : ''}
+      <div class="plate-groups" aria-label="מה יש בצלחת לפי הקשת">${[...core, ...[...has].filter(g => !core.includes(g))].map(g => `<span class="pg ${has.has(g) ? 'on' : ''}">${has.has(g) ? icon('check', 12) : '·'} ${esc((GROUP_HE[g] || [g])[0])}</span>`).join('')}</div>
+      ${p.idea ? `<div class="plate-idea"><b>רעיון:</b> ${esc(p.idea)}</div>` : ''}
+      ${p.question ? `<div class="plate-q">${icon('info', 14)} ${esc(p.question)} <span class="tiny muted">אפשר לתקן ברכיבים למטה.</span></div>` : ''}
+      <div class="tiny muted">לפי הקשת של ${esc(p.source || 'משרד הבריאות')}. בלי כמויות ובלי קלוריות: זיהוי מתמונה לא מדויק מספיק בשביל זה.</div>
+    </div>`;
+  }
   function itemDel(i) { meal.items.splice(i, 1); U().render(); }
   function itemAdd() { const v = ((document.getElementById('co-item') || {}).value || '').trim(); if (v) { meal.items.push(v.slice(0, 40)); U().render(); } }
-  function itemsCancel() { meal.items = null; U().render(); }
-  async function itemsSave() { try { await post('mealFromItems', { items: meal.items, meal: meal.meal, fromPhoto: true }); meal = { meal: null, input: 'text', items: null }; U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
+  function itemsCancel() { meal.items = null; meal.plate = null; meal.preview = null; U().render(); }
+  async function itemsSave() { try { await post('mealFromItems', { items: meal.items, meal: meal.meal, fromPhoto: true }); meal = { meal: null, input: 'text', items: null }; todayAt = 0; U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
+  function homeCam() { meal = { meal: null, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); setTimeout(() => { const el = document.getElementById('co-cam'); if (el) el.click(); }, 350); }
 
   /* ---------- הגדרות המאמנת ---------- */
   function screenSettings() {
@@ -585,7 +603,7 @@ const MilaCoach = (() => {
     const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

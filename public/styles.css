@@ -1290,3 +1290,15 @@ button.list-row.card { width: 100%; text-align: start; }
 .rt-types .chip { display: inline-flex; align-items: center; gap: 4px; }
 .rt-sum { background: var(--lime-soft, #F4FBD7); }
 .rt label .input { margin-top: 4px; }
+
+/* מה בצלחת */
+.plate-card { border: 1px solid var(--line, #E3DBE0); background: #FFFDF5; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.plate-img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; }
+.plate-good { font-weight: 700; display: flex; gap: 6px; align-items: flex-start; }
+.plate-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.plate-groups .pg { font-size: .8rem; padding: 4px 8px; border: 1px dashed var(--line-2, #D9CFD6); color: var(--ink2, #5E5866); display: inline-flex; gap: 4px; align-items: center; }
+.plate-groups .pg.on { border-style: solid; border-color: #B9D84A; background: #F4FBD7; color: var(--ink); }
+.plate-idea { font-size: .9rem; }
+.plate-q { font-size: .9rem; background: #F3EEF8; padding: 8px 10px; }
+.chip.unsure { border-style: dashed; }
+.plate-busy { align-items: center; text-align: center; }
