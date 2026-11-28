@@ -594,6 +594,8 @@ async function aiTurn(env, user, p, plan, userMsgId, risk = null) {
   const r = await complete(env, { task: 'chat', system: built.text, messages, userId: user.id, perUser: AI_DAILY_PER_USER[plan] || 0, maxTokens: 1200, external, schema: chatSchema(toolList.map(t => t.name)) });
   if (!r.ok || !r.json || typeof r.json.reply !== 'string' || !r.json.reply.trim()) return false;
   let reply = r.json.reply.trim().slice(0, 2500);
+  // "מילה" הוא שם האפליקציה, לא שמה: פנייה בשם הלא נכון מתוקנת בקוד (לשמה הפרטי, או בלי שם)
+  { const fn = String(user.display_name || '').trim().split(/\s+/)[0] || ''; reply = reply.replace(/(^|[\n.!?]\s*)(היי|הי|שלום|בוקר טוב|ערב טוב|צהריים טובים|לילה טוב|יקרה)\s+מילה(?=[\s,.!?]|$)/g, (m0, a, g) => `${a}${g}${fn && fn !== 'מילה' ? ' ' + fn : ''}`).replace(/^מילה,\s*/, fn && fn !== 'מילה' ? `${fn}, ` : ''); }
   // שכבת המודל יכולה רק להחמיר: סימן לפגיעה עצמית → שאלה ישירה ומשאבים במקום התשובה; סכנה רפואית → הוספת 101
   const mrisk = typeof r.json.risk === 'string' ? r.json.risk : 'none';
   if (mrisk === 'self_harm') { await logSafety(env, user.id, 'model_self_harm', 'warn', 'model', 'check_in'); const c = replyFor('check_in'); await say(env, user.id, c.text, { source: 'safety', meta: { rule: 'model_escalation', action: 'check_in', ...c.meta, quick: c.quick } }); return true; }

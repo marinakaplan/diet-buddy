@@ -397,6 +397,7 @@ const MilaLife = (() => {
 
   function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; }
   register();
-  return { homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+  const foodReset = () => { food = null; };
+  return { foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
     filter, editSheet, editSave, del, feel, fset, fstep, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();

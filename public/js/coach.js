@@ -85,11 +85,23 @@ const MilaCoach = (() => {
     return `<div class="section-title">אוכל היום <small onclick="App.ui.go('coachMeals')" style="cursor:pointer">היומן</small></div>
       <div class="card home-food">
         <div class="chips">${['breakfast', 'lunch', 'dinner', 'snack'].map(k => `<button class="chip select ${done.has(k) ? 'on' : ''}" onclick="MilaCoach.homeMeal('${k}')">${done.has(k) ? icon('check', 13) + ' ' : ''}${MEAL[k]}</button>`).join('')}</div>
-        <div class="tiny muted mt">${done.size ? 'רשום. בלי מספרים, רק כדי לראות דפוסים.' : 'רישום קצר של מה אכלת. בלי מספרים, רק כדי לראות דפוסים.'}</div>
-        <div class="btn-row mt">${F('nutrition_photo') ? `<button class="btn primary sm" onclick="MilaCoach.homeCam()">${icon('camera', 16)} מה בצלחת?</button>` : ''}<button class="btn soft sm home-sos" onclick="MilaCoach.sosSheet()">בא לי לאכול עכשיו</button></div>
-      </div>`;
+        <div class="tiny muted mt">${done.size ? 'רשום. אפשר להוסיף עוד.' : 'לוחצים על הארוחה וכותבים במילים מה אכלת.'}</div>
+        ${F('nutrition_photo') ? `<div class="btn-row mt"><button class="btn soft sm" onclick="MilaCoach.homeCam()">${icon('camera', 16)} לצלם את הצלחת</button></div>` : ''}
+      </div>
+      <button class="btn text sm home-sos" onclick="MilaCoach.sosSheet()">רגע קשה עם אוכל? אני כאן</button>`;
   }
-  function homeMeal(k) { meal = { meal: k, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); }
+  /* רישום ארוחה ישר מהבית: גיליון קטן, בלי לעבור מסך */
+  function homeMeal(k) {
+    U().sheet(`<div class="sheet-title">${MEAL[k] === 'נשנוש' ? 'נשנוש' : 'ארוחת ' + MEAL[k]}</div><div class="sheet-sub">מה אכלת? במילים שלך, בלי כמויות.</div>
+      <div class="input-row co-row"><input id="hm-t" class="input" maxlength="300" placeholder="למשל: שקשוקה עם לחם" onkeydown="if(event.key==='Enter')MilaCoach.homeMealSave('${k}')">${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('hm-t', () => {})">${icon('mic', 20)}</button>` : ''}</div>
+      <button class="btn primary mt" onclick="MilaCoach.homeMealSave('${k}')">רישום</button>
+      <button class="btn text sm mt" onclick="App.closeSheet(); MilaCoach.mealPick('${k}'); App.ui.go('coachMeals')">ליומן האוכל המלא</button>`);
+    setTimeout(() => { const el = document.getElementById('hm-t'); if (el) el.focus(); }, 300);
+  }
+  async function homeMealSave(k) {
+    const el = document.getElementById('hm-t'); const text = el && el.value.trim(); if (!text) return;
+    try { const r = await Api.call('coach/mealAdd', { method: 'POST', body: { meal: k, text } }); U().closeSheet(true); U().toast((r && r.line) || 'רשמתי.', 'lime'); todayAt = 0; st = null; if (typeof MilaLife !== 'undefined') MilaLife.foodReset && MilaLife.foodReset(); U().render(); } catch (e) { U().fail(e); }
+  }
   async function todayCheckin(mood) { try { await post('checkin', { mood }); U().tab('coach'); } catch (e) { /* הוצג */ } }
 
   /* ---------- המאמנת: שיחה ---------- */
@@ -680,7 +692,7 @@ const MilaCoach = (() => {
   }
   register();
   const todayData = () => today; const refreshToday = () => { todayAt = 0; };
-  return { itemsEdit, itemsSaveEdit, calSet, extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { homeMealSave, itemsEdit, itemsSaveEdit, calSet, extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

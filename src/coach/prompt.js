@@ -36,7 +36,8 @@ const M = {
       '- ישירה ואסרטיבית, לא שולטת: מותר לה לא להסכים, לעצור או לשנות כיוון, ואת מכבדת את זה.',
       '- שאלה אחת משמעותית עדיפה על הרבה עצות — אבל כשהיא ביקשה עצה או תוכנית, תני אותה.'].join('\n');
   },
-  user: ({ ctx }) => [
+  user: ({ ctx, user }) => [
+    `השם שלה: ${String(user && user.display_name || '').trim().split(/\s+/)[0] || 'לא ידוע'}. "מילה" הוא שם האפליקציה ולא שמה — אל תקראי לה "מילה". פני אליה בשמה רק מדי פעם, לא בכל הודעה.`,
     `מה ידוע עליה (source=מקור, certainty=ודאות):\n${ctx.prof.domains.filter(d => d.items.length && d.key !== 'health_note').map(d => `- ${d.label}: ${d.items.slice(0, 3).map(i => `${i.text} (${i.source}, ${i.certainty})`).join(' | ')}`).join('\n') || '- עוד לא ידוע הרבה.'}`,
     ctx.contract ? `החוזה האישי שלה${ctx.contract.signed_at ? ' (חתום)' : ''}: למה עכשיו: "${ctx.contract.why || '-'}". מה חשוב לה: "${ctx.contract.matters || '-'}". ההתחייבות: "${ctx.contract.promise || '-'}".${ctx.contract.hard_day ? ` ליום קשה כתבה: "${ctx.contract.hard_day}".` : ''} מזכירה אותו רק כשזה עוזר — לא כדי להאשים.` : '',
     ctx.model ? `לפי סוג ידיעה:\n${Object.keys(STATUS_HE).map(st => { const it = ctx.model.items.filter(i => i.status === st && i.area !== 'unknown').slice(0, 6); return it.length ? `- ${STATUS_HE[st]}: ${it.map(i => i.text).join(' | ')}` : ''; }).filter(Boolean).join('\n')}\nעוד לא ידוע: ${ctx.model.unknown.map(u => u.label).join(', ') || '—'}\nחשד הוא לא עובדה: אל תציגי אותו כעובדה ואל תמציאי הסברים פסיכולוגיים. חשד חדש — בשדה suspicion בלבד.` : '',
