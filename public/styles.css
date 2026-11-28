@@ -1140,7 +1140,7 @@ body.coach-on #nav .coach-only { display: flex; }
 .co-checkin .t { font-weight: 600; font-size: .9rem; margin-bottom: 8px; }
 .co-faces { display: flex; justify-content: space-between; }
 .co-faces button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .7rem; color: var(--ink-2); padding: 4px; }
-.co-thread { display: flex; flex-direction: column; gap: 8px; padding-bottom: 150px; }
+.co-thread { display: flex; flex-direction: column; gap: 8px; padding-bottom: 170px; }
 .co-msg { display: flex; flex-direction: column; max-width: 86%; }
 .co-msg.her { align-self: flex-start; }
 .co-msg.me { align-self: flex-end; }
@@ -1160,10 +1160,19 @@ body.coach-on #nav .coach-only { display: flex; }
 .co-quick .chip small { display: block; font-size: .68rem; color: var(--ink-3); font-weight: 400; }
 .co-quick .chip { flex-direction: column; align-items: flex-start; }
 .co-mode { position: fixed; bottom: calc(var(--nav-h) + 62px + env(safe-area-inset-bottom) / 2); left: 50%; transform: translateX(-50%); }
-.co-compose { position: fixed; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) / 2); left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; display: flex; gap: 6px; align-items: flex-end; padding: 8px 12px; background: rgba(252,250,249,.97); border-top: 1px solid var(--line); z-index: 29; }
-.co-compose textarea { resize: none; min-height: 44px; max-height: 140px; }
-.co-send { background: var(--ink); color: #fff; width: 44px; height: 44px; flex-shrink: 0; }
-.co-send:disabled { opacity: .4; }
+/* שורת הכתיבה: קופסה מעוגלת אחת, כמו בצ׳אטים מוכרים — הטקסט למעלה, הכלים בשורה מתחת, ושליחה עגולה */
+.co-compose { position: fixed; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) / 2); left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; padding: 10px 12px 10px; background: linear-gradient(to top, var(--bg, #FCFAF9) 78%, rgba(252,250,249,0)); z-index: 29; }
+.co-box { background: #fff; border: 1px solid var(--line, #E3DBE0); border-radius: 22px; box-shadow: 0 4px 18px rgba(28,26,31,.08); padding: 10px 10px 8px 12px; transition: border-color .15s, box-shadow .15s; }
+.co-box:focus-within { border-color: #CFC4CC; box-shadow: 0 6px 22px rgba(28,26,31,.12); }
+.co-box textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; min-height: 26px; max-height: 160px; padding: 4px 6px; font: inherit; font-size: 16px; line-height: 1.45; color: var(--ink); box-shadow: none; -webkit-appearance: none; appearance: none; }
+.co-box textarea::placeholder { color: #9A93A0; }
+.co-tools { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.co-tools-start, .co-tools-end { display: flex; align-items: center; gap: 4px; }
+.co-tool { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: transparent; border: 0; color: var(--ink2, #5E5866); cursor: pointer; }
+.co-tool:hover, .co-tool:focus-visible { background: #F3EEF1; }
+.co-send { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; border: 0; background: var(--ink); color: #fff; flex-shrink: 0; cursor: pointer; transition: background .15s, transform .1s; }
+.co-send:active { transform: scale(.94); }
+.co-box:not(.has-text) .co-send, .co-send:disabled { background: #DCD4DA; color: #fff; }
 .co-review { white-space: normal; font-size: .9rem; line-height: 1.6; }
 .co-kb summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .co-kb-i { padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -1175,7 +1184,7 @@ body.coach-on #nav .coach-only { display: flex; }
 .co-flag .seg { margin-top: 6px; }
 .co-flag .seg button:disabled { opacity: .35; }
 .co-kill-on { border: 1px solid var(--pink-ink); }
-body.co-chat #a11y-btn { bottom: calc(var(--nav-h) + 84px + env(safe-area-inset-bottom)); }
+body.co-chat #a11y-btn { bottom: calc(var(--nav-h) + 112px + env(safe-area-inset-bottom)); }
 .co-row .btn { flex: 0 0 auto; width: auto; padding-inline: 16px; }
 .co-row .icon-btn { flex: 0 0 auto; }
 .co-rb { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

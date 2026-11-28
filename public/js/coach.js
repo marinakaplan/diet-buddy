@@ -122,11 +122,13 @@ const MilaCoach = (() => {
         ${quick && !sending ? `<div class="co-quick">${quick.map((q, i) => `<button class="chip select" onclick="MilaCoach.quick(${i})">${esc(q.label)}${q.sub ? `<small>${esc(q.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}
       </div>
       ${p.status === 'active' && !(st.ai && st.ai.on) ? '<div class="co-mode tiny muted">כרגע אני עונה לפי כללים קבועים</div>' : ''}
-      <div class="co-compose">
-        <textarea id="co-in" class="input" rows="1" maxlength="1000" placeholder="${p.status === 'onboarding' ? 'אפשר גם לכתוב במילים שלך' : 'כתבי לי'}" oninput="MilaCoach.grow(this)"></textarea>
-        ${SR ? `<button class="icon-btn" aria-label="הקלטה" onclick="MilaCoach.listen('co-in')">${icon('mic', 20)}</button>` : ''}
-        <button class="icon-btn co-send" aria-label="שליחה" ${sending ? 'disabled' : ''} onclick="MilaCoach.send()">${icon('send', 22)}</button>
-      </div>`;
+      <div class="co-compose"><div class="co-box" id="co-box">
+        <textarea id="co-in" rows="1" maxlength="1000" aria-label="הודעה למאמנת" placeholder="${p.status === 'onboarding' ? 'אפשר גם לכתוב במילים שלך…' : 'כתבי למאמנת…'}" oninput="MilaCoach.grow(this)" onkeydown="MilaCoach.key(event)"></textarea>
+        <div class="co-tools"><div class="co-tools-start"></div><div class="co-tools-end">
+          ${SR ? `<button class="co-tool" aria-label="הקלטה" title="הקלטה" onclick="MilaCoach.listen('co-in', () => MilaCoach.grow(document.getElementById('co-in')))">${icon('mic', 20)}</button>` : ''}
+          <button class="co-send" aria-label="שליחה" title="שליחה" ${sending ? 'disabled' : ''} onclick="MilaCoach.send()">${icon('arrowUp', 20)}</button>
+        </div></div>
+      </div></div>`;
   }
   function screenCoach() {
     if (!on()) return `${U().topbar({ title: 'המאמנת', back: false })}${U().emptyState({ title: 'המאמנת עוד לא פתוחה אצלך' })}`;
@@ -135,7 +137,10 @@ const MilaCoach = (() => {
     return st.profile ? chat() : intro();
   }
   function afterCoach() { if (document.getElementById('co-thread')) window.scrollTo({ top: document.body.scrollHeight }); }
-  function grow(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; }
+  function grow(el) { if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px'; const box = document.getElementById('co-box'); if (box) box.classList.toggle('has-text', !!el.value.trim()); }
+  /* Enter שולח במחשב (Shift+Enter = שורה חדשה). בטלפון Enter הוא שורה חדשה, ושולחים בכפתור — כמו בכל צ׳אט */
+  const finePointer = () => !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  function key(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && finePointer()) { e.preventDefault(); send(); } }
   async function sendRaw(body) {
     if (sending) return; sending = true;
     st.messages.push({ id: 'tmp', role: 'user', text: body.text || body.label || '', meta: {} }); U().render(); afterCoach();
@@ -553,7 +558,7 @@ const MilaCoach = (() => {
     const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,

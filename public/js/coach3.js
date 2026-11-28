@@ -22,7 +22,7 @@ const MilaCoach3 = (() => {
   const v = { on: false, phase: 'idle', interim: '', rec: null, media: null, chunks: [], stream: null, lastSeen: null, err: '' };
   const prefs = () => Object.assign({ rate: 1, autoListen: true, speak: true, driving: false, voiceName: '' }, ((st() || {}).profile || {}).voice || {});
   const canVoice = () => !!(SR || (REC && C().F('voice')));
-  function voiceButton() { return canVoice() ? `<button class="icon-btn" onclick="MilaCoach3.open()" aria-label="שיחה קולית" title="שיחה קולית">${icon('call', 20)}</button>` : ''; }
+  function voiceButton() { return canVoice() ? `<button class="co-tool" onclick="MilaCoach3.open()" aria-label="שיחה קולית" title="שיחה קולית">${icon('call', 19)}</button>` : ''; }
   function panel() {
     if (!v.on) return '';
     const p = prefs(); const s = st(); const consent = !!(s && s.consents && s.consents.voice_transcript);
@@ -234,7 +234,7 @@ const MilaCoach3 = (() => {
     S.coachKnow = screenKnow;
     const strat = S.coachStrategy; if (strat) S.coachStrategy = (p) => strat(p) + decisionsBlock();
     const circle = S.circle; if (circle) S.circle = (params) => { const html = circle(params); return params && params.id ? html.replace('<div class="section-title">ביחד</div>', togetherBlock(params.id) + '<div class="section-title">ביחד</div>') : html; };
-    const coach = S.coach; if (coach) S.coach = (p) => { const html = coach(p); return v.on ? html + panel() : html.replace('<div class="co-compose">', '<div class="co-compose">' + voiceButton()); };
+    const coach = S.coach; if (coach) S.coach = (p) => { const html = coach(p); return v.on ? html + panel() : html.replace('<div class="co-tools-start">', '<div class="co-tools-start">' + voiceButton()); };
   }
   register();
   return { open, close, tap, pref, hyp, closeThread, outcome, ritual, intention, goal, controlBody, provider, rollback, rate };
