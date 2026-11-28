@@ -192,6 +192,15 @@ const MilaCoach = (() => {
   }
   /* יעד משקל: פרטי, רק אצלה. המספרים מחושבים בשרת (weight.js), כאן רק מוצגים */
   const WD = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  /* שעת שקילה בתוך השעות השקטות → התזכורת לא תגיע. מסבירות במקום, לפני שהיא מגלה לבד */
+  const toMin = (hm) => { const [h, m] = String(hm || '').split(':').map(Number); return h * 60 + (m || 0); };
+  function quietNote(t) {
+    const p = st.profile || {}; if (!t || !p.quietStart || !p.quietEnd) return '';
+    const x = toMin(t), a = toMin(p.quietStart), b = toMin(p.quietEnd);
+    const inQ = a <= b ? x >= a && x < b : x >= a || x < b;
+    return inQ ? `השעה ${t} בתוך השעות השקטות שלך, מ-${p.quietStart} עד ${p.quietEnd}, אז התזכורת לא תגיע. כדאי לבחור ${p.quietEnd} או מאוחר יותר.` : '';
+  }
+  function quietCheck(el) { const n = document.getElementById('g-tq'); if (!n) return; const t = quietNote(el.value); n.textContent = t || 'אזכיר לך ביום ובשעה האלה, חוץ משעות שקטות.'; n.className = t ? 'small co-warn' : 'tiny muted'; }
   function goalCard() {
     const w = st.weight; if (!w) return '';
     if (!w.goal) return w.canSet ? row('MilaCoach.goalSheet()', `<span class="tile sm peach">${icon('target', 18)}</span>`, 'יעד משקל', 'יעד, קצב בריא ושקילה פעם בשבוע. רק אצלך') : '';
@@ -203,6 +212,7 @@ const MilaCoach = (() => {
       ${g.status === 'paused' ? '<div class="small mt">היעד מושהה. השקילה לא תוזכר.</div>' : w.due
         ? `<div class="co-weigh mt"><label class="small" for="co-w">השקילה השבועית (יום ${esc(g.weighDayName)} ב-${esc(g.weighTime)})</label><div class="btn-row"><input id="co-w" class="input" inputmode="decimal" placeholder="ק״ג" style="max-width:120px"><button class="btn primary" onclick="MilaCoach.weighIn()">רישום</button></div></div>`
         : `<div class="tiny muted mt">השקילה הבאה ביום ${esc(g.weighDayName)} ב-${esc(g.weighTime)}. פעם בשבוע מספיק: מסתכלות על המגמה.</div>`}
+      ${g.status !== 'paused' && quietNote(g.weighTime) ? `<div class="small co-warn mt">${esc(quietNote(g.weighTime))}</div>` : ''}
       <div class="btn-row mt"><button class="btn soft xs" onclick="MilaCoach.goalSheet(true)">לשנות יעד, קצב, יום או שעה</button></div>
     </div>`;
   }
@@ -215,8 +225,8 @@ const MilaCoach = (() => {
       <label class="small">יעד (ק״ג)<input id="g-g" class="input" inputmode="decimal" value="${g ? esc(String(g.goal)) : ''}"></label>
       <label class="small">קצב<select id="g-p" class="input">${paces}</select></label>
       <div class="btn-row"><label class="small" style="flex:1">יום שקילה<select id="g-d" class="input">${WD.map((d, i) => `<option value="${i}"${(g ? g.weighDay : new Date().getDay()) === i ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
-      <label class="small" style="flex:1">שעה<input id="g-t" class="input" type="time" value="${esc(g && g.weighTime || '07:30')}"></label></div>
-      <div class="tiny muted">אזכיר לך ביום ובשעה האלה, חוץ משעות שקטות.</div>
+      <label class="small" style="flex:1">שעה<input id="g-t" class="input" type="time" value="${esc(g && g.weighTime || '07:30')}" oninput="MilaCoach.quietCheck(this)" onchange="MilaCoach.quietCheck(this)"></label></div>
+      ${(() => { const t = quietNote(g && g.weighTime || '07:30'); return `<div id="g-tq" class="${t ? 'small co-warn' : 'tiny muted'}" role="status">${esc(t || 'אזכיר לך ביום ובשעה האלה, חוץ משעות שקטות.')}</div>`; })()}
       <button class="btn primary mt" onclick="MilaCoach.goalSave(${edit ? 'true' : 'false'})">שמירה</button>
       ${edit ? `<div class="btn-row mt"><button class="btn soft sm" onclick="MilaCoach.goalAct('pause')">${g.status === 'paused' ? 'להמשיך' : 'להשהות'}</button><button class="btn text sm" onclick="MilaCoach.goalAct('delete')">למחוק את היעד והשקילות</button></div>` : ''}`);
   }
@@ -543,7 +553,7 @@ const MilaCoach = (() => {
     const circle = S.circle; if (circle) S.circle = (params) => circle(params) + (params && params.id ? together(params.id) : '');
   }
   register();
-  return { goalSheet, goalSave, goalAct, weighIn, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,
