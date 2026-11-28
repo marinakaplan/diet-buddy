@@ -24,6 +24,8 @@ export const PRIVACY = {
   energy: { cls: 'wellness', consent: 'coach_core' }, mood: { cls: 'emotional', consent: 'coach_core' }, victory: { cls: 'personal', consent: 'coach_core' },
   meal: { cls: 'eating', consent: 'coach_core' }, hunger: { cls: 'eating', consent: 'coach_core' }, weight: { cls: 'health', consent: 'health_info' }, habit: { cls: 'behavioral', consent: 'coach_core' },
 };
+/* רציפות השינה: הורים לילדים קטנים (ולא רק) קמים הרבה בלילה. לילה קטוע הוא לא כישלון, הוא הקשר */
+export const WAKES = { 0: 'רצופה', 1: 'קמתי פעם-פעמיים', 2: 'קמתי הרבה' };
 export const MOVES = { walk: 'הליכה', run: 'ריצה', swim: 'שחייה', yoga: 'יוגה', pilates: 'פילאטיס', strength: 'אימון כוח', workout: 'אימון', bike: 'אופניים', dance: 'ריקוד', stretch: 'מתיחות', other: 'תנועה' };
 export const WATER_UNITS = { cup: ['כוס', 'כוסות'], bottle: ['בקבוק', 'בקבוקים'], liter: ['ליטר', 'ליטרים'] };
 export const ENERGY_LABELS = { 1: 'גמורה', 2: 'עייפה', 3: 'בסדר', 4: 'יש כוח', 5: 'מלאת אנרגיה' };
@@ -45,6 +47,14 @@ const NUM = `(\\d+(?:[.,]\\d+)?|${Object.keys(WORDS).sort((a, b) => b.length - a
 const toNum = (s) => { if (s == null) return null; const t = String(s).replace(',', '.'); return /^\d/.test(t) ? Number(t) : (WORDS[t] ?? null); };
 const NEG_BEFORE = /(לא|בלי|אף פעם לא|עוד לא)\s*$/;
 
+/* כמה פעמים קמה בלילה: 0 רצופה, 1 פעם-פעמיים, 2 הרבה. null = לא אמרה (לא מנחשות) */
+export function sleepWakes(t) {
+  if (/(ישנתי (רצוף|ברצף)|שעות (ברצף|רצוף|רצופות)|לילה רצוף|שינה רצופה|בלי להתעורר|לא התעוררתי)/.test(t)) return 0;
+  const m = t.match(new RegExp(`(?:קמתי|התעוררתי)\\s*${NUM}\\s*פעמים`)); if (m) { const n = toNum(m[1]); return n >= 3 ? 2 : n >= 1 ? 1 : null; }
+  if (/(קמתי פעמיים|התעוררתי פעמיים|קמתי פעם אחת|התעוררתי פעם אחת)/.test(t)) return 1;
+  if (/(התעוררתי הרבה|קמתי הרבה|לילה קטוע|שינה קטועה|כל הלילה (קמתי|התעוררתי)|(הקטן|הקטנה|התינוק|התינוקת|הילד|הילדה|הילדים|התאומים) (העיר|העירה|העירו|קם|קמה|קמו|בכה|בכתה)|קמתי (לתינוק|לתינוקת|לקטן|לקטנה|לילדים|להאכיל|להניק)|הנקתי (בלילה|כל הלילה)|הנקות בלילה)/.test(t)) return 2;
+  return null;
+}
 /* ---------- חילוץ מטקסט חופשי: כמה תחומים מהודעה אחת ----------
    מחזיר פריטים לאישור. לא נרשם כלום כאן. מה שלא ברור — לא מנחשות (למשל "שתיתי מים" בלי כמות). */
 export function extract(text, { hour = 12 } = {}) {
@@ -52,9 +62,11 @@ export function extract(text, { hour = 12 } = {}) {
   const items = []; const day = /אתמול/.test(t) ? 'yesterday' : 'today';
   // שינה
   let m = t.match(new RegExp(`ישנתי\\s*(?:רק|בערך|כ-?|קרוב ל-?|איזה)?\\s*${NUM}\\s*(וחצי)?\\s*שעות`)) || t.match(new RegExp(`${NUM}\\s*(וחצי)?\\s*שעות\\s*שינה`));
-  if (m && !NEG_BEFORE.test(t.slice(0, m.index))) { const h = toNum(m[1]) + (m[2] ? 0.5 : 0); if (h > 0 && h <= 16) items.push({ kind: 'sleep', value: r1(h), quality: null }); }
-  else if (/(ישנתי (ממש )?(טוב|מעולה|נהדר)|ישנתי כמו תינוקת|לילה טוב של שינה)/.test(t)) items.push({ kind: 'sleep', value: null, quality: 'good' });
-  else if (/(ישנתי (ממש )?(רע|גרוע|מעט|לא טוב|נורא)|לא ישנתי (כמעט|טוב|בלילה)|לילה לבן|התעוררתי הרבה)/.test(t)) items.push({ kind: 'sleep', value: null, quality: 'poor' });
+  const wakes = sleepWakes(t);
+  if (m && !NEG_BEFORE.test(t.slice(0, m.index))) { const h = toNum(m[1]) + (m[2] ? 0.5 : 0); if (h > 0 && h <= 16) items.push({ kind: 'sleep', value: r1(h), quality: null, wakes }); }
+  else if (/(ישנתי (ממש )?(טוב|מעולה|נהדר)|ישנתי כמו תינוקת|לילה טוב של שינה)/.test(t)) items.push({ kind: 'sleep', value: null, quality: 'good', wakes });
+  else if (/(ישנתי (ממש )?(רע|גרוע|מעט|לא טוב|נורא)|לא ישנתי (כמעט|טוב|בלילה)|לילה לבן)/.test(t)) items.push({ kind: 'sleep', value: null, quality: 'poor', wakes });
+  else if (wakes != null) items.push({ kind: 'sleep', value: null, quality: null, wakes });
   // מים
   m = t.match(new RegExp(`שתיתי\\s*(?:כבר|רק|בערך|כ-?)?\\s*${NUM}\\s*(כוסות|כוס|בקבוקים|בקבוק|ליטרים|ליטר)(?:\\s*(?:של)?\\s*מים)?`));
   if (m && !NEG_BEFORE.test(t.slice(0, m.index))) { const n = toNum(m[1]); const unit = /כוס/.test(m[2]) ? 'cup' : /בקבוק/.test(m[2]) ? 'bottle' : 'liter'; const ctx = t.slice(m.index, m.index + m[0].length + 12); const isWater = /מים/.test(ctx) || /כוס|בקבוק|ליטר/.test(m[2]) && !/(קפה|תה|יין|בירה|קולה|מיץ|אלכוהול)/.test(ctx);
@@ -95,7 +107,7 @@ export function validateItem(x) {
   const day = x.day === 'yesterday' ? 'yesterday' : 'today';
   const n = (v, lo, hi) => { const z = Number(v); return Number.isFinite(z) && z >= lo && z <= hi ? r1(z) : null; };
   switch (x.kind) {
-    case 'sleep': { const value = x.value == null || x.value === '' ? null : n(x.value, 0, 16); const quality = ['good', 'ok', 'poor'].includes(x.quality) ? x.quality : null; return value == null && !quality ? null : { kind: 'sleep', value, quality, day }; }
+    case 'sleep': { const value = x.value == null || x.value === '' ? null : n(x.value, 0, 16); const quality = ['good', 'ok', 'poor'].includes(x.quality) ? x.quality : null; const wakes = [0, 1, 2].includes(x.wakes) ? x.wakes : null; return value == null && !quality && wakes == null ? null : { kind: 'sleep', value, quality, wakes, day }; }
     case 'water': { const unit = WATER_UNITS[x.unit] ? x.unit : 'cup'; const value = n(x.value ?? 1, 0.25, unit === 'liter' ? 6 : 20); return value == null ? null : { kind: 'water', value, unit, day }; }
     case 'movement': { const type = MOVES[x.type] ? x.type : 'other'; const minutes = x.minutes == null || x.minutes === '' ? null : n(x.minutes, 1, 600); return { kind: 'movement', type, minutes, day }; }
     case 'energy': case 'mood': { const value = Math.round(Number(x.value)); return value >= 1 && value <= 5 ? { kind: x.kind, value, day } : null; }
@@ -113,7 +125,7 @@ export function cleanContext(c) {
 export function itemLabel(i) {
   const when = i.day === 'yesterday' ? ' (אתמול)' : '';
   switch (i.kind) {
-    case 'sleep': return `שינה: ${i.value != null ? `${i.value} שעות` : ''}${i.quality ? `${i.value != null ? ', ' : ''}${{ good: 'טובה', ok: 'בסדר', poor: 'לא טובה' }[i.quality]}` : ''}`;
+    case 'sleep': return `שינה: ${[i.value != null ? `${i.value} שעות` : null, i.quality ? { good: 'טובה', ok: 'בסדר', poor: 'לא טובה' }[i.quality] : null, i.wakes != null ? WAKES[i.wakes] : null].filter(Boolean).join(', ')}`;
     case 'water': return `מים: ${i.value} ${WATER_UNITS[i.unit][i.value === 1 ? 0 : 1]}${when}`;
     case 'movement': return `תנועה: ${MOVES[i.type]}${i.minutes ? `, ${i.minutes} דקות` : ''}${when}`;
     case 'energy': return `אנרגיה: ${ENERGY_LABELS[i.value]}${when}`;
@@ -162,8 +174,9 @@ export async function record(env, user, rawItems, { source = 'manual', rid = nul
     const { date, at } = atFor(user, it.day);
     if (it.kind === 'sleep') {
       // לילה אחד = רשומה אחת. דיווח חדש על אותו לילה הוא תיקון, לא כפילות
-      const ex = await first(env, `select id from life_events where user_id = ? and kind = 'sleep' and local_date = ?`, user.id, date);
-      const data = JSON.stringify({ quality: it.quality });
+      const ex = await first(env, `select id, data from life_events where user_id = ? and kind = 'sleep' and local_date = ?`, user.id, date);
+      const old = ex ? safeJson(ex.data) : {};   // דיווח חלקי (למשל רק "קמתי הרבה") לא מוחק את מה שכבר נרשם על אותו לילה
+      const data = JSON.stringify({ quality: it.quality ?? old.quality ?? null, wakes: it.wakes ?? old.wakes ?? null });
       if (ex) { await S(env, `update life_events set value_num = coalesce(?, value_num), data = ?, source = ?, confidence = ?, updated_at = ? where id = ?`, it.value, data, src, conf, nowISO(), ex.id).run(); out.push({ kind: 'sleep', id: ex.id, corrected: true }); }
       else { const id = uid(); await S(env, `insert into life_events(id, user_id, kind, local_date, at, value_num, data, source, confidence, dedupe_key) values (?,?,?,?,?,?,?,?,?,?)`, id, user.id, 'sleep', date, at, it.value, data, src, conf, `sleep:${date}`).run(); out.push({ kind: 'sleep', id }); }
     } else if (it.kind === 'water' || it.kind === 'movement') {
@@ -242,7 +255,7 @@ export async function timeline(env, user, { days = 14, weightVisible = false } =
   const out = [];
   const push = (o) => out.push({ privacy: (PRIVACY[o.type] || {}).cls || 'personal', consent: (PRIVACY[o.type] || {}).consent || 'coach_core', confidence: 'stated', editable: false, deletable: false, ...o });
   for (const e of ev) { const d = safeJson(e.data);
-    const label = e.kind === 'victory' ? e.note : e.kind === 'sleep' ? itemLabel({ kind: 'sleep', value: e.value_num, quality: d.quality }) : e.kind === 'water' ? itemLabel({ kind: 'water', value: e.value_num, unit: d.unit || 'cup' }) : itemLabel({ kind: 'movement', type: d.type || 'other', minutes: e.value_num });
+    const label = e.kind === 'victory' ? e.note : e.kind === 'sleep' ? itemLabel({ kind: 'sleep', value: e.value_num, quality: d.quality, wakes: d.wakes }) : e.kind === 'water' ? itemLabel({ kind: 'water', value: e.value_num, unit: d.unit || 'cup' }) : itemLabel({ kind: 'movement', type: d.type || 'other', minutes: e.value_num });
     push({ id: e.id, ref: 'life', type: e.kind, date: e.local_date, at: e.at, source: e.source, confidence: e.confidence, label, value: e.value_num, data: d, note: e.kind === 'victory' ? null : e.note, privacy: e.kind === 'victory' && e.privacy === 'shared' ? 'shared' : (PRIVACY[e.kind] || {}).cls, editable: true, deletable: true }); }
   for (const m of meals) push({ id: m.id, ref: 'meal', type: 'meal', date: m.local_date, at: m.created_at, source: m.input, label: `${MEALS[m.meal]}: ${m.description}`, data: { meal: m.meal, hunger: m.hunger, fullness: m.fullness, context: safeJson(m.context, null) }, editable: true, deletable: true });
   for (const c of checks) { if (c.energy) push({ id: `energy:${c.local_date}`, ref: 'checkin', type: 'energy', date: c.local_date, at: c.created_at, source: 'manual', label: `אנרגיה: ${ENERGY_LABELS[c.energy]}`, value: c.energy, editable: true, deletable: true });
@@ -259,9 +272,9 @@ export async function edit(env, user, b) {
     const e = await first(env, `select * from life_events where id = ? and user_id = ?`, id, user.id); if (!e) throw err('NOT_FOUND', 'הרשומה לא נמצאה', 404);
     if (b.delete === true) { await S(env, `delete from life_events where id = ? and user_id = ?`, id, user.id).run(); return { ok: true, deleted: true }; }
     const d = safeJson(e.data);
-    const it = validateItem(e.kind === 'victory' ? { kind: 'victory', text: b.text ?? e.note, category: b.category ?? d.category } : e.kind === 'sleep' ? { kind: 'sleep', value: b.value ?? e.value_num, quality: b.quality ?? d.quality } : e.kind === 'water' ? { kind: 'water', value: b.value ?? e.value_num, unit: b.unit ?? d.unit } : { kind: 'movement', type: b.type ?? d.type, minutes: b.value ?? e.value_num });
+    const it = validateItem(e.kind === 'victory' ? { kind: 'victory', text: b.text ?? e.note, category: b.category ?? d.category } : e.kind === 'sleep' ? { kind: 'sleep', value: b.value ?? e.value_num, quality: b.quality ?? d.quality, wakes: b.wakes ?? d.wakes } : e.kind === 'water' ? { kind: 'water', value: b.value ?? e.value_num, unit: b.unit ?? d.unit } : { kind: 'movement', type: b.type ?? d.type, minutes: b.value ?? e.value_num });
     if (!it) throw err('VALIDATION', 'הערך לא תקין');
-    const data = e.kind === 'victory' ? { ...d, category: it.category } : e.kind === 'sleep' ? { quality: it.quality } : e.kind === 'water' ? { unit: it.unit } : { type: it.type };
+    const data = e.kind === 'victory' ? { ...d, category: it.category } : e.kind === 'sleep' ? { quality: it.quality, wakes: it.wakes } : e.kind === 'water' ? { unit: it.unit } : { type: it.type };
     const value = e.kind === 'victory' ? null : e.kind === 'movement' ? it.minutes : it.value;
     await S(env, `update life_events set value_num = ?, data = ?, note = ?, updated_at = ? where id = ?`, value, JSON.stringify(data), e.kind === 'victory' ? it.text : (b.note != null ? str(b.note, 300) || null : e.note), nowISO(), id).run();
     return { ok: true };
@@ -294,7 +307,7 @@ export async function todaySummary(env, user) {
   const today = localDate(user.timezone);
   const [ev, ch] = await Promise.all([all(env, `select kind, value_num, data from life_events where user_id = ? and local_date = ?`, user.id, today), first(env, `select mood, energy from coach_checkins where user_id = ? and local_date = ?`, user.id, today)]);
   const water = {}; let move = 0, moves = 0, sleep = null, wins = 0;
-  for (const e of ev) { const d = safeJson(e.data); if (e.kind === 'water') water[d.unit || 'cup'] = r1((water[d.unit || 'cup'] || 0) + (e.value_num || 0)); if (e.kind === 'movement') { moves++; move += e.value_num || 0; } if (e.kind === 'sleep') sleep = { hours: e.value_num, quality: d.quality }; if (e.kind === 'victory') wins++; }
+  for (const e of ev) { const d = safeJson(e.data); if (e.kind === 'water') water[d.unit || 'cup'] = r1((water[d.unit || 'cup'] || 0) + (e.value_num || 0)); if (e.kind === 'movement') { moves++; move += e.value_num || 0; } if (e.kind === 'sleep') sleep = { hours: e.value_num, quality: d.quality, wakes: d.wakes ?? null }; if (e.kind === 'victory') wins++; }
   return { water, movement: { count: moves, minutes: move }, sleep, energy: ch && ch.energy || null, mood: ch && ch.mood || null, victories: wins };
 }
 export const HOME_METRICS = ['water', 'sleep', 'energy', 'mood', 'movement', 'meal', 'victory'];

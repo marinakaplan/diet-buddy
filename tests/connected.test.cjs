@@ -62,6 +62,19 @@ const CAUSAL = /(גורם|גורמת|בגלל ש|הסיבה|מוכיח|בהכר�
     const pizza = L.extract('אכלתי פיצה עם החברות, לא הייתי רעבה אבל היה כיף')[0]; assert.strictEqual(pizza.hunger, 1); assert.deepStrictEqual(pizza.context.why, ['social', 'enjoy']);
     assert.strictEqual(L.validateItem({ kind: 'sleep', value: 30 }), null); assert.strictEqual(L.validateItem({ kind: 'water', value: 500 }), null); assert.strictEqual(L.validateItem({ kind: 'energy', value: 9 }), null);
   });
+  await test('רציפות שינה: "קמתי הרבה" (למשל לתינוקת) נרשם, "ברצף" נרשם, ובלי ניחוש כשלא נאמר', async () => {
+    const w = (t) => (L.extract(t).find(i => i.kind === 'sleep') || {}).wakes;
+    assert.strictEqual(w('ישנתי 6 שעות אבל קמתי 4 פעמים לתינוקת'), 2); assert.strictEqual(w('הקטן העיר אותי כל הלילה'), 2); assert.strictEqual(w('קמתי להניק שלוש פעמים'), 2);
+    assert.strictEqual(w('קמתי פעמיים בלילה'), 1); assert.strictEqual(w('ישנתי 7 שעות ברצף'), 0); assert.strictEqual(w('ישנתי 8 שעות'), null);
+    assert.strictEqual(L.itemLabel(L.validateItem({ kind: 'sleep', value: 6, wakes: 2 })), 'שינה: 6 שעות, קמתי הרבה');
+    assert.strictEqual(L.validateItem({ kind: 'sleep', wakes: 7 }), null);
+  });
+  await test('תובנה: לילות קטועים ↔ אנרגיה, בלי האשמה; לילה ארוך וקטוע לא נספר כ"לילה ארוך"', async () => {
+    const days = Array.from({ length: 8 }, (_, i) => 'w' + i);
+    const d = { sleep: [], checkins: [], habits: [], meals: [], plans: [], victories: [], memory: [], decisions: [], sleep: days.map((x, i) => ({ local_date: x, value_num: 7.5, data: JSON.stringify({ wakes: i < 4 ? 2 : 0 }) })), checkins: days.map((x, i) => ({ local_date: x, energy: i < 4 ? 2 : 4 })) };
+    const out = I.compute(d); const k = out.find(i => i.key === 'wakes_energy'); assert.ok(k && k.kind === 'association' && /לא משהו שעשית לא נכון/.test(k.uncertainty) && k.action === 'interrupted');
+    assert.ok(!out.find(i => i.key === 'sleep_energy'), 'כל הלילות ארוכים: אין השוואת "קצר מול ארוך"');
+  });
   await test('ניצחון: רק במילים שלה, ולא הגבלה, דילוג, פיצוי, אימון מופרז או מספר על הגוף', async () => {
     assert.strictEqual(L.detectVictory('הצלחתי לעלות במדרגות בלי להתנשף!').category, 'mobility');
     assert.strictEqual(L.detectVictory('בישלתי ארוחה לכל השבוע ואני גאה בעצמי').text, 'בישלתי ארוחה לכל השבוע ואני גאה בעצמי');
@@ -127,6 +140,8 @@ const CAUSAL = /(גורם|גורמת|בגלל ש|הסיבה|מוכיח|בהכר�
     assert.strictEqual(sql(`select energy from coach_checkins where user_id = '${U.id}'`)[0].energy, 2, 'אנרגיה נשמרת בבדיקה היומית, לא בעוד טבלה');
     const r2 = await U.ok('lifeLog', { items: [{ kind: 'sleep', value: 7 }], source: 'one_tap' }); assert.ok(r2.recorded[0].corrected && /עדכנתי/.test(r2.line));
     const s = sql(`select value_num, source from life_events where user_id = '${U.id}' and kind = 'sleep'`); assert.strictEqual(s.length, 1); assert.strictEqual(s[0].value_num, 7); assert.strictEqual(s[0].source, 'one_tap');
+    await U.ok('lifeLog', { items: [{ kind: 'sleep', wakes: 2 }], source: 'one_tap' });
+    const s2 = sql(`select value_num, data from life_events where user_id = '${U.id}' and kind = 'sleep'`); assert.strictEqual(s2.length, 1); assert.strictEqual(s2[0].value_num, 7, 'דיווח חלקי לא מוחק שעות'); assert.strictEqual(JSON.parse(s2[0].data).wakes, 2);
   });
   await test('כפילויות: אותה הקשה (rid) פעמיים נרשמת פעם אחת; אותה ארוחה בתוך 10 דקות לא נרשמת שוב', async () => {
     await U.ok('lifeLog', { items: [{ kind: 'water', value: 1 }], rid: 'tap-1' }); const d = await U.ok('lifeLog', { items: [{ kind: 'water', value: 1 }], rid: 'tap-1' });

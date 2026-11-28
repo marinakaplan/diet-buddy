@@ -144,7 +144,7 @@ export async function lessonFor(env, user) {
   const [seen, approvals, sleepRow, plans, wins, away, recentMiss, circles] = await Promise.all([
     all(env, `select key from insight_seen where user_id = ? and key like 'lesson:%' and shown_at > ?`, user.id, new Date(Date.now() - 21 * 86400000).toISOString()).catch(() => []),
     approvalsMap(env),
-    first(env, `select value_num from life_events where user_id = ? and kind = 'sleep' and local_date = ?`, user.id, today).catch(() => null),
+    first(env, `select value_num, data from life_events where user_id = ? and kind = 'sleep' and local_date = ?`, user.id, today).catch(() => null),
     all(env, `select kind from coach_plans where user_id = ? and local_date = ?`, user.id, today).catch(() => []),
     first(env, `select count(*) as n from life_events where user_id = ? and kind = 'victory' and local_date >= ?`, user.id, addDays(today, -14)).catch(() => ({ n: 0 })),
     null,
@@ -154,7 +154,7 @@ export async function lessonFor(env, user) {
   const sit = [];
   if (recentMiss && recentMiss.n) sit.push('miss_after_streak');
   if (plans.some(p => ['hard_day', 'event', 'travel'].includes(p.kind))) sit.push('busy_today');
-  if (sleepRow && sleepRow.value_num != null && sleepRow.value_num < 6) sit.push('short_sleep');
+  if (sleepRow && ((sleepRow.value_num != null && sleepRow.value_num < 6) || JSON.parse(sleepRow.data || '{}').wakes === 2)) sit.push('short_sleep');
   if (wins && wins.n >= 2) sit.push('victories');
   if (circles && !circles.n) sit.push('no_circle');
   const l = selectLesson(sit, { approvals, seen: new Set(seen.map(s => s.key.slice(7))) });

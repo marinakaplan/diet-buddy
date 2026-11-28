@@ -29,14 +29,19 @@ const SLOT = { breakfast: 'ארוחות בוקר', lunch: 'ארוחות צהרי
 export function compute(d) {
   const out = []; const add = (x) => out.push({ confidence: 'low', ...x });
   const sleepBy = new Map(d.sleep.filter(s => s.value_num != null).map(s => [s.local_date, s.value_num]));
+  const wakesBy = new Map(d.sleep.map(s => [s.local_date, safeJson(s.data).wakes]).filter(([, w]) => [0, 1, 2].includes(w)));
   const energyBy = new Map(d.checkins.filter(c => c.energy).map(c => [c.local_date, c.energy]));
   const habitBy = new Map(); for (const o of d.habits) { const c = habitBy.get(o.local_date) || { k: 0, n: 0 }; c.n++; if (o.outcome === 'success') c.k++; habitBy.set(o.local_date, c); }
   const said = (re) => d.memory.some(m => re.test(m.content));
   // 1. שינה ואנרגיה באותו יום — רק ימים שבהם נרשמו שניהם
-  { const both = [...sleepBy].filter(([day]) => energyBy.has(day)); const sh = both.filter(([, h]) => h < SHORT).map(([day]) => energyBy.get(day)), lo = both.filter(([, h]) => h >= LONG).map(([day]) => energyBy.get(day));
+  { const both = [...sleepBy].filter(([day]) => energyBy.has(day)); const sh = both.filter(([, h]) => h < SHORT).map(([day]) => energyBy.get(day)), lo = both.filter(([day, h]) => h >= LONG && wakesBy.get(day) !== 2).map(([day]) => energyBy.get(day));   // לילה ארוך אבל קטוע מאוד לא נחשב "לילה ארוך"
     if (sh.length >= MIN.pairDays && lo.length >= MIN.pairDays && both.length >= MIN.pairTotal) { const a = avg(sh), b = avg(lo);
       if (b - a >= 0.8) { const reported = said(/(ישנה|שינה|ישנתי)/) && said(/(עייפה|אנרגיה|כוח)/);
         add({ key: 'sleep_energy', kind: reported ? 'reported' : 'association', domains: ['sleep', 'energy'], text: `בימים שאחרי לילה של פחות מ-${SHORT} שעות, האנרגיה שרשמת הייתה בממוצע ${r1(a)} מתוך 5. אחרי ${LONG} שעות ומעלה: ${r1(b)}.`, evidence: { n: both.length, short: sh.length, long: lo.length, diff: r1(b - a) }, confidence: sh.length >= 5 && lo.length >= 5 && b - a >= 1 ? 'medium' : 'low', uncertainty: UNCERTAIN, obvious: reported, strength: `${sh.length + lo.length}:${r1(b - a)}`, action: 'sleep' }); } } }
+  // 1ב. רציפות השינה ואנרגיה — לילות רצופים מול לילות עם הרבה התעוררויות (למשל עם ילדים קטנים)
+  { const both = [...wakesBy].filter(([day]) => energyBy.has(day)); const cont = both.filter(([, w]) => w === 0).map(([day]) => energyBy.get(day)), many = both.filter(([, w]) => w === 2).map(([day]) => energyBy.get(day));
+    if (cont.length >= MIN.pairDays && many.length >= MIN.pairDays) { const a = avg(many), b = avg(cont);
+      if (b - a >= 0.8) add({ key: 'wakes_energy', kind: 'association', domains: ['sleep', 'energy'], text: `בימים שאחרי לילה שבו קמת הרבה, האנרגיה שרשמת הייתה בממוצע ${r1(a)} מתוך 5. אחרי לילה רצוף: ${r1(b)}.`, evidence: { n: cont.length + many.length, continuous: cont.length, interrupted: many.length, diff: r1(b - a) }, confidence: cont.length >= 5 && many.length >= 5 ? 'medium' : 'low', uncertainty: 'לילה קטוע הוא לא משהו שעשית לא נכון, ולפעמים אין עליו שליטה. ' + UNCERTAIN, strength: `${cont.length + many.length}:${r1(b - a)}`, action: 'interrupted' }); } }
   // 2. שינה והתמדה — ימים שבהם נרשמה שינה ודווח על הרגל (לא דיווח = לא נכנס)
   { const both = [...sleepBy].filter(([day]) => habitBy.has(day)); const g = (f) => both.filter(([, h]) => f(h)).map(([day]) => habitBy.get(day)); const rate = (arr) => { const k = arr.reduce((s, c) => s + c.k, 0), n = arr.reduce((s, c) => s + c.n, 0); return n ? k / n : null; };
     const sh = g(h => h < SHORT), lo = g(h => h >= LONG);
@@ -104,6 +109,7 @@ export function connectionLine(i) { return i.kind === 'hypothesis' ? `${i.text} 
 /* איך תובנה משפיעה על האסטרטגיה: מה להציע (בגרסה קטנה, לא עוד דרישה) */
 export const ACTION_HE = {
   sleep: 'אם תרצי, אפשר לנסות שבוע של שעת שינה קבועה, ולראות אם זה משנה את האנרגיה.',
+  interrupted: 'אחרי לילה שבו קמת הרבה, גרסה קטנה של ההרגל נחשבת לגמרי. ואם יש רגע לנוח במהלך היום, גם זה חלק מהתוכנית.',
   small_on_short_sleep: 'אחרי לילה קצר, גרסה קטנה של ההרגל נחשבת. לא צריך את הגרסה המלאה.',
   busy_day_version: 'לימים עמוסים כדאי גרסה של 5 דקות להרגל, שמחליטות עליה מראש.',
   earlier_snack: 'אפשר לנסות משהו קטן לאכול כשעתיים לפני הארוחה הזו, ולראות איך מרגישה.',

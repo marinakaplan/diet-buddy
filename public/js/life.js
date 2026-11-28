@@ -30,7 +30,7 @@ const MilaLife = (() => {
     const waterN = Object.entries(s.water || {}).map(([u, n]) => `${n} ${u === 'cup' ? (n === 1 ? 'כוס' : 'כוסות') : u === 'bottle' ? (n === 1 ? 'בקבוק' : 'בקבוקים') : 'ליטר'}`).join(' · ');
     const tile = (k, sub, on, click) => `<button class="ql-btn ${on ? 'on' : ''}" onclick="${click}"><span class="ql-ic">${icon(TYPE[k][1], 20)}</span><span class="ql-t">${TYPE[k][0]}</span><span class="ql-s">${esc(sub || 'לרשום')}</span></button>`;
     const tiles = m.filter(k => k !== 'meal').map(k => k === 'water' ? tile('water', waterN || '+ כוס', !!waterN, `MilaLife.water()`)
-      : k === 'sleep' ? tile('sleep', s.sleep ? (s.sleep.hours != null ? `${s.sleep.hours} שעות` : { good: 'טובה', ok: 'בסדר', poor: 'לא טובה' }[s.sleep.quality]) : '', !!s.sleep, `MilaLife.sheet('sleep')`)
+      : k === 'sleep' ? tile('sleep', s.sleep ? [s.sleep.hours != null ? `${s.sleep.hours} שעות` : s.sleep.quality ? { good: 'טובה', ok: 'בסדר', poor: 'לא טובה' }[s.sleep.quality] : null, s.sleep.wakes === 0 ? 'רצופה' : s.sleep.wakes === 1 ? 'קמתי מעט' : s.sleep.wakes === 2 ? 'קמתי הרבה' : null].filter(Boolean).join(' · ') : '', !!s.sleep, `MilaLife.sheet('sleep')`)
       : k === 'energy' ? tile('energy', s.energy ? LV5.energy[s.energy] : '', !!s.energy, `MilaLife.sheet('energy')`)
       : k === 'mood' ? tile('mood', s.mood ? LV5.mood[s.mood] : '', !!s.mood, `MilaLife.sheet('mood')`)
       : k === 'movement' ? tile('movement', s.movement && s.movement.count ? (s.movement.minutes ? `${s.movement.minutes} דק׳` : `${s.movement.count} פעמים`) : '', !!(s.movement && s.movement.count), `MilaLife.sheet('movement')`)
@@ -68,9 +68,7 @@ const MilaLife = (() => {
   const water = () => log([{ kind: 'water', value: 1, unit: 'cup' }], { source: 'one_tap' });
   function sheet(kind) {
     const c = (val, label, fn) => `<button class="chip select" onclick="${fn}(${typeof val === 'string' ? `'${val}'` : val})">${esc(label)}</button>`;
-    if (kind === 'sleep') return U().sheet(`<div class="sheet-title">איך היה הלילה?</div><div class="sheet-sub">שעות, או רק איך הרגיש. מה שנוח.</div>
-      <div class="small muted">כמה שעות, בערך</div><div class="chips">${[4, 5, 6, 6.5, 7, 7.5, 8, 9].map(h => c(h, String(h), 'MilaLife.sleepH')).join('')}</div>
-      <div class="small muted mt">או בלי מספר</div><div class="chips">${[['good', 'ישנתי טוב'], ['ok', 'בסדר'], ['poor', 'לא טוב']].map(([v, l]) => c(v, l, 'MilaLife.sleepQ')).join('')}</div>`);
+    if (kind === 'sleep') { draft = { value: null, quality: null, wakes: null }; return U().sheet(sleepHtml()); }
     if (kind === 'energy' || kind === 'mood') return U().sheet(`<div class="sheet-title">${kind === 'energy' ? 'כמה כוח יש לך עכשיו?' : 'איך את מרגישה?'}</div>
       <div class="chips">${[1, 2, 3, 4, 5].map(v => `<button class="chip select" onclick="MilaLife.level('${kind}', ${v})">${esc(LV5[kind][v])}</button>`).join('')}</div>`);
     if (kind === 'movement') { draft = { type: 'walk', minutes: null }; return U().sheet(moveHtml()); }
@@ -83,6 +81,18 @@ const MilaLife = (() => {
         <button class="btn primary mt" onclick="MilaLife.winSave()">שמירה</button>`);
     }
   }
+  /* שינה: שעות או תחושה, ושאלה אחת על רציפות — הורים לילדים קטנים קמים הרבה, וזה משנה את התמונה */
+  function sleepHtml() {
+    const ch = (k, v, l) => `<button class="chip select ${draft[k] === v ? 'on' : ''}" onclick="MilaLife.sl('${k}',${typeof v === 'string' ? `'${v}'` : v})">${esc(l)}</button>`;
+    return `<div class="sheet-title">איך היה הלילה?</div><div class="sheet-sub">מה שנוח לך לענות. הכול לא חובה.</div>
+      <div class="small muted">כמה שעות, בערך</div><div class="chips">${[4, 5, 6, 6.5, 7, 7.5, 8, 9].map(h => ch('value', h, String(h))).join('')}</div>
+      <div class="small muted mt">השינה הייתה רצופה?</div><div class="chips">${[[0, 'רצופה'], [1, 'קמתי פעם-פעמיים'], [2, 'קמתי הרבה']].map(([v, l]) => ch('wakes', v, l)).join('')}</div>
+      <div class="tiny muted">עם ילדים קטנים, לילה קטוע הוא חלק מהחיים. זה לא כישלון, וזה עוזר לי להבין את הימים שלך.</div>
+      <div class="small muted mt">ואיך הרגיש</div><div class="chips">${[['good', 'ישנתי טוב'], ['ok', 'בסדר'], ['poor', 'לא טוב']].map(([v, l]) => ch('quality', v, l)).join('')}</div>
+      <button class="btn primary mt" onclick="MilaLife.slSave()" ${draft.value == null && draft.quality == null && draft.wakes == null ? 'disabled' : ''}>רישום</button>`;
+  }
+  function sl(k, v) { draft[k] = draft[k] === v ? null : v; U().sheet(sleepHtml()); }
+  const slSave = () => log([{ kind: 'sleep', value: draft.value, quality: draft.quality, wakes: draft.wakes }], { source: 'one_tap' });
   function moveHtml() {
     const t = T(); const moves = (t && t.life && t.life.labels.moves) || {};
     return `<div class="sheet-title">תנועה</div><div class="sheet-sub">כל תנועה נחשבת. אין כאן יעד.</div>
@@ -321,6 +331,6 @@ const MilaLife = (() => {
 
   function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; }
   register();
-  return { homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+  return { sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
     filter, editSheet, editSave, del, feel, fset, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();
