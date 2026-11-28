@@ -422,6 +422,19 @@ const Mila = (() => {
   }
 
   const dowOf = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+  /* עריכת שגרה (מצב מקומי): כמו בשרת — מה שסומן נשאר, ימים פתוחים שיצאו נמחקים, ימים חדשים נוספים מהיום */
+  function updateRoutine({ commitmentId, weekdays, remindTime, rule }) {
+    const c = state.commitments[commitmentId]; if (!c || c.userId !== state.me || c.status !== 'active' || !c.weekdays) throw err('אפשר לערוך רק שגרת אימונים פעילה');
+    const wd = [...new Set((weekdays || []).map(Number).filter(n => n >= 0 && n <= 6))].sort(); if (!wd.length || wd.length === 7) throw err('בוחרים ימים מסוימים');
+    const t = today(); const from = t > c.startDate ? t : c.startDate;
+    const mine = obligationsOf(c.id).filter(o => o.localDate >= from);
+    for (const o of mine) if (!o.outcome && ['scheduled', 'open'].includes(o.status) && !wd.includes(dowOf(o.localDate))) delete state.obligations[o.id];
+    const have = new Set(mine.map(o => o.localDate));
+    for (let d = from; d <= c.endDate; d = addDays(d, 1)) if (wd.includes(dowOf(d)) && !have.has(d)) { const o = { id: uid('o'), commitmentId: c.id, userId: c.userId, localDate: d, status: 'scheduled', outcome: null, resolvedAt: null, reportedAt: null }; state.obligations[o.id] = o; }
+    c.weekdays = wd; c.remindTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(remindTime || '')) ? remindTime : null;
+    if (rule) { const def = state.wordDefs[c.defId]; if (def && def.ownerId === state.me) def.rule = String(rule).slice(0, 200); }
+    refreshStatuses(); save(); return { ok: true };
+  }
   function createCommitment(defId, userId, startDate, days = RULES.ROUND_DAYS, weekdays = null) {
     const c = { id: uid('k'), defId, userId, startDate, endDate: addDays(startDate, days - 1), status: 'active', createdAt: nowISO() };
     state.commitments[c.id] = c;
@@ -894,7 +907,7 @@ const Mila = (() => {
     createCircle, updateCircle, myCircles, membership, isMember, isAdmin, circleMembers, circleRound, leaveCircle, removeMember, setMemberRole, deleteCircle,
     createInvite, currentInvite, revokeInvite, revokeCircleInvites, inviteUrl, previewInvite, acceptInvite,
     wordDef, commitment, myCommitments, activeCommitments, obligationsOf, capCheck, activeWordsOn,
-    isAdult, setBirthDate, createPersonalWord, shareToCircle, inCircle, defCircles, createCommitment, proposeGroupWord, adoptGroupWord, adopters, myAdoption, cancelProposal, endCommitment,
+    isAdult, setBirthDate, createPersonalWord, updateRoutine, shareToCircle, inCircle, defCircles, createCommitment, proposeGroupWord, adoptGroupWord, adopters, myAdoption, cancelProposal, endCommitment,
     windowOf, isOpenNow, refreshStatuses, excusesUsed, report, canCorrect, correct,
     activeLedger, bankSummary, circlePool, circlePoolAllTime, streak, commitmentStats,
     todayCards, decorate, upcomingWords, wordHistory, leaderboard, rankInsight, previousRoundWinner,

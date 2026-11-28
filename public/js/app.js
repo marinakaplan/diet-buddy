@@ -19,7 +19,7 @@ const App = (() => {
 
   /* Store: אותו ממשק פעולות, שני מימושים – מקומי (דמו) או שרת (Supabase). */
   const Local = {};
-  for (const k of ['updateSettings','setBirthDate','renameMe','updateCircle','leaveCircle','removeMember','setMemberRole','deleteCircle','cancelProposal','endCommitment','report','correct','encourage','sendEncouragement','block','unblock','reportAbuse','markAllRead','markSummarySeen','deleteAccount','acceptInvite','adoptGroupWord','proposeGroupWord','createPersonalWord','shareToCircle','createCircle','createInvite','previewInvite']) Local[k] = async (...a) => Mila[k](...a);
+  for (const k of ['updateRoutine','updateSettings','setBirthDate','renameMe','updateCircle','leaveCircle','removeMember','setMemberRole','deleteCircle','cancelProposal','endCommitment','report','correct','encourage','sendEncouragement','block','unblock','reportAbuse','markAllRead','markSummarySeen','deleteAccount','acceptInvite','adoptGroupWord','proposeGroupWord','createPersonalWord','shareToCircle','createCircle','createInvite','previewInvite']) Local[k] = async (...a) => Mila[k](...a);
   Local.poke = async () => ({ sent: true });   // במצב מקומי אין למי לשלוח
   Local.inviteFriends = async () => ({ invited: 0 });   // במצב מקומי אין חברות אמיתיות להזמין
   Local.inviteToken = (circleId) => (Mila.currentInvite(circleId) || {}).token || null;
@@ -769,6 +769,32 @@ const App = (() => {
         <button class="btn primary mt" ${n && !busy ? '' : 'disabled'} onclick="App.rtCommit()">${busy ? 'רגע…' : 'מתחילה'}</button>
       </div>`;
   };
+  /* עריכת שגרה קיימת: ימים ושעה */
+  let re = null;
+  function routineEdit(id) {
+    const c = Mila.commitment(id); if (!c || !c.weekdays) return;
+    re = { id, days: c.weekdays.slice(), time: c.remindTime || '18:00' };
+    reSheet();
+  }
+  function reSheet() {
+    const n = re.days.length;
+    sheet(`<div class="sheet-title">ימים ושעה</div><div class="sheet-sub">מה שכבר סימנת נשאר. השינוי חל מהיום והלאה.</div>
+      <div class="rt-days" role="group" aria-label="ימים בשבוע">${RT_SHORT.map((d, i) => `<button class="rt-day ${re.days.includes(i) ? 'on' : ''}" aria-pressed="${re.days.includes(i)}" aria-label="${RT_DAYS[i]}" onclick="App.reDay(${i})">${d}</button>`).join('')}</div>
+      <div class="tiny muted mt">${n ? `${n} ${n === 1 ? 'פעם' : 'פעמים'} בשבוע: ${esc(re.days.slice().sort().map(d => RT_DAYS[d]).join(', '))}` : 'צריך לבחור לפחות יום אחד'}</div>
+      <label class="small mt" style="display:block">שעה<input class="input" type="time" value="${esc(re.time)}" onchange="App.reTime(this.value)"></label>
+      <button class="btn primary mt" ${n ? '' : 'disabled'} onclick="App.reSave()">שמירה</button>`, { keep: true });
+  }
+  function reDay(i) { const j = re.days.indexOf(i); if (j >= 0) re.days.splice(j, 1); else re.days.push(i); reSheet(); }
+  function reTime(v) { if (re) re.time = v; }
+  async function reSave() {
+    if (!re || !re.days.length) return;
+    const c = Mila.commitment(re.id); const def = Mila.wordDef(c.defId); const mins = (String(def.rule).match(/(\d+) דקות/) || [])[1];
+    const days = re.days.slice().sort();
+    try {
+      await Store().updateRoutine({ commitmentId: re.id, weekdays: days, remindTime: re.time, rule: `${days.map(d => RT_DAYS[d]).join(', ')}, ב-${re.time}${mins ? `, ${mins} דקות` : ''}` });
+      closeSheet(true); re = null; toast('השגרה עודכנה.', 'lime'); render();
+    } catch (e) { fail(e); }
+  }
   function rtSet(k, v, quiet) { if (!rt) return; rt[k] = v; if (!quiet) render(); }
   function rtDay(i) { const j = rt.days.indexOf(i); if (j >= 0) rt.days.splice(j, 1); else rt.days.push(i); render(); }
   async function rtCommit() {
@@ -1014,7 +1040,7 @@ const App = (() => {
     const mine = c.userId === Mila.me().id;
     return `${topbar({ title: '', end: mine ? `<button class="icon-btn" aria-label="עוד" onclick="App.wordMenu('${id}')">${icon('more', 22)}</button>` : '' })}
       <div class="sheet-hero" style="margin-top:-6px">${wordTile(def, 'lg')}<div class="sheet-title">${esc(def.title)}</div><div class="sheet-sub" style="margin-bottom:6px">${esc(def.rule)}</div>
-        <div class="chips">${c.weekdays ? `<span class="chip lime">${icon('calendar', 13)} ${c.weekdays.map(d => ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][d]).join(' ')}${c.remindTime ? ` · ${esc(c.remindTime)}` : ''}</span>` : ''}${def.kind === 'group' ? `<span class="chip lav">${icon('users', 13)} הרגל משותף</span>` : `<span class="chip">${icon('user', 13)} אישי</span>`}${circle ? `<span class="chip outline" onclick="App.go('circle',{id:'${circle.id}'})">${esc(circle.name)}</span>` : def.kind !== 'group' && def.visibility === 'private' ? '<span class="chip outline">רק אני</span>' : ''}${c.status !== 'active' ? `<span class="chip outline">${c.status === 'completed' ? 'נגמר' : 'נעצר'}</span>` : ''}</div></div>
+        <div class="chips">${c.weekdays ? `<span class="chip lime" ${c.status === 'active' && c.userId === Mila.me().id ? `role="button" style="cursor:pointer" onclick="App.routineEdit('${c.id}')" aria-label="לשנות ימים או שעה"` : ''}>${icon('calendar', 13)} ${c.weekdays.map(d => ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][d]).join(' ')}${c.remindTime ? ` · ${esc(c.remindTime)}` : ''}</span>` : ''}${def.kind === 'group' ? `<span class="chip lav">${icon('users', 13)} הרגל משותף</span>` : `<span class="chip">${icon('user', 13)} אישי</span>`}${circle ? `<span class="chip outline" onclick="App.go('circle',{id:'${circle.id}'})">${esc(circle.name)}</span>` : def.kind !== 'group' && def.visibility === 'private' ? '<span class="chip outline">רק אני</span>' : ''}${c.status !== 'active' ? `<span class="chip outline">${c.status === 'completed' ? 'נגמר' : 'נעצר'}</span>` : ''}</div></div>
       ${fresh ? `<div class="note lime">${icon('sparkle', 18)}<span>מתחיל ${Mila.relDay(c.startDate)}. דיווח עד ${Mila.RULES.GRACE_HOUR}:00 למחרת.</span></div>` : ''}
       <div class="stat-grid mb"><div class="stat lime"><div class="n">${st.success}</div><div class="l">עמדתי</div></div><div class="stat pink"><div class="n">${st.miss}</div><div class="l">פספסתי</div></div><div class="stat lav"><div class="n">${st.current}${icon('flame', 18)}</div><div class="l">ברצף</div></div></div>
       ${c.reward ? `<div class="card tight pastel-lav"><div class="tiny muted">${mine ? 'אם אצליח, אני…' : `${esc(Mila.user(c.userId).name)} הבטיחה לעצמה`}</div><div class="bold">${esc(c.reward)}</div></div>` : ''}
@@ -1034,6 +1060,7 @@ const App = (() => {
   function wordMenu(id) {
     const c = Mila.commitment(id); const def = Mila.wordDef(c.defId);
     sheet(`<div class="sheet-title">${esc(def.title)}</div>
+      ${c.status === 'active' && c.weekdays && c.userId === Mila.me().id ? `<div class="list-row clickable" onclick="App.routineEdit('${id}')"><span class="tile sm lime">${icon('calendar', 18)}</span><div class="body"><div class="t">לשנות ימים או שעה</div><div class="m">מה שכבר סימנת נשאר</div></div></div>` : ''}
       ${c.status === 'active' ? `<div class="list-row clickable" onclick="App.endWord('${id}')"><span class="tile sm pink">${icon('x', 18)}</span><div class="body"><div class="t">לעצור את ההרגל</div><div class="m">ימי ההתמדה שצברת נשארים</div></div></div>` : ''}
       ${c.status !== 'active' ? `<div class="list-row clickable" onclick="App.again('${c.id}')"><span class="tile sm lime">${icon('repeat', 18)}</span><div class="body"><div class="t">עוד סיבוב</div><div class="m">אותו הרגל, 14 ימים חדשים</div></div></div>` : ''}`);
   }
@@ -2286,7 +2313,7 @@ const App = (() => {
   document.addEventListener('DOMContentLoaded', init);
 
   return {
-    openRoutine, rtSet, rtDay, rtCommit,
+    openRoutine, rtSet, rtDay, rtCommit, routineEdit, reDay, reTime, reSave,
     go, back, tab, refresh, closeSheet, toast,     suChange, suToggle, signup, googleSignIn, authSet, completeProfile, signOut,
     sendEncouragement, rotateInvite, openInvite, rename, unblock, ideasCat: setIdeasCat, ideasToggle,
     reportSheet, confirmMiss, excuseSheet, doReport, correctionSheet, _corrPick, doCorrect,

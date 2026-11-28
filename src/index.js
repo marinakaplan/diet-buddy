@@ -22,7 +22,7 @@ import { PRICES } from './ai/pricing.js';
 
 const ACTIONS = {
   createPersonalWord: game.createPersonalWord, shareToCircle: game.shareToCircle, proposeGroupWord: game.proposeGroupWord, adoptGroupWord: game.adoptGroupWord, cancelProposal: game.cancelProposal,
-  endCommitment: game.endCommitment, report: game.report, correct: game.correct,
+  endCommitment: game.endCommitment, updateRoutine: game.updateRoutine, report: game.report, correct: game.correct,
   createCircle: game.createCircle, updateCircle: game.updateCircle, createInvite: game.createInvite, inviteFriends: game.inviteFriends, revokeCircleInvites: game.revokeCircleInvites,
   previewInvite: game.previewInvite, acceptInvite: game.acceptInvite, leaveCircle: game.leaveCircle, removeMember: game.removeMember, setMemberRole: game.setMemberRole, deleteCircle: game.deleteCircle, overtake: game.overtake,
   encourage: game.encourage, sendEncouragement: game.sendEncouragement, poke: game.poke, block: game.block, unblock: game.unblock, reportAbuse: game.reportAbuse,

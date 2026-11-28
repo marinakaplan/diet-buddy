@@ -240,6 +240,32 @@ function endCommitmentStmts(env, kid, userId, reason) {
     S(env, `update daily_obligations set status = 'cancelled' where commitment_id = ? and outcome is null and status in ('scheduled','open')`, kid),
   ];
 }
+/* עריכת שגרת אימונים: ימים ושעה. מה שכבר סומן לא משתנה; ימים פתוחים שיצאו מהשגרה נמחקים, וימים חדשים נוספים מהיום והלאה */
+export async function updateRoutine(env, user, b) {
+  const k = await first(env, `select k.*, d.title, d.id as def_id, d.owner_id, d.kind from word_commitments k join word_definitions d on d.id = k.definition_id where k.id = ? and k.user_id = ?`, String(b.commitmentId || ''), user.id);
+  if (!k) throw err('FORBIDDEN', 'אין הרשאה', 403);
+  if (k.status !== 'active' || !k.weekdays) throw err('VALIDATION', 'אפשר לערוך רק שגרת אימונים פעילה');
+  const weekdays = parseWeekdays(b.weekdays); if (!weekdays) throw err('VALIDATION', 'בשגרה בוחרים ימים מסוימים (לא כל השבוע)');
+  const remindTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.remindTime || '')) ? String(b.remindTime) : null;
+  const today = localDate(k.timezone || user.timezone); const from = today > k.start_date ? today : k.start_date;
+  const obs = await all(env, `select id, local_date, outcome, status from daily_obligations where commitment_id = ? and local_date >= ?`, k.id, from);
+  const have = new Set(obs.map(o => o.local_date));
+  const drop = obs.filter(o => !o.outcome && ['scheduled', 'open'].includes(o.status) && !weekdays.includes(dowOf(o.local_date)));
+  const add = []; for (let d = from; d <= k.end_date; d = addDays(d, 1)) if (weekdays.includes(dowOf(d)) && !have.has(d)) add.push(d);
+  if (add.length) {   // ימים חדשים: לא יותר מ-3 הרגלים ביום
+    const rows = await all(env, `select local_date, count(*) as n from daily_obligations where user_id = ? and status <> 'cancelled' and local_date between ? and ? group by local_date`, user.id, add[0], add[add.length - 1]);
+    const cnt = Object.fromEntries(rows.map(r => [r.local_date, r.n]));
+    const full = add.filter(d => (cnt[d] || 0) >= DAILY_CAP);
+    if (full.length) throw err('CAP', `ביום ${['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][dowOf(full[0])]} כבר יש לך 3 הרגלים. אפשר לבחור יום אחר.`, 409);
+  }
+  const rule = b.rule != null ? validateWord(k.title, String(b.rule)).rule : null;
+  const stmts = [S(env, `update word_commitments set weekdays = ?, remind_time = ? where id = ?`, weekdays.join(','), remindTime, k.id)];
+  if (rule) stmts.push(S(env, `update word_definitions set rule = ? where id = ? and owner_id = ? and kind = 'personal'`, rule, k.def_id, user.id));
+  for (const o of drop) stmts.push(S(env, `delete from daily_obligations where id = ? and outcome is null`, o.id));
+  for (const d of add) stmts.push(S(env, `insert into daily_obligations(id, commitment_id, user_id, local_date, status) values (?,?,?,?,?)`, uid(), k.id, user.id, d, d <= today ? 'open' : 'scheduled'));
+  await runBatch(env, stmts);
+  return { ok: true, added: add.length, removed: drop.length };
+}
 export async function endCommitment(env, user, b) {
   const k = await first(env, `select id from word_commitments where id = ? and user_id = ?`, b.commitmentId, user.id);
   if (!k) throw err('FORBIDDEN', 'אין הרשאה', 403);

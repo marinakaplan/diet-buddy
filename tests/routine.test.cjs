@@ -79,5 +79,30 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  �
     x = await run(); assert.ok(!x.data.kinds.workout, 'כבר סימנה → בלי תזכורת');
     for (const k of ['coach', 'proactive']) await ADM.req('/api/admin/flag', { method: 'POST', body: { key: k, mode: 'off' } });
   });
+  await test('עריכת שגרה: ימים ושעה; מה שסומן נשאר, ימים פתוחים שיצאו נמחקים, ימים חדשים נוספים', async () => {
+    const before = sql(`select local_date, outcome from daily_obligations where commitment_id = '${kid}'`);
+    const done = before.filter(o => o.outcome).length;
+    const restAll = [0, 1, 2, 3, 4, 5, 6].filter(d => ![todayDow, ...other].includes(d));   // restAll[0] = יום המתיחות (כבר 3 הרגלים)
+    const newDays = [other[0], restAll[1]];
+    const r = await U.req('/api/action/updateRoutine', { method: 'POST', body: { commitmentId: kid, weekdays: newDays, remindTime: '19:30', rule: 'x, ב-19:30, 45 דקות' } });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+    const after = sql(`select local_date, outcome from daily_obligations where commitment_id = '${kid}'`);
+    assert.strictEqual(after.filter(o => o.outcome).length, done, 'מה שסומן נשאר');
+    assert.ok(after.filter(o => !o.outcome).every(o => newDays.includes(dow(o.local_date))), 'ימים פתוחים רק בימים החדשים');
+    const k = sql(`select weekdays, remind_time from word_commitments where id = '${kid}'`)[0];
+    assert.strictEqual(k.weekdays, newDays.slice().sort().join(',')); assert.strictEqual(k.remind_time, '19:30');
+    assert.strictEqual(sql(`select rule from word_definitions d join word_commitments k on k.definition_id = d.id where k.id = '${kid}'`)[0].rule, 'x, ב-19:30, 45 דקות');
+  });
+  await test('עריכת שגרה: אחרת לא יכולה, הרגל יומי לא נערך כשגרה, ובלי ימים נדחה', async () => {
+    assert.strictEqual((await ADM.req('/api/action/updateRoutine', { method: 'POST', body: { commitmentId: kid, weekdays: [1], remindTime: '08:00' } })).status, 403);
+    const daily = sql(`select k.id from word_commitments k join word_definitions d on d.id = k.definition_id where k.user_id = '${U.id}' and k.weekdays is null and k.status = 'active' limit 1`)[0];
+    assert.strictEqual((await U.req('/api/action/updateRoutine', { method: 'POST', body: { commitmentId: daily.id, weekdays: [1], remindTime: '08:00' } })).status, 400);
+    assert.strictEqual((await U.req('/api/action/updateRoutine', { method: 'POST', body: { commitmentId: kid, weekdays: [], remindTime: '08:00' } })).status, 400);
+  });
+  await test('עריכת שגרה נחסמת כשיום חדש כבר מלא ב-3 הרגלים', async () => {
+    const restAll = [0, 1, 2, 3, 4, 5, 6].filter(d => ![todayDow, ...other].includes(d));
+    const r = await U.req('/api/action/updateRoutine', { method: 'POST', body: { commitmentId: kid, weekdays: [other[0], restAll[0]], remindTime: '08:00' } });
+    assert.strictEqual(r.status, 409, JSON.stringify(r.data)); assert.match(r.data.hint || '', /כבר יש לך 3 הרגלים/);
+  });
   console.log(`\n${passed} בדיקות עברו`);
 })().catch(e => { console.error(e); process.exit(1); });

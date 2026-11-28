@@ -135,6 +135,7 @@ const Api = (() => {
     adoptGroupWord: async (defId) => { const r = await action('adoptGroupWord', { defId }); await sync(); return Mila.getState().commitments[r.commitmentId]; },
     cancelProposal: (defId) => after(action('cancelProposal', { defId })),
     endCommitment: (commitmentId) => after(action('endCommitment', { commitmentId })),
+    updateRoutine: (o) => after(action('updateRoutine', o)),
     report: async (obligationId, outcome, { note = '' } = {}) => { const r = await action('report', { obligationId, outcome, note }); await sync(); return { obligation: Mila.getState().obligations[obligationId], duplicate: !!r.duplicate }; },
     correct: async (obligationId, outcome, reason) => { await action('correct', { obligationId, outcome, reason }); await sync(); return Mila.getState().obligations[obligationId]; },
     encourage: (eventId, reaction) => after(action('encourage', { eventId, reaction })),
