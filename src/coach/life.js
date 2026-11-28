@@ -33,7 +33,7 @@ export const MOOD_LABELS = { 1: 'קשה', 2: 'לא משהו', 3: 'בסדר', 4: 
 /* רעב ושובע — שפה פשוטה, בלי "נכון/לא נכון". לאכול בלי רעב זה לגיטימי */
 export const HUNGER_LABELS = { 1: 'לא רעבה', 2: 'קצת', 3: 'רעבה', 4: 'רעבה מאוד', 5: 'מורעבת' };
 export const FULLNESS_LABELS = { 1: 'עדיין רעבה', 2: 'קצת רעבה', 3: 'נעים, מסופקת', 4: 'מלאה', 5: 'מלאה מאוד' };
-export const MEAL_WHY = { hungry: 'הייתי רעבה', enjoy: 'בא לי, בשביל ההנאה', social: 'אירוע או חברה', stress: 'לחץ או רגש', tired: 'עייפות', convenience: 'זה מה שהיה זמין', craving: 'חשק למשהו מסוים', time: 'הגיעה השעה' };
+export const MEAL_WHY = { hungry: 'הייתי רעבה', enjoy: 'בא לי, בשביל ההנאה', social: 'אירוע או חברה', stress: 'לחץ או רגש', tired: 'עייפות', convenience: 'זה מה שהיה זמין', kids_leftovers: 'שאריות של הילדים', craving: 'חשק למשהו מסוים', time: 'הגיעה השעה' };
 export const SATISFIED = { 1: 'לא ממש', 2: 'בערך', 3: 'כן, טעים ומספק' };
 export const VICTORY_CATS = {
   energy: 'אנרגיה', sleep: 'שינה', strength: 'כוח', mobility: 'תנועה וגמישות', confidence: 'ביטחון', consistency: 'התמדה',
@@ -95,7 +95,7 @@ export function extract(text, { hour = 12 } = {}) {
     const meal = /בוקר/.test(m[0]) ? 'breakfast' : /צהר/.test(m[0]) ? 'lunch' : /ערב/.test(m[0]) ? 'dinner' : /נשנשתי/.test(m[1]) ? 'snack' : (hour >= 5 && hour < 11 ? 'breakfast' : hour < 16 ? 'lunch' : hour < 22 ? 'dinner' : 'snack');
     let hunger = null; if (/(מורעבת|מתה מרעב|רעבה מאוד|רעבה נורא)/.test(t)) hunger = 5; else if (/(לא הייתי רעבה|בלי רעב|לא באמת רעבה)/.test(t)) hunger = 1; else if (/(קצת רעבה)/.test(t)) hunger = 2; else if (/(הייתי רעבה)/.test(t)) hunger = 3;
     let fullness = null; if (/(מלאה מאוד|מפוצצת|כבדה אחרי)/.test(t)) fullness = 5; else if (/(עדיין רעבה|לא שבעתי)/.test(t)) fullness = 1; else if (/(שבעה|מסופקת|נעים לי)/.test(t)) fullness = 3;
-    const why = Object.entries({ social: /(עם החברות|עם חברות|עם המשפחה|אירוע|יום הולדת|חתונה|ארוחה משפחתית|במסעדה)/, enjoy: /(היה כיף|נהניתי|בא לי|טעים לי)/, stress: /(לחוצה|לחץ|עצבים|עצבנית)/, tired: /(עייפה|מותשת)/, convenience: /(מה שהיה|בדרך|על הדרך|מהר)/, craving: /(חשק|התחשק לי)/ }).filter(([, re]) => re.test(t)).map(([k]) => k);
+    const why = Object.entries({ social: /(עם החברות|עם חברות|עם המשפחה|אירוע|יום הולדת|חתונה|ארוחה משפחתית|במסעדה)/, enjoy: /(היה כיף|נהניתי|בא לי|טעים לי)/, stress: /(לחוצה|לחץ|עצבים|עצבנית)/, tired: /(עייפה|מותשת)/, convenience: /(מה שהיה|בדרך|על הדרך|מהר)/, kids_leftovers: /(שאריות|מה שנשאר (לילדים|לקטנים|מהילדים)|מהצלחת של (הילד|הילדה|הילדים|הקטן|הקטנה)|סיימתי (לילדים|לקטן|לקטנה|את הצלחת של))/, craving: /(חשק|התחשק לי)/ }).filter(([, re]) => re.test(t)).map(([k]) => k);
     if (desc.length >= 2) items.push({ kind: 'meal', meal, description: desc.slice(0, 200), hunger, fullness, context: why.length ? { why } : null });
   }
   return items.map(i => ({ ...i, day: i.kind === 'sleep' ? 'today' : day }));

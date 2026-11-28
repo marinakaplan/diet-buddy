@@ -59,6 +59,8 @@ const CAUSAL = /(גורם|גורמת|בגלל ש|הסיבה|מוכיח|בהכר�
     assert.strictEqual(L.extract('ישנתי שש וחצי שעות')[0].value, 6.5);
     assert.strictEqual(L.extract('אתמול רצתי חצי שעה')[0].day, 'yesterday');
     for (const t of ['לא הלכתי היום', 'הלכתי לישון מאוחר', 'שתיתי 3 כוסות קפה', 'שתיתי מים']) assert.strictEqual(L.extract(t).length, 0, t);
+    assert.deepStrictEqual(L.extract('אכלתי שאריות של הילדים מהצהריים')[0].context.why, ['kids_leftovers']);
+    assert.ok(L.MEAL_WHY.kids_leftovers === 'שאריות של הילדים' && L.cleanContext({ why: ['kids_leftovers'] }).why[0] === 'kids_leftovers');
     const pizza = L.extract('אכלתי פיצה עם החברות, לא הייתי רעבה אבל היה כיף')[0]; assert.strictEqual(pizza.hunger, 1); assert.deepStrictEqual(pizza.context.why, ['social', 'enjoy']);
     assert.strictEqual(L.validateItem({ kind: 'sleep', value: 30 }), null); assert.strictEqual(L.validateItem({ kind: 'water', value: 500 }), null); assert.strictEqual(L.validateItem({ kind: 'energy', value: 9 }), null);
   });

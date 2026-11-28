@@ -62,9 +62,9 @@ export function compute(d) {
   // 5. ההקשר של ארוחות — רק מה שסימנה בעצמה
   { const withCtx = d.meals.map(x => safeJson(x.context, null)).filter(c => c && Array.isArray(c.why) && c.why.length);
     if (withCtx.length >= MIN.context) { const cnt = {}; for (const c of withCtx) for (const k of c.why) cnt[k] = (cnt[k] || 0) + 1;
-      const LBL = { tired: 'עייפות', stress: 'לחץ או רגש', social: 'אירוע או חברה', convenience: 'מה שהיה זמין', enjoy: 'הנאה', craving: 'חשק' };
+      const LBL = { tired: 'עייפות', stress: 'לחץ או רגש', social: 'אירוע או חברה', convenience: 'מה שהיה זמין', kids_leftovers: 'שאריות של הילדים', enjoy: 'הנאה', craving: 'חשק' };
       const top = Object.entries(cnt).filter(([k]) => LBL[k]).sort((a, b) => b[1] - a[1])[0];
-      if (top && top[1] / withCtx.length >= 0.4) add({ key: `context_${top[0]}`, kind: 'observed', domains: ['meals', 'context'], text: `"${LBL[top[0]]}" הופיע ב-${top[1]} מתוך ${withCtx.length} ארוחות שסימנת להן הקשר.`, evidence: { n: withCtx.length, hits: top[1] }, uncertainty: ['tired', 'stress'].includes(top[0]) ? 'לאכול כשעייפה או לחוצה זה אנושי, לא כישלון. זה רק עוזר להבין מה הימים האלה צריכים.' : 'זה תיאור, לא שיפוט.', strength: `${withCtx.length}:${top[1]}`, action: top[0] === 'tired' ? 'tired_evenings' : top[0] === 'convenience' ? 'prep' : null }); } }
+      if (top && top[1] / withCtx.length >= 0.4) add({ key: `context_${top[0]}`, kind: 'observed', domains: ['meals', 'context'], text: `"${LBL[top[0]]}" הופיע ב-${top[1]} מתוך ${withCtx.length} ארוחות שסימנת להן הקשר.`, evidence: { n: withCtx.length, hits: top[1] }, uncertainty: ['tired', 'stress'].includes(top[0]) ? 'לאכול כשעייפה או לחוצה זה אנושי, לא כישלון. זה רק עוזר להבין מה הימים האלה צריכים.' : top[0] === 'kids_leftovers' ? 'שאריות של הילדים זה החיים עם ילדים, לא כישלון. זה רק עוזר להבין איך נראות הארוחות שלך בפועל.' : 'זה תיאור, לא שיפוט.', strength: `${withCtx.length}:${top[1]}`, action: top[0] === 'tired' ? 'tired_evenings' : top[0] === 'convenience' ? 'prep' : top[0] === 'kids_leftovers' ? 'own_plate' : null }); } }
   // 6. ניצחונות — מה שהיא דיווחה
   if (d.victories.length >= MIN.victories) { const cnt = {}; for (const v of d.victories) { const c = safeJson(v.data).category; if (c) cnt[c] = (cnt[c] || 0) + 1; }
     const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
@@ -114,6 +114,7 @@ export const ACTION_HE = {
   busy_day_version: 'לימים עמוסים כדאי גרסה של 5 דקות להרגל, שמחליטות עליה מראש.',
   earlier_snack: 'אפשר לנסות משהו קטן לאכול כשעתיים לפני הארוחה הזו, ולראות איך מרגישה.',
   tired_evenings: 'בערבים של עייפות, ארוחה פשוטה שמוכנה מראש יכולה להקל.',
+  own_plate: 'אם תרצי, אפשר לנסות להכין לעצמך צלחת קטנה משלך באותו זמן שהילדים אוכלים. זה לא כלל, רק רעיון.',
   prep: 'הכנה קטנה מראש (רכיב אחד או שניים) לימים הארוכים יכולה להקל.',
   reuse: 'אפשר לחזור למה שעזר אז, בגרסה שמתאימה לעכשיו.',
 };
