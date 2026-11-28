@@ -203,22 +203,32 @@ const MilaLife = (() => {
     const t = T(); const L = (t && t.life && t.life.labels) || {};
     const fromTl = tl && tl.items && tl.items.find(x => x.id === id); const fromSt = typeof MilaCoach !== 'undefined' && MilaCoach.state() && (MilaCoach.state().meals || []).find(x => x.id === id);
     const d = (fromTl && fromTl.data) || (fromSt ? { hunger: fromSt.hunger, fullness: fromSt.fullness, context: fromSt.context && fromSt.context.why ? fromSt.context : null } : {});
-    draft = { id, hunger: d.hunger || null, fullness: d.fullness || null, why: (d.context && d.context.why) || [], satisfied: (d.context && d.context.satisfied) || null };
+    draft = { id, step: 1, hunger: d.hunger || null, fullness: d.fullness || null, why: (d.context && d.context.why) || [], satisfied: (d.context && d.context.satisfied) || null };
     U().sheet(feelHtml(L));
   }
+  /* שלושה צעדים קצרים, שאלה אחת בכל מסך: לפני → אחרי → מה הוביל. כל צעד אפשר לדלג */
   function feelHtml(L) {
-    const row = (k, opts) => `<div class="chips">${Object.entries(opts).map(([v, l]) => `<button class="chip select ${String(draft[k]) === v ? 'on' : ''}" onclick="MilaLife.fset('${k}',${v})">${esc(l)}</button>`).join('')}</div>`;
-    return `<div class="sheet-title">איך הרגשתי</div><div class="sheet-sub">הכול לא חובה. לאכול בלי רעב זה לגיטימי. זה רק עוזר להבין את הימים שלך.</div>
-      <div class="small muted">לפני: כמה רעבה הייתי</div>${row('hunger', L.hunger || {})}
-      <div class="small muted mt">אחרי: איך הרגשתי</div>${row('fullness', L.fullness || {})}
-      <div class="small muted mt">מה הוביל לארוחה (אפשר כמה)</div><div class="chips">${Object.entries(L.why || {}).map(([k, l]) => `<button class="chip select ${draft.why.includes(k) ? 'on' : ''}" onclick="MilaLife.fwhy('${k}')">${esc(l)}</button>`).join('')}</div>
-      <div class="small muted mt">היה טעים ומספק?</div>${row('satisfied', L.satisfied || {})}
-      <div class="btn-row mt"><button class="btn text sm" onclick="MilaLife.fclear()">לנקות</button><button class="btn primary" onclick="MilaLife.fsave()">שמירה</button></div>`;
+    const st = draft.step || 1;
+    const head = `<div class="feel-head"><div class="sheet-title">איך הרגשתי</div><div class="feel-dots" aria-label="שלב ${st} מתוך 3">${[1, 2, 3].map(n => `<i class="${n === st ? 'on' : n < st ? 'done' : ''}"></i>`).join('')}</div></div>`;
+    const list = (k, opts) => `<div class="opt-list" role="radiogroup">${Object.entries(opts).map(([v, l]) => { const on = String(draft[k]) === v; return `<button role="radio" aria-checked="${on}" class="opt ${on ? 'on' : ''}" onclick="MilaLife.fset('${k}',${v})"><span>${esc(l)}</span>${on ? icon('check', 18) : ''}</button>`; }).join('')}</div>`;
+    const foot = `<div class="feel-foot"><button class="btn text sm" onclick="${st === 1 ? 'App.closeSheet()' : 'MilaLife.fstep(-1)'}">${st === 1 ? 'לא עכשיו' : 'חזרה'}</button><button class="btn primary" onclick="${st < 3 ? 'MilaLife.fstep(1)' : 'MilaLife.fsave()'}">${st < 3 ? (draft[st === 1 ? 'hunger' : 'fullness'] ? 'הבא' : 'דילוג') : 'שמירה'}</button></div>`;
+    if (st === 1) return `${head}<div class="feel-sub">לא חובה. לאכול בלי רעב זה לגיטימי.</div><div class="feel-q">לפני הארוחה, כמה רעבה היית?</div>${list('hunger', L.hunger || {})}${foot}`;
+    if (st === 2) return `${head}<div class="feel-q">ואחרי, איך הרגשת?</div>${list('fullness', L.fullness || {})}${foot}`;
+    return `${head}<div class="feel-q">מה הוביל לארוחה?</div><div class="feel-hint">אפשר לבחור כמה, או כלום</div>
+      <div class="chips feel-chips">${Object.entries(L.why || {}).map(([k, l]) => `<button class="chip select ${draft.why.includes(k) ? 'on' : ''}" onclick="MilaLife.fwhy('${k}')">${esc(l)}</button>`).join('')}</div>
+      <div class="feel-q feel-gap">היה טעים ומספק?</div>
+      <div class="chips feel-chips">${Object.entries(L.satisfied || {}).map(([v, l]) => `<button class="chip select ${String(draft.satisfied) === v ? 'on' : ''}" onclick="MilaLife.fset('satisfied',${v})">${esc(l)}</button>`).join('')}</div>
+      ${foot}${draft.hunger || draft.fullness || draft.why.length || draft.satisfied ? `<div class="feel-clear"><button class="btn text xs" onclick="MilaLife.fclear()">למחוק את מה שסימנתי</button></div>` : ''}`;
   }
   const labelsNow = () => { const t = T(); return (t && t.life && t.life.labels) || {}; };
-  function fset(k, v) { draft[k] = draft[k] === v ? null : v; U().sheet(feelHtml(labelsNow())); }
+  function fset(k, v) {
+    draft[k] = draft[k] === v ? null : v; U().sheet(feelHtml(labelsNow()));
+    // בחירה בסולם מעבירה לשאלה הבאה — פחות לחיצות
+    if ((k === 'hunger' || k === 'fullness') && draft[k] != null) setTimeout(() => { if (draft && draft.step === (k === 'hunger' ? 1 : 2)) fstep(1); }, 280);
+  }
+  function fstep(d) { draft.step = Math.min(3, Math.max(1, (draft.step || 1) + d)); U().sheet(feelHtml(labelsNow())); }
   function fwhy(k) { const i = draft.why.indexOf(k); if (i >= 0) draft.why.splice(i, 1); else draft.why.push(k); U().sheet(feelHtml(labelsNow())); }
-  function fclear() { draft = { id: draft.id, hunger: null, fullness: null, why: [], satisfied: null }; fsave(); }
+  function fclear() { draft = { id: draft.id, hunger: null, fullness: null, why: [], satisfied: null, step: 3 }; fsave(); }
   async function fsave() {
     try { await call('mealFeel', { id: draft.id, hunger: draft.hunger, fullness: draft.fullness, context: draft.why.length || draft.satisfied ? { why: draft.why, satisfied: draft.satisfied } : null }); U().closeSheet(true); refresh(); if (typeof MilaCoach !== 'undefined') MilaCoach.load({ quiet: true }); U().render(); } catch (e) { U().fail(e); }
   }
@@ -332,5 +342,5 @@ const MilaLife = (() => {
   function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; }
   register();
   return { sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
-    filter, editSheet, editSave, del, feel, fset, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
+    filter, editSheet, editSave, del, feel, fset, fstep, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();
