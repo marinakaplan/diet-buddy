@@ -7,7 +7,7 @@
    - בטיחות לפני ואחרי כל תשובה. כל פעולה = הצעה שהמשתמשת מאשרת. */
 import '../../public/js/library.js';
 import { err, uid, nowISO, localDate, addDays } from '../util.js';
-import { can, features, planOf, AI_DAILY_PER_USER } from '../flags.js';
+import { can, features, planOf, AI_DAILY_PER_USER, stagingOpen } from '../flags.js';
 import { complete, budget } from '../ai/gateway.js';
 import { chatSchema, proposalOf } from '../ai/schemas.js';
 import { screenOutput, logSafety, safetyReply, SAFE_FALLBACK, SOS, SOS_FOLLOW, SOS_VERSION, HELP, assess, replyFor, STOP_ACTIONS, V2_REPLIES, PRECAUTION, activePrecautions } from './safety.js';
@@ -944,7 +944,7 @@ export async function adminCoach(env) {
     first(env, `select value from app_config where key = 'ai.routes'`).catch(() => null),
     all(env, `select p.user_id, u.display_name, p.metrics_cleared_by, p.metrics_cleared_at from coach_profiles p join users u on u.id = p.user_id where p.metrics_cleared_at is not null`).catch(() => []),
   ]);
-  return { flags, usage, safety, counts, beta, users: users.map(u => ({ id: u.id, name: u.display_name, lastSeen: u.last_seen_at })), promptVersion: PROMPT_VERSION, quality, kbReviews: kbr, knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, title: k.title, updated: k.updated, source: k.source })), routes: routes ? safeJson(routes.value) : null, metricsCleared: cleared };
+  return { stagingOpen: stagingOpen(env),  flags, usage, safety, counts, beta, users: users.map(u => ({ id: u.id, name: u.display_name, lastSeen: u.last_seen_at })), promptVersion: PROMPT_VERSION, quality, kbReviews: kbr, knowledge: KNOWLEDGE.map(k => ({ id: k.id, version: k.version, title: k.title, updated: k.updated, source: k.source })), routes: routes ? safeJson(routes.value) : null, metricsCleared: cleared };
 }
 
 /* ---------- מרכז הבקרה של המייסדת (שלב 3): הכול מצטבר ומוסתר כברירת מחדל ---------- */

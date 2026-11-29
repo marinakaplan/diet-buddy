@@ -29,6 +29,9 @@ export const LOCKED = new Set(['nutrition_photo', 'nutrition_plan', 'nutrition_e
 const NOT_BUILT = new Set(['cycle_context']);
 const MODES = new Set(['off', 'admins', 'beta', 'all']);
 const isProd = (env) => env.APP_ENV === 'production';
+/* סביבת הבדיקות פתוחה לחברות שהמייסדת מזמינה (החלטת המייסדת, 29.11.2026): כל היכולות, גם הנעולות, לכל מי שנכנסת.
+   רק כש-STAGING_OPEN_ALL="true" ב-[vars] של סביבת הבדיקות. בייצור אין לזה שום השפעה: שם הנעולות תמיד כבויות. */
+export const stagingOpen = (env) => !isProd(env) && env.STAGING_OPEN_ALL === 'true';
 
 const CORE = ['coach', 'coach_ai', 'journey_weight', 'proactive', 'voice', 'life_log', 'lessons'];
 const NUTR = ['nutrition_log', 'nutrition_photo', 'nutrition_plan', 'nutrition_estimates', 'body_metrics', 'weight_goals', 'hunger_fullness', 'cycle_context'];
@@ -56,7 +59,7 @@ export async function planOf(env, user) {
   let row = null;
   try { row = await env.DB.prepare(`select plan, expires_at from entitlements where user_id = ?`).bind(user.id).first(); } catch (e) { row = null; }
   // מנהלת המערכת (המייסדת) בלי מסלול מוגדר: חוויה מלאה, כדי לראות את מה שהמשתמשות רואות (כולל מכסת שיחה עם מודל)
-  const plan = row && (!row.expires_at || row.expires_at > nowISO()) ? row.plan : (user.is_admin ? 'together' : 'free');
+  const plan = row && (!row.expires_at || row.expires_at > nowISO()) ? row.plan : (user.is_admin || stagingOpen(env) ? 'together' : 'free');
   user.__plan = plan; user.__planExpires = row && row.expires_at;
   return plan;
 }
@@ -65,7 +68,10 @@ export async function can(env, user, key) {
   if (!user) return false;
   const flags = await loadFlags(env); const mode = flags[key] || 'off';
   if (mode === 'off') return false;
-  if (LOCKED.has(key)) return !isProd(env) && !NOT_BUILT.has(key) && mode === 'admins' && !!user.is_admin;   // נעול: רק בדיקה פנימית בסביבת הבדיקות
+  if (LOCKED.has(key)) {
+    if (isProd(env) || NOT_BUILT.has(key)) return false;                       // ייצור: תמיד כבוי. לא נבנה: תמיד כבוי
+    if (!stagingOpen(env)) return mode === 'admins' && !!user.is_admin;       // נעול: רק בדיקה פנימית בסביבת הבדיקות
+  }
   if (user.is_admin) return true;
   if (mode === 'admins') return false;
   const plan = await planOf(env, user);
@@ -83,7 +89,7 @@ export async function aiKilled(env) { return (await loadFlags(env)).ai_kill !== 
 export async function setFlag(env, admin, b) {
   const key = String(b.key || ''); const mode = String(b.mode || '');
   if (!(key in FLAGS) || !MODES.has(mode)) throw err('VALIDATION', 'דגל או מצב לא מוכרים');
-  if (LOCKED.has(key) && mode !== 'off' && (isProd(env) || mode !== 'admins' || NOT_BUILT.has(key))) throw err('LOCKED', 'היכולת הזו נעולה עד בדיקה מקצועית. בסביבת הבדיקות אפשר רק "רק אני", לבדיקה פנימית.', 409);
+  if (LOCKED.has(key) && mode !== 'off' && (isProd(env) || NOT_BUILT.has(key) || (mode !== 'admins' && !stagingOpen(env)))) throw err('LOCKED', 'היכולת הזו נעולה עד בדיקה מקצועית. בסביבת הבדיקות אפשר רק "רק אני", לבדיקה פנימית.', 409);
   await env.DB.prepare(`insert into feature_flags(key, mode, updated_at, updated_by) values (?,?,?,?) on conflict(key) do update set mode = excluded.mode, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(key, mode, nowISO(), admin.id).run();
   env.__flags = null;
   return { ok: true };
