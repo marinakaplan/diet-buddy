@@ -478,7 +478,7 @@ const MilaLife = (() => {
       <label class="btn primary mt" style="display:flex;justify-content:center">צילומי מסך של הקבלה<input type="file" accept="image/*" multiple hidden onchange="MilaLife.receiptFiles(this)"></label>
       <button class="btn text sm mt" onclick="MilaLife.receiptText()">להדביק טקסט או לכתוב מה יש</button>
       <div class="tiny muted mt">נשמרים רק שמות של מוצרי מזון ותאריך הקנייה. לא התמונה, לא מחירים ולא פרטי תשלום.</div></div>`;
-    const row = (i) => `<button class="list-row clickable" onclick="MilaLife.panItem('${i.id}')"><div class="body"><div class="t">${esc(i.name)}</div><div class="m">${i.staple ? 'תמיד יש בבית' : i.state === 'maybe_out' ? 'אולי כבר נגמר' : esc(ago(i.lastBought))}</div></div>${icon('chev', 16)}</button>`;
+    const row = (i) => `<button class="pan-row" onclick="MilaLife.panItem('${i.id}')"><span>${esc(i.name)}</span><span class="tiny muted">${i.staple ? 'תמיד יש' : i.state === 'maybe_out' ? 'אולי נגמר' : esc(ago(i.lastBought).replace('נקנה ', ''))}</span></button>`;
     const pr = pan.prefs || {};
     return `${top}${add}
       ${pan.groups.length ? pan.groups.map(g => `<div class="section-title">${esc(g.title)}</div><div class="card tight">${g.items.map(row).join('')}</div>`).join('') : `<div class="tiny muted mt">עוד אין כאן כלום. אחרי קבלה אחת אדע מה יש, ואחרי כמה שבועות אכיר מה את קונה בקביעות.</div>`}

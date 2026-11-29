@@ -1314,6 +1314,8 @@ button.list-row.card { width: 100%; text-align: start; }
 .shop-row .checkbox-row { flex: 1; margin: 8px 0; font-size: .92rem; }
 .shop-head { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; font-size: .95rem; }
 .shop-where { padding: 4px 0 10px; border-bottom: 1px solid var(--line); width: 100%; }
+.pan-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: right; cursor: pointer; }
+.pan-row:last-child { border-bottom: 0; }
 .rc-list { max-height: 52vh; overflow-y: auto; margin-top: 6px; }
 .rc-list .checkbox-row { margin: 0; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
 .pl-idea { padding: 8px 0; border-bottom: 1px dashed var(--line, #E3DBE0); }
