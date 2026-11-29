@@ -18,6 +18,7 @@ import * as lab from './coach/lab.js';
 import * as connected from './coach/connected.js';
 import * as companion from './coach/companion.js';
 import * as breakdown from './coach/breakdown.js';
+import * as weekplan from './coach/weekplan.js';
 import { redact } from './ai/providers.js';
 import { eligibilityAll, CAPABILITIES, REASON } from './coach/capabilities.js';
 import { complete } from './ai/gateway.js';
@@ -41,6 +42,7 @@ const COACH = {
   weightIn: coach.weightIn, weightUpdate: coach.weightUpdate,
   lifeLog: connected.lifeLog, lifeEdit: connected.lifeEdit, timeline: connected.lifeTimeline, victories: connected.victoryList, victoryAdd: connected.victoryAdd, victoryShare: connected.victoryShare,
   mealFeel: connected.mealFeel, homePrefs: connected.homePrefsSet, weightPrefs: connected.weightPrefs, weightEntry: connected.weightEntry, weightTrend: connected.weightTrend,
+  week: (env, user, b) => (b && b.build ? weekplan.build(env, user, b) : weekplan.view(env, user)), weekAct: weekplan.act,
   mealBreakdown: breakdown.mealBreakdown, mealItems: breakdown.mealItems, caloriesPref: breakdown.caloriesPref,
   food: (env, user, b) => companion.view(env, user, { refresh: !!(b && b.refresh) }), foodAct: companion.act,
   insights: connected.insightsView, monthly: connected.monthly, lessonSeen: connected.lessonSeen,

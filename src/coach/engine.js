@@ -560,9 +560,10 @@ export async function contextFor(env, user, p) {
   const journey = await first(env, `select journey_key, focus from journeys where user_id = ? and status = 'active' order by started_at desc limit 1`, user.id).catch(() => null);
   const lifeOn = await can(env, user, 'life_log');
   const food = await import('./companion.js').then(m => m.forChat(env, user)).catch(() => null);
+  const week = await import('./weekplan.js').then(m => m.forChat(env, user)).catch(() => null);
   const [ins, lifeToday] = lifeOn ? await Promise.all([crossInsights(env, user).catch(() => ({ items: [] })), L.todaySummary(env, user).catch(() => null)]) : [{ items: [] }, null];
   return { journey: journey ? { key: journey.journey_key, focus: journey.focus } : null, today, prof, contract, facts: F, rec, recent, pending: pending.map(r => tools.view(r).label), avoid: [...avoidS].map(x => (MilaLibrary.get(x) || {}).title || x.replace(/^t:/, '')), plans: plansUp, reviews: openReviews, active, nextQ, model, agenda: ag, decisions: decs, yesterday: yesterday.map(y => y.content.slice(0, 160)),
-    food, insights: ins.items.slice(0, 4).map(i => ({ kind: i.kind, kindLabel: INSIGHT_KIND[i.kind], text: i.text, n: i.evidence.n, uncertainty: i.uncertainty })), lifeToday };
+    food, week, insights: ins.items.slice(0, 4).map(i => ({ kind: i.kind, kindLabel: INSIGHT_KIND[i.kind], text: i.text, n: i.evidence.n, uncertainty: i.uncertainty })), lifeToday };
 }
 /* ההנחיות למודל: מודולריות (prompt.js). תאימות לאחור: systemPrompt מחזיר טקסט. */
 export function systemPrompt(user, p, ctx, toolList, extra = {}) {
@@ -861,7 +862,7 @@ export async function weightUpdate(env, user, b) {
   return { ok: true, adjusted: pl.adjusted, text: W.planText(pl, weighDay, weighTime), weight: await weightState(env, user) };
 }
 
-export const COACH_TABLES = ['strategy_decisions', 'open_threads', 'proactive_decisions', 'coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'weight_goals', 'life_events', 'insight_seen', 'food_profile', 'food_suggestions', 'consents', 'coach_profiles'];
+export const COACH_TABLES = ['strategy_decisions', 'open_threads', 'proactive_decisions', 'coach_messages', 'coach_memory', 'coach_actions', 'coach_checkins', 'meal_logs', 'saved_meals', 'meal_plans', 'body_metrics', 'weekly_reviews', 'journeys', 'coach_proactive_log', 'ai_user_usage', 'coach_strategy', 'coach_strategy_log', 'personal_contracts', 'coach_plans', 'commitment_reviews', 'coach_avoid', 'weight_goals', 'life_events', 'insight_seen', 'food_profile', 'food_suggestions', 'plan_meals', 'week_plans', 'consents', 'coach_profiles'];
 export const coachDeleteStmts = (env, userId) => [
   ...COACH_TABLES.map(t => S(env, `delete from ${t} where user_id = ?`, userId)),
   S(env, `update safety_events set user_id = null where user_id = ?`, userId),   // הספירה האנונימית נשארת לניטור

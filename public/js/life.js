@@ -35,8 +35,13 @@ const MilaLife = (() => {
     const metric = (k) => `<button class="chip select ${st[k] ? 'on' : ''}" onclick="${act[k]}">${icon(TYPE[k][1], 14)} ${TYPE[k][0]}${st[k] ? ` · ${esc(st[k])}` : ''}</button>`;
     const meals = L.canMeal && m.includes('meal') ? `<div class="chips">${Object.entries(MEAL_HE).map(([k, l]) => `<button class="chip select ${done.has(k) ? 'on' : ''}" onclick="MilaCoach.homeMeal('${k}')">${done.has(k) ? icon('check', 13) + ' ' : ''}${l}</button>`).join('')}</div>` : '';
     const others = m.filter(k => k !== 'meal' && act[k]);
+    const wk = L.week; const hr = new Date().getHours();
+    const fbChips = (m) => `<div class="chips soft-pick mt">${[['loved', 'אהבנו'], ['ok', 'בסדר'], ['no', 'לא שוב']].map(([v, l]) => `<button class="chip select ${m.feedback === v ? 'on' : ''}" onclick="MilaLife.weekAct('feedback','${m.id}','${v}')">${l}</button>`).join('')}</div>`;
+    const tonight = wk && wk.tonight ? (wk.tonight.status === 'eaten' ? (wk.tonight.feedback ? '' : `<div class="wk-row"><div class="small">איך היה ${wk.tonight.flex ? 'הערב' : `"${esc(wk.tonight.title)}"`}?</div>${fbChips(wk.tonight)}</div>`)
+      : wk.tonight.status === 'planned' ? `<div class="list-row clickable wk-row" onclick="MilaLife.tonight()"><span class="tile sm peach">${icon('coffee', 16)}</span><div class="body"><div class="t">הערב: ${esc(wk.tonight.flex ? 'ערב גמיש' : wk.tonight.title)}</div>${wk.prepTomorrow && hr >= 16 ? `<div class="m">למחר: ${esc(wk.prepTomorrow.prep)}</div>` : ''}</div>${icon('chev', 16)}</div>` : '') : '';
+    const planRow = wk && !wk.has ? `<div class="list-row clickable wk-row" onclick="App.ui.go('lifeWeek')"><span class="tile sm peach">${icon('calendar', 16)}</span><div class="body"><div class="t">לתכנן ארוחות ערב לשבוע</div></div>${icon('chev', 16)}</div>` : '';
     return `<div class="section-title">מה היה היום <small><span onclick="MilaLife.prefsSheet()" style="cursor:pointer">התאמה</span> · <span onclick="App.ui.go('lifeTimeline')" style="cursor:pointer">ציר הזמן</span></small></div>
-      <div class="card home-log">${meals}${others.length ? `<div class="chips${meals ? ' mt' : ''}">${others.map(metric).join('')}</div>` : ''}</div>`;
+      <div class="card home-log">${tonight}${planRow}${meals}${others.length ? `<div class="chips${meals ? ' mt' : ''}">${others.map(metric).join('')}</div>` : ''}</div>`;
   }
   function homeProgress() {
     const t = T(); const L = t && t.life; if (!L || !L.prefs.show.progress) return '';
@@ -388,12 +393,62 @@ const MilaLife = (() => {
   async function foodWrong(btn) { const t = btn.dataset.t; try { await call('foodAct', { action: 'not_right', text: t }); food.profile.patterns = food.profile.patterns.filter(x => x.text !== t); U().toast('תודה שתיקנת. לא אחזור על זה.'); U().render(); } catch (e) { U().fail(e); } }
   function foodRefresh() { food = null; loadFood(true); U().render(); }
 
+  /* ---------- התוכנית של השבוע (חלק מהליווי) ---------- */
+  let wkv = null, wkBusy = false;
+  function wkLoad() { if (wkBusy) return; wkBusy = true; call('week').then(r => { wkv = r; }).catch(e => { wkv = { error: e.userMessage || 'לא הצלחנו לטעון' }; }).finally(() => { wkBusy = false; U().render({ keepSheet: true }); }); }
+  function screenWeek() {
+    const top = U().topbar({ title: 'התוכנית של השבוע', subtitle: 'ארוחות ערב, לפי מה שאני מכירה עלייך' });
+    if (!wkv) { wkLoad(); return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`; }
+    if (wkv.error) return `${top}${U().emptyState({ title: esc(wkv.error) })}`;
+    if (wkv.building) return `${top}<div class="empty" style="padding-top:20vh"><div class="co-wait" style="justify-content:center"><span class="co-typing"><i></i><i></i><i></i></span><span class="co-wait-t">בונה את השבוע שלך, לפי מה שאני יודעת עלייך…</span></div></div>`;
+    if (!wkv.available) return `${top}${U().emptyState({ mood: 'wink', title: 'עוד לא פתוח אצלך' })}`;
+    const p = wkv.plan;
+    const ask = `<div class="card"><div class="bold">משהו מיוחד השבוע?</div><div class="small muted">למשל: יום הולדת ביום שלישי, אין זמן בימי חמישי, הילדים לא אוכלים דגים. לא חובה.</div>
+      <textarea id="wk-note" class="input mt" rows="2" maxlength="300"></textarea><button class="btn primary mt" onclick="MilaLife.weekBuild()">${p ? 'לבנות שבוע חדש' : 'לבנות לי שבוע'}</button></div>`;
+    if (!p) return `${top}${ask}<div class="tiny muted mt">אני בונה מהארוחות שרשמת, ממה שסיפרת על הבית ועל הזמן שלך, וממה שאהבתם בשבועות קודמים. תמיד יש ערב גמיש. זו לא המלצה רפואית.</div>`;
+    const day = (m) => { const label = m.isToday ? 'היום' : m.past ? m.dow : `יום ${m.dow}`;
+      const fb = m.status === 'eaten' ? `<div class="chips soft-pick mt">${[['loved', 'אהבנו'], ['ok', 'בסדר'], ['no', 'לא שוב']].map(([v, l]) => `<button class="chip select ${m.feedback === v ? 'on' : ''}" onclick="MilaLife.weekAct('feedback','${m.id}','${v}')">${l}</button>`).join('')}</div>` : '';
+      const acts = m.status === 'planned' && !m.past ? `<div class="meal-acts">${m.isToday ? `<button class="btn text xs" onclick="MilaLife.weekAct('eaten','${m.id}')">אכלנו</button>` : ''}${m.flex ? '' : `<button class="btn text xs" onclick="MilaLife.weekSwap('${m.id}')">להחליף</button>`}</div>` : '';
+      return `<div class="meal-row ${m.past && m.status === 'planned' ? 'muted' : ''}"><div class="m">${label}${m.status === 'eaten' ? ' · אכלנו' : m.status === 'skipped' ? ' · דילגנו' : ''}</div><div class="t">${esc(m.flex ? 'ערב גמיש' : m.title)}</div>${m.note ? `<div class="m">${esc(m.note)}</div>` : ''}${m.prep ? `<div class="m">${icon('clock', 12)} יום קודם: ${esc(m.prep)}</div>` : ''}${fb}${acts}</div>`; };
+    return `${top}
+      <div class="card tight">${p.days.map(day).join('')}</div>
+      ${p.batch.length ? `<div class="section-title">לבשל פעם אחת לכמה ימים</div><div class="card">${p.batch.map(b => `<div class="small">• ${esc(b)}</div>`).join('')}</div>` : ''}
+      ${p.shopping.length ? `<div class="section-title">רשימת קניות</div><div class="card">${p.shopping.map(a => `<div class="pl-aisle"><div class="bold small">${esc(a.aisle)}</div>${a.items.map(i => `<label class="pl-item"><input type="checkbox"> ${esc(i)}</label>`).join('')}</div>`).join('')}${p.allergies ? '<div class="tiny muted mt">כדאי לבדוק רכיבים על האריזה.</div>' : ''}</div>` : ''}
+      <div class="section-title">שבוע חדש</div>${ask}
+      <div class="tiny muted mt">מה שתסמני ("אכלנו", "אהבנו", "לא שוב", "להחליף") נכנס לליווי: המלווה לאוכל לומדת מזה, והשבוע הבא יתאים יותר.</div>`;
+  }
+  async function weekBuild() {
+    const note = (document.getElementById('wk-note') || {}).value || '';
+    wkv = { ...(wkv || {}), building: true }; U().render();
+    try { const r = await call('week', { build: true, note }); if (r && r.ok === false) { U().toast(r.hint); wkv = null; wkLoad(); return; } wkv = r.plan; refresh(); U().render(); } catch (e) { wkv = null; U().fail(e); wkLoad(); }
+  }
+  async function weekAct(action, id, feedback) {
+    try { const r = await call('weekAct', { action, id, feedback }); if (r && r.line) U().toast(r.line, 'lime'); U().closeSheet(true); wkv = null; refresh(); U().render(); } catch (e) { U().fail(e); }
+  }
+  function weekSwap(id) {
+    U().sheet(`<div class="sheet-title">משהו אחר</div><div class="sheet-sub">למה זה לא מתאים? לא חובה, אבל זה עוזר לי לכוון.</div>
+      <input id="wk-why" class="input" maxlength="200" placeholder="למשל: אין לי זמן ביום הזה">
+      <button class="btn primary mt" onclick="MilaLife.weekSwapGo('${id}')">להציע משהו אחר</button>`);
+  }
+  async function weekSwapGo(id) {
+    const why = (document.getElementById('wk-why') || {}).value || ''; U().closeSheet(true); U().toast('מחפשת משהו אחר…');
+    try { const r = await call('weekAct', { action: 'swap', id, why }); if (r && r.ok === false) U().toast(r.hint); else { U().toast(r.line, 'lime'); wkv = r.plan || null; refresh(); } U().render(); } catch (e) { U().fail(e); }
+  }
+  function tonight() {
+    const t = T(); const w = t && t.life && t.life.week; if (!w || !w.tonight) return;
+    const m = w.tonight;
+    U().sheet(`<div class="sheet-title">הערב: ${esc(m.flex ? 'ערב גמיש' : m.title)}</div>${m.note ? `<div class="sheet-sub">${esc(m.note)}</div>` : ''}
+      <button class="btn primary mt" onclick="MilaLife.weekAct('eaten','${m.id}')">אכלנו</button>
+      <div class="btn-row mt">${m.flex ? '' : `<button class="btn soft" onclick="App.closeSheet(); MilaLife.weekSwap('${m.id}')">משהו אחר</button>`}<button class="btn text" onclick="MilaLife.weekAct('skip','${m.id}')">לא הערב</button></div>
+      <button class="btn text sm mt" onclick="App.closeSheet(); App.ui.go('lifeWeek')">לכל השבוע</button>`);
+  }
+
   /* ---------- שורות במסך "המסע" ---------- */
   function journeyRows(st) {
     if (!F('life_log')) return '';
     const r = (go, ic, tile, t, m) => `<button class="list-row clickable card" onclick="App.ui.go('${go}')"><span class="tile sm ${tile}">${icon(ic, 18)}</span><div class="body"><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ''}</div>${icon('chev', 18)}</button>`;
     const w = st && st.weight; const t = T(); const lesson = t && t.life && t.life.lesson;
-    return (lesson ? lessonCard(lesson) : '') + (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
+    return (lesson ? lessonCard(lesson) : '') + (F('nutrition_plan') ? r('lifeWeek', 'calendar', 'peach', 'התוכנית של השבוע', 'ארוחות ערב לפי מה שאני מכירה עלייך') : '') + (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
       + r('lifeWins', 'star', 'lime', 'הניצחונות שלי', 'דברים טובים שלא קשורים למשקל')
       + r('lifeInsights', 'sparkle', 'mint', 'קשרים בנתונים שלי', 'שינה, אנרגיה, הרגלים ואוכל, יחד')
       + r('lifeTimeline', 'clock', 'lav', 'ציר הזמן שלי', 'כל מה שרשמת, עם תיקון ומחיקה')
@@ -401,9 +456,9 @@ const MilaLife = (() => {
       + (w && w.hidden === 'user' ? `<button class="list-row clickable card" onclick="MilaLife.hide(false)"><span class="tile sm">${icon('eyeOff', 18)}</span><div class="body"><div class="t">המידע על משקל מוסתר</div><div class="m">להציג שוב</div></div>${icon('chev', 18)}</button>` : '');
   }
 
-  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; }
+  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; S.lifeWeek = screenWeek; }
   register();
   const foodReset = () => { food = null; };
-  return { foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+  return { weekBuild, weekAct, weekSwap, weekSwapGo, tonight, foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
     filter, editSheet, editSave, del, feel, fset, fstep, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();

@@ -177,5 +177,6 @@ export async function homeLife(env, user) {
     first(env, `select count(*) as n from life_events where user_id = ? and kind = 'victory' and local_date >= ?`, user.id, addDays(localDate(user.timezone), -6)).then(r => r.n).catch(() => 0),
     prefs.show.lesson ? lessonFor(env, user).catch(() => null) : null,
   ]);
-  return { prefs, summary, winsWeek, lesson, canMeal, hunger: await can(env, user, 'hunger_fullness'), labels: { energy: L.ENERGY_LABELS, mood: L.MOOD_LABELS, moves: L.MOVES, hunger: L.HUNGER_LABELS, fullness: L.FULLNESS_LABELS, why: L.MEAL_WHY, satisfied: L.SATISFIED, victory: L.VICTORY_CATS, metrics: L.KINDS } };
+  const week = await import('./weekplan.js').then(m => m.view(env, user)).catch(() => null);
+  return { week: week && week.available ? { tonight: week.tonight, prepTomorrow: week.prepTomorrow, has: !!week.plan } : null, prefs, summary, winsWeek, lesson, canMeal, hunger: await can(env, user, 'hunger_fullness'), labels: { energy: L.ENERGY_LABELS, mood: L.MOOD_LABELS, moves: L.MOVES, hunger: L.HUNGER_LABELS, fullness: L.FULLNESS_LABELS, why: L.MEAL_WHY, satisfied: L.SATISFIED, victory: L.VICTORY_CATS, metrics: L.KINDS } };
 }

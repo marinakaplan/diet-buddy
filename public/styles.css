@@ -1402,3 +1402,6 @@ body:has(#cookie-note) #a11y-btn { bottom: calc(96px + env(safe-area-inset-botto
 .meal-row .t { font-weight: 600; }
 .meal-row .m { font-size: .8rem; color: var(--ink-2); margin-top: 2px; }
 .meal-acts { display: flex; align-items: center; gap: 4px; margin-top: 6px; margin-inline-start: -8px; }
+
+.wk-row { margin: -4px -4px 10px; }
+.meal-row.muted { opacity: .55; }

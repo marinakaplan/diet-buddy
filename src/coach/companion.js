@@ -100,6 +100,7 @@ export async function build(env, user, { force = false } = {}) {
   const buildsToday = cur && cur.builds_day === today ? cur.builds_n : 0;
   if (buildsToday >= 3) return { ok: true, cached: true, limited: true };
   const [prof, contract, sugg, cons] = await Promise.all([profileView(env, user.id), contractOf(env, user.id), all(env, `select text, status, note, created_at from food_suggestions where user_id = ? order by created_at desc limit 12`, user.id), consents(env, user.id)]);
+  const planFb = await all(env, `select title, feedback from plan_meals where user_id = ? and feedback is not null order by updated_at desc limit 12`, user.id).catch(() => []);
   const known = prof.domains.filter(d => ['food', 'allergies', 'cooking', 'family', 'routine', 'work', 'challenge'].includes(d.key)).flatMap(d => d.items.map(i => `${d.label}: ${i.text}`)).slice(0, 14);
   const al = parseAllergies(prof.domains.filter(d => d.key === 'allergies').flatMap(d => d.items.map(i => i.text)));
   const prev = safeJson(cur && cur.data); const rejected = Array.isArray(prev.rejected) ? prev.rejected : [];
@@ -122,6 +123,7 @@ export async function build(env, user, { force = false } = {}) {
     blocked.length ? `הצעות שלא התאימו או לא עזרו (אל תציעי שוב, גם לא בניסוח אחר):\n${blocked.map(b => '- ' + b).join('\n')}` : '',
     sugg.filter(s => s.status === 'helped').length ? `הצעות שהיא אמרה שעזרו (אפשר לבנות עליהן):\n${sugg.filter(s => s.status === 'helped').map(s => '- ' + s.text).join('\n')}` : '',
     active ? `יש הצעה פעילה שהיא ${active.status === 'trying' ? 'מנסה עכשיו' : 'עוד לא ענתה עליה'}: "${active.text}". אל תציעי משהו אחר עכשיו; החזירי suggestion: null.` : '',
+    planFb.length ? `משוב על ארוחות מהתוכנית השבועית: ${planFb.map(f => `${f.title} (${f.feedback === 'loved' ? 'אהבו' : f.feedback === 'ok' ? 'בסדר' : 'לא אהבו'})`).join(' · ')}` : '',
     rejected.length ? `דברים שכתבת בעבר והיא אמרה שהם לא נכונים (אל תחזרי עליהם):\n${rejected.map(r => '- ' + r).join('\n')}` : '',
     'החזירי JSON בלבד לפי המבנה: {"summary":"2–3 משפטים","usual":[{"slot":"breakfast|lunch|dinner|snack","text":"...","meals":["m1"]}],"patterns":[{"text":"...","kind":"observed|hypothesis","meals":["m1","m2","m3"]}],"strengths":[{"text":"...","meals":["m1","m2"]}],"question":"...?" או null,"suggestion":{"text":"...","why":"...","slot":"breakfast|lunch|dinner|snack|any","kind":"add|timing|prep","meals":["m1","m2"]} או null}',
   ].filter(Boolean).join('\n');
