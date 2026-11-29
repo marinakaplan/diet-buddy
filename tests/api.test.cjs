@@ -292,7 +292,7 @@ const invariants = async (c) => {
     const png = await fetch(BASE + '/icons/icon-192.png'); assert.strictEqual(png.status, 200); assert.strictEqual(png.headers.get('content-type'), 'image/png');
     const bytes = new Uint8Array(await png.arrayBuffer()); assert.deepStrictEqual([...bytes.slice(1, 4)], [80, 78, 71], 'קובץ PNG אמיתי');
     const man = await (await fetch(BASE + '/manifest.json')).json(); assert.ok(man.icons.some(i => i.purpose === 'maskable'), 'אייקון maskable');
-    const html = await (await fetch(BASE + '/')).text(); assert.ok(html.includes(`content="${BASE}/icons/og.png"`), 'og:image עם כתובת מלאה');
+    const html = await (await fetch(BASE + '/')).text(); assert.ok(html.includes(`content="${BASE}/icons/og.png?v=2"`), 'og:image עם כתובת מלאה');
     const k = await A.req('/api/push/key'); assert.strictEqual(k.status, 200); assert.ok(/^[A-Za-z0-9_-]{86,88}$/.test(k.data.key), 'מפתח VAPID ציבורי');
     const ecdh = require('crypto').createECDH('prime256v1'); ecdh.generateKeys();
     const keys = { p256dh: ecdh.getPublicKey().toString('base64url'), auth: require('crypto').randomBytes(16).toString('base64url') };

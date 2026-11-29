@@ -413,7 +413,7 @@ const MilaLife = (() => {
     return `${top}
       <div class="card tight">${p.days.map(day).join('')}</div>
       ${p.batch.length ? `<div class="section-title">לבשל פעם אחת לכמה ימים</div><div class="card">${p.batch.map(b => `<div class="small">• ${esc(b)}</div>`).join('')}</div>` : ''}
-      ${p.shopping.length ? `<div class="section-title">רשימת קניות</div><div class="card">${p.shopping.map(a => `<div class="pl-aisle"><div class="bold small">${esc(a.aisle)}</div>${a.items.map(i => `<label class="pl-item"><input type="checkbox"> ${esc(i)}</label>`).join('')}</div>`).join('')}${p.allergies ? '<div class="tiny muted mt">כדאי לבדוק רכיבים על האריזה.</div>' : ''}</div>` : ''}
+      ${shopCard(p)}
       <div class="section-title">שבוע חדש</div>${ask}
       <div class="tiny muted mt">מה שתסמני ("אכלנו", "אהבנו", "לא שוב", "להחליף") נכנס לליווי: המלווה לאוכל לומדת מזה, והשבוע הבא יתאים יותר.</div>`;
   }
@@ -434,6 +434,112 @@ const MilaLife = (() => {
     const why = (document.getElementById('wk-why') || {}).value || ''; U().closeSheet(true); U().toast('מחפשת משהו אחר…');
     try { const r = await call('weekAct', { action: 'swap', id, why }); if (r && r.ok === false) U().toast(r.hint); else { U().toast(r.line, 'lime'); wkv = r.plan || null; refresh(); } U().render(); } catch (e) { U().fail(e); }
   }
+  /* ---------- רשימת הקניות: זוכרת מה סימנת, ולא מציעה מה שיש בבית ---------- */
+  function shopCard(p) {
+    const sh = p.shopping; if (!sh || (!sh.total && !sh.home.length)) return '';
+    const pr = sh.prefs || {}; const where = [pr.store ? `קונה ב${pr.store}` : null, pr.produce === 'online' ? 'ירקות ופירות באונליין' : null].filter(Boolean).join(' · ');
+    const item = (i) => `<div class="shop-row"><div class="checkbox-row ${i.bought ? 'on' : ''}" onclick="MilaLife.shop(${esc(JSON.stringify(JSON.stringify({ name: i.name, cat: i.cat })))}, '${i.bought ? 'unbought' : 'bought'}')"><span class="box">${i.bought ? icon('check', 12) : ''}</span><div class="body"><div class="${i.bought ? 'muted' : ''}">${esc(i.name)}</div>${i.why ? `<div class="tiny muted">${esc(i.why)}</div>` : ''}</div></div>${i.bought ? '' : `<button class="btn text xs" onclick="MilaLife.shop(${esc(JSON.stringify(JSON.stringify({ name: i.name, cat: i.cat })))}, '${i.why === 'בדרך כלל קונה' ? 'hide' : 'have'}')">${i.why === 'בדרך כלל קונה' ? 'לא הפעם' : 'יש בבית'}</button>`}</div>`;
+    return `<div class="section-title">רשימת קניות <small onclick="App.ui.go('lifePantry')">מה יש בבית</small></div>
+      <div class="card">
+        <button class="list-row clickable shop-where" onclick="MilaLife.shopWhere()"><div class="body"><div class="small">${where ? esc(where) : 'איפה את קונה?'}</div></div><span class="tiny muted">${where ? 'לשנות' : 'לבחור'}</span></button>
+        ${sh.groups.map(g => `${g.head ? `<div class="shop-head">${esc(g.head)}</div>` : ''}<div class="pl-aisle"><div class="bold small">${esc(g.title)}</div>${g.items.map(item).join('')}</div>`).join('')}
+        ${sh.total && !sh.left ? '<div class="small mt">הכול נקנה.</div>' : ''}
+        ${sh.home.length ? `<div class="tiny muted mt" onclick="App.ui.go('lifePantry')">כבר יש בבית, אז לא ברשימה: ${esc(sh.home.join(', '))}</div>` : ''}
+        ${p.allergies ? '<div class="tiny muted mt">כדאי לבדוק רכיבים על האריזה.</div>' : ''}
+        <button class="btn soft sm mt" onclick="App.ui.go('lifePantry')">להוסיף קבלה</button>
+      </div>`;
+  }
+  async function shop(json, state) {
+    const it = JSON.parse(json);
+    try { const r = await call('shopMark', { ...it, state }); if (wkv && wkv.plan && r.shopping) wkv.plan.shopping = r.shopping; pan = null; if (state === 'have') U().toast('שמרתי שיש בבית', 'lime'); U().render({ keepSheet: true }); } catch (e) { U().fail(e); }
+  }
+  function shopWhere() {
+    const pr = (wkv && wkv.plan && wkv.plan.shopping && wkv.plan.shopping.prefs) || (pan && pan.prefs) || {};
+    const stores = (pan && pan.stores) || ['אושר עד', 'שופרסל', 'רמי לוי', 'ויקטורי', 'יוחננוף', 'יינות ביתן', 'טיב טעם', 'חצי חינם', 'קרפור'];
+    U().sheet(`<div class="sheet-title">איפה את קונה?</div><div class="sheet-sub">כך הרשימה מסודרת לפי איך שאת קונה בפועל.</div>
+      <div class="bold small mt">הסופר</div><div class="chips mt">${stores.map(x => `<button class="chip select ${pr.store === x ? 'on' : ''}" onclick="MilaLife.shopPrefs({ store: '${x}' })">${x}</button>`).join('')}</div>
+      <div class="bold small mt">ירקות ופירות</div><div class="chips mt">${[['online', 'בהזמנה אונליין'], ['store', 'בסופר']].map(([v, l]) => `<button class="chip select ${pr.produce === v ? 'on' : ''}" onclick="MilaLife.shopPrefs({ produce: '${v}' })">${l}</button>`).join('')}</div>
+      <button class="btn primary mt" onclick="App.closeSheet()">סיום</button>`);
+  }
+  async function shopPrefs(b) {
+    try { const r = await call('pantryPrefs', b); if (wkv && wkv.plan && wkv.plan.shopping) wkv.plan.shopping.prefs = r.prefs; if (pan) pan.prefs = r.prefs; shopWhere(); if (wkv && wkv.plan) wkLoad(); } catch (e) { U().fail(e); }
+  }
+
+  /* ---------- מה יש בבית ---------- */
+  let pan = null, panBusy = false, rc = null;
+  function panLoad() { if (panBusy) return; panBusy = true; call('pantry').then(r => { pan = r; }).catch(e => { pan = { error: e.userMessage || 'לא הצלחנו לטעון' }; }).finally(() => { panBusy = false; U().render({ keepSheet: true }); }); }
+  const ago = (d) => { if (!d) return ''; const n = Math.round((Date.now() - Date.parse(d + 'T12:00:00')) / 864e5); return n <= 0 ? 'נקנה היום' : n === 1 ? 'נקנה אתמול' : `נקנה לפני ${n} ימים`; };
+  function screenPantry() {
+    const top = U().topbar({ title: 'מה יש בבית', subtitle: 'לפי הקבלות והסימונים שלך' });
+    if (!pan) { panLoad(); return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`; }
+    if (pan.error) return `${top}${U().emptyState({ title: esc(pan.error) })}`;
+    const add = `<div class="card"><div class="bold">להוסיף מקבלה</div>
+      <div class="small muted">פתחי את הקישור לחשבונית מה-SMS וצלמי מסך. אם הקבלה ארוכה, אפשר כמה צילומים. גם אישור של הזמנת ירקות אונליין מתאים.</div>
+      <label class="btn primary mt" style="display:flex;justify-content:center">צילומי מסך של הקבלה<input type="file" accept="image/*" multiple hidden onchange="MilaLife.receiptFiles(this)"></label>
+      <button class="btn text sm mt" onclick="MilaLife.receiptText()">להדביק טקסט או לכתוב מה יש</button>
+      <div class="tiny muted mt">נשמרים רק שמות של מוצרי מזון ותאריך הקנייה. לא התמונה, לא מחירים ולא פרטי תשלום.</div></div>`;
+    const row = (i) => `<button class="list-row clickable" onclick="MilaLife.panItem('${i.id}')"><div class="body"><div class="t">${esc(i.name)}</div><div class="m">${i.staple ? 'תמיד יש בבית' : i.state === 'maybe_out' ? 'אולי כבר נגמר' : esc(ago(i.lastBought))}</div></div>${icon('chev', 16)}</button>`;
+    const pr = pan.prefs || {};
+    return `${top}${add}
+      ${pan.groups.length ? pan.groups.map(g => `<div class="section-title">${esc(g.title)}</div><div class="card tight">${g.items.map(row).join('')}</div>`).join('') : `<div class="tiny muted mt">עוד אין כאן כלום. אחרי קבלה אחת אדע מה יש, ואחרי כמה שבועות אכיר מה את קונה בקביעות.</div>`}
+      ${pan.out.length ? `<div class="section-title">נגמר</div><div class="card tight">${pan.out.map(i => `<button class="list-row clickable" onclick="MilaLife.panAct('${i.id}','have')"><div class="body"><div class="t">${esc(i.name)}</div><div class="m">ייכנס לרשימת הקניות</div></div><span class="tiny muted">יש שוב</span></button>`).join('')}</div>` : ''}
+      <div class="section-title">איפה את קונה</div><button class="list-row clickable card" onclick="MilaLife.shopWhere()"><div class="body"><div class="t">${pr.store ? esc(pr.store) : 'לבחור סופר'}</div><div class="m">ירקות ופירות: ${pr.produce === 'online' ? 'בהזמנה אונליין' : 'בסופר'}</div></div>${icon('chev', 16)}</button>
+      <div class="tiny muted mt">"יש בבית" זו הערכה לפי תאריך הקנייה. מה שקונים כמעט כל שבוע ונגמר יופיע ברשימת הקניות לבד.</div>`;
+  }
+  function panItem(id) {
+    const i = pan && pan.groups.flatMap(g => g.items).find(x => x.id === id); if (!i) return;
+    U().sheet(`<div class="sheet-title">${esc(i.name)}</div><div class="sheet-sub">${i.staple ? 'תמיד יש בבית' : esc(ago(i.lastBought))}</div>
+      <button class="btn primary mt" onclick="MilaLife.panAct('${id}','out')">נגמר</button>
+      <div class="btn-row mt"><button class="btn soft" onclick="MilaLife.panAct('${id}','${i.staple ? 'unstaple' : 'staple'}')">${i.staple ? 'לא תמיד יש' : 'תמיד יש בבית'}</button><button class="btn text" onclick="MilaLife.panAct('${id}','remove')">להסיר</button></div>`);
+  }
+  async function panAct(id, action) { try { await call('pantryAct', { id, action }); U().closeSheet(true); pan = null; wkv = null; U().render(); } catch (e) { U().fail(e); } }
+  // צילום מסך ארוך נחתך לכמה חלקים, כדי שהטקסט יישאר קריא
+  function tiles(img) {
+    const out = []; const w = img.width, h = img.height; const step = Math.round(w * 1.8), over = Math.round(w * 0.15);
+    for (let y = 0; y < h && out.length < 6; y += step - over) {
+      const hh = Math.min(step, h - y); const k = Math.min(1, 1568 / Math.max(w, hh));
+      const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(hh * k);
+      c.getContext('2d').drawImage(img, 0, y, w, hh, 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+      if (y + hh >= h) break;
+    }
+    return out;
+  }
+  const loadImg = (f) => new Promise((res, rej) => { const u = URL.createObjectURL(f); const im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = rej; im.src = u; });
+  async function receiptFiles(inp) {
+    const files = [...(inp.files || [])].slice(0, 4); inp.value = ''; if (!files.length) return;
+    const parts = []; for (const f of files) { try { parts.push(...tiles(await loadImg(f))); } catch { } }
+    if (!parts.length) { U().toast('לא הצלחתי לפתוח את התמונה'); return; }
+    await receiptRun(parts.map(b64 => ({ mime: 'image/jpeg', b64 })).slice(0, 8));
+  }
+  function receiptText() {
+    U().sheet(`<div class="sheet-title">להדביק או לכתוב</div><div class="sheet-sub">אפשר להדביק את הטקסט של הקבלה, או לכתוב מה יש בבית ("יש אורז, טחינה, ביצים").</div>
+      <textarea id="rc-text" class="input" rows="6" maxlength="6000"></textarea><button class="btn primary mt" onclick="MilaLife.receiptTextGo()">להמשיך</button>`);
+  }
+  function receiptTextGo() { const t = ((document.getElementById('rc-text') || {}).value || '').trim(); if (!t) return; U().closeSheet(true); receiptRun([{ text: t }]); }
+  async function receiptRun(parts) {
+    const all = new Map(); let date = null, kind = 'receipt', hint = null;
+    for (let n = 0; n < parts.length; n++) {
+      U().sheet(`<div class="sheet-title">קוראת את הקבלה…</div><div class="co-wait"><span class="co-typing"><i></i><i></i><i></i></span><span class="co-wait-t">${parts.length > 1 ? `חלק ${n + 1} מתוך ${parts.length}` : 'רגע'}</span></div>`);
+      try { const r = await call('pantryParse', parts[n]);
+        if (r.needConsent) { U().closeSheet(true); U().toast(r.hint); return; }
+        if (!r.ok) { hint = r.hint; continue; }
+        date = date || r.date; kind = r.kind; for (const it of r.items) { const k = it.name.replace(/\s+/g, ' '); if (!all.has(k)) all.set(k, { ...it, on: true }); }
+      } catch (e) { U().closeSheet(true); U().fail(e); return; }
+    }
+    if (!all.size) { U().closeSheet(true); U().toast(hint || 'לא מצאתי מוצרים'); return; }
+    rc = { items: [...all.values()], date, kind }; receiptConfirm();
+  }
+  function receiptConfirm() {
+    const n = rc.items.filter(i => i.on).length;
+    U().sheet(`<div class="sheet-title">${rc.kind === 'list' ? 'זה מה שיש בבית?' : 'זה מה שקנית?'}</div><div class="sheet-sub">אפשר להוריד סימון ממה שלא נכון.${rc.date && rc.kind !== 'list' ? ` תאריך: ${esc(rc.date.split('-').reverse().join('.'))}` : ''}</div>
+      <div class="rc-list">${rc.items.map((i, x) => `<div class="checkbox-row ${i.on ? 'on' : ''}" onclick="MilaLife.rcToggle(${x})"><span class="box">${i.on ? icon('check', 12) : ''}</span><div>${esc(i.name)}</div></div>`).join('')}</div>
+      <button class="btn primary mt" ${n ? '' : 'disabled'} onclick="MilaLife.rcSave()">לשמור ${n} מוצרים</button>`);
+  }
+  function rcToggle(x) { rc.items[x].on = !rc.items[x].on; receiptConfirm(); }
+  async function rcSave() {
+    try { const r = await call('pantrySave', { items: rc.items.filter(i => i.on).map(({ name, cat, staple }) => ({ name, cat, staple })), date: rc.date, kind: rc.kind }); rc = null; U().closeSheet(true); U().toast(r.line, 'lime'); pan = null; wkv = null; U().render(); } catch (e) { U().fail(e); }
+  }
+
   function tonight() {
     const t = T(); const w = t && t.life && t.life.week; if (!w || !w.tonight) return;
     const m = w.tonight;
@@ -456,9 +562,9 @@ const MilaLife = (() => {
       + (w && w.hidden === 'user' ? `<button class="list-row clickable card" onclick="MilaLife.hide(false)"><span class="tile sm">${icon('eyeOff', 18)}</span><div class="body"><div class="t">המידע על משקל מוסתר</div><div class="m">להציג שוב</div></div>${icon('chev', 18)}</button>` : '');
   }
 
-  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; S.lifeWeek = screenWeek; }
+  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; S.lifeWeek = screenWeek; S.lifePantry = screenPantry; }
   register();
   const foodReset = () => { food = null; };
-  return { weekBuild, weekAct, weekSwap, weekSwapGo, tonight, foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+  return { weekBuild, weekAct, weekSwap, weekSwapGo, tonight, shop, shopWhere, shopPrefs, panItem, panAct, receiptFiles, receiptText, receiptTextGo, rcToggle, rcSave, foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
     filter, editSheet, editSave, del, feel, fset, fstep, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();

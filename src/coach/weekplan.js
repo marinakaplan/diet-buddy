@@ -15,6 +15,7 @@ import { eligibility } from './capabilities.js';
 import { profileView, consents, hasConsent } from './profile.js';
 import { parseAllergies, allergenHits } from './allergens.js';
 import { FORBIDDEN } from './companion.js';
+import * as pantry from './pantry.js';
 
 const S = (env, sql, ...b) => env.DB.prepare(sql).bind(...b);
 const first = (env, sql, ...b) => S(env, sql, ...b).first();
@@ -27,7 +28,7 @@ export const weekSchema = { type: 'object', additionalProperties: false, require
   days: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['date', 'title', 'note', 'prep', 'flex'], properties: {
     date: { type: 'string' }, title: { type: 'string' }, note: { anyOf: [{ type: 'string' }, { type: 'null' }] }, prep: { anyOf: [{ type: 'string' }, { type: 'null' }] }, flex: { type: 'boolean' } } } },
   batch: { type: 'array', items: { type: 'string' } },
-  shopping: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['aisle', 'items'], properties: { aisle: { type: 'string' }, items: { type: 'array', items: { type: 'string' } } } } } } };
+  shopping: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'cat'], properties: { name: { type: 'string' }, cat: { type: 'string', enum: Object.keys(pantry.CATS) } } } } } };
 export const swapSchema = { type: 'object', additionalProperties: false, required: ['title', 'note', 'prep'], properties: { title: { type: 'string' }, note: { anyOf: [{ type: 'string' }, { type: 'null' }] }, prep: { anyOf: [{ type: 'string' }, { type: 'null' }] } } };
 
 async function eligible(env, user) {
@@ -53,7 +54,8 @@ async function context(env, user, start) {
   const al = parseAllergies(prof.domains.filter(d => d.key === 'allergies').flatMap(d => d.items.map(i => i.text)));
   const fp = safeJson(food && food.data);
   const swapped = (await all(env, `select data from week_plans where user_id = ? order by created_at desc limit 4`, user.id).catch(() => [])).flatMap(p => safeJson(p.data).swapped || []);
-  return { known, al, fp, meals, fb: [...fb, ...swapped.map(t => ({ title: t, feedback: 'no' }))], events };
+  const pan = await pantry.forPlan(env, user).catch(() => ({ have: [], regulars: [], staplesOut: [] }));
+  return { known, al, fp, meals, fb: [...fb, ...swapped.map(t => ({ title: t, feedback: 'no' }))], events, pan };
 }
 
 export async function build(env, user, b = {}) {
@@ -69,7 +71,7 @@ export async function build(env, user, b = {}) {
     'התוכנית צריכה להרגיש שהיא מכירה אותה: להשתמש באוכל שהיא כבר אוהבת ומבשלת, להתאים לבית שלה ולזמן שיש לה. לא תפריט של מסעדה.',
     'כללים: ארוחה אחת לכל ערב, שם קצר (עד 6 מילים). note: משפט קצר למה זה מתאים לה או טיפ קטן, או null. prep: מה להכין יום קודם (למשל "להוציא עוף מהמקפיא", "להשרות עדשים"), או null.',
     'לפחות ערב אחד flex=true ("ערב גמיש": שאריות, בחוץ, מה שבא). ביום שיש בו אירוע או ארוחה בחוץ — flex=true.',
-    'batch: עד 3 דברים לבשל פעם אחת לכמה ימים. shopping: רשימת קניות לפי מחלקות בסופר, רק למה שבתוכנית, בלי כמויות בגרמים ובלי מותגים.',
+    `batch: עד 3 דברים לבשל פעם אחת לכמה ימים. shopping: רשימת קניות רק למה שבתוכנית וחסר בבית, כל פריט בשם כללי (בלי כמויות ובלי מותגים) עם cat: ${Object.entries(pantry.CATS).map(([k, v]) => `${k}=${v[0]}`).join(', ')}.`,
     'בלי קלוריות, בלי דיאטה ולייט, בלי "מותר/אסור", בלי צום או דילוג. עם ילדים: אותה ארוחה לכולם עם התאמה קטנה. כשרות: לא בשר עם חלב.',
     c.al.keys.length ? `אלרגיות (אסור לגמרי, כולל נגזרות): ${c.al.keys.join(', ')}.` : '',
     c.fp.summary ? `מה המלווה למדה על האוכל שלה: ${c.fp.summary}` : '',
@@ -78,6 +80,7 @@ export async function build(env, user, b = {}) {
     c.meals.length ? `ארוחות שרשמה לאחרונה: ${c.meals.map(m => m.description).slice(0, 20).join(' · ')}` : '',
     loved.length ? `אהבו בתוכניות קודמות (אפשר לחזור על חלק): ${loved.join(' · ')}` : '',
     disliked.length ? `לא אהבו (לא להציע): ${disliked.join(' · ')}` : '',
+    c.pan.have.length ? `מה יש לה בבית עכשיו (לפי הקבלות והרשימה שלה). לבנות סביב זה, קודם מה שמתקלקל מהר, ולא לכלול ברשימת הקניות: ${c.pan.have.filter(i => i.fresh).map(i => i.name).join(', ') || '—'}. בסיסיים שיש: ${c.pan.have.filter(i => !i.fresh).map(i => i.name).slice(0, 25).join(', ') || '—'}.` : '',
     c.events.length ? `אירועים השבוע: ${c.events.map(e => `${e.local_date} ${e.title}`).join(' · ')}` : '',
     `התאריכים (חובה, בסדר הזה): ${dates.map(d => `${d} (${DOW[dowOf(d)]})`).join(', ')}.`,
     'החזירי JSON בלבד.',
@@ -95,7 +98,9 @@ export async function build(env, user, b = {}) {
   if (!days.some(d => d.flex)) days[6] = { ...days[6], title: FLEX, note: 'שאריות, בחוץ, או מה שבא', prep: null, flex: true };
   for (const e of c.events.filter(e => ['restaurant', 'event', 'family_meal'].includes(e.kind))) { const i = dates.indexOf(e.local_date); if (i >= 0) days[i] = { date: e.local_date, title: FLEX, note: e.title, prep: null, flex: true }; }
   const batch = (Array.isArray(r.json.batch) ? r.json.batch : []).map(x => clean(x, 120, c.al.keys)).filter(Boolean).slice(0, 3);
-  const shopping = (Array.isArray(r.json.shopping) ? r.json.shopping : []).map(a => ({ aisle: String(a && a.aisle || '').trim().slice(0, 40), items: (Array.isArray(a && a.items) ? a.items : []).map(i => clean(i, 50, c.al.keys)).filter(Boolean).slice(0, 15) })).filter(a => a.aisle && a.items.length).slice(0, 10);
+  const seen = new Set();
+  const shopping = (Array.isArray(r.json.shopping) ? r.json.shopping : []).map(x => ({ name: clean(pantry.cleanName(x && x.name), 40, c.al.keys), cat: Object.keys(pantry.CATS).includes(x && x.cat) ? x.cat : 'other' }))
+    .filter(x => x.name && !seen.has(pantry.gkey(x.name)) && seen.add(pantry.gkey(x.name))).slice(0, 60);
   if (dropped) await logSafety(env, user.id, 'week_dish_dropped', 'info', 'output', 'flex');
   await S(env, `update week_plans set status = 'archived' where user_id = ? and status = 'active'`, user.id).run();
   await S(env, `delete from plan_meals where user_id = ? and status = 'planned' and local_date >= ?`, user.id, start).run();
@@ -116,9 +121,46 @@ export async function view(env, user) {
   const meals = await all(env, `select id, local_date, title, note, prep, flex, status, feedback from plan_meals where plan_id = ? order by local_date`, p.id);
   const d = safeJson(p.data);
   const tonight = meals.find(m => m.local_date === today) || null; const tomorrow = meals.find(m => m.local_date === addDays(today, 1)) || null;
-  return { ok: true, available: true, plan: { id: p.id, start: p.start_date, end: addDays(p.start_date, 6), batch: d.batch || [], shopping: d.shopping || [], allergies: !!d.allergies,
+  return { ok: true, available: true, plan: { id: p.id, start: p.start_date, end: addDays(p.start_date, 6), batch: d.batch || [], shopping: await shopList(env, user, d), allergies: !!d.allergies,
     days: meals.map(m => ({ ...m, flex: !!m.flex, dow: DOW[dowOf(m.local_date)], isToday: m.local_date === today, past: m.local_date < today })) },
     tonight: tonight && { ...tonight, flex: !!tonight.flex }, prepTomorrow: tomorrow && tomorrow.prep && tomorrow.status === 'planned' ? { title: tomorrow.title, prep: tomorrow.prep } : null };
+}
+
+/* רשימת הקניות: מה שבתוכנית, פחות מה שיש בבית, ועוד מה שהיא קונה בקביעות ונגמר.
+   ירקות ופירות בקבוצה נפרדת כשהיא מזמינה אותם אונליין. */
+const AISLE_CAT = [[/ירק|פיר/, 'produce'], [/חלב|גבינ|ביצ|מקרר/, 'dairy'], [/בשר|עוף|דג/, 'protein'], [/לחם|מאפ/, 'bread'], [/קפוא/, 'frozen'], [/שתי/, 'drinks'], [/חטיף|מתוק/, 'snacks'], [/מזוו|יבש|שימור|תבלי/, 'dry']];
+function planItems(d) {
+  const sh = Array.isArray(d.shopping) ? d.shopping : [];
+  // תוכניות ישנות: מחלקות עם רשימות. חדשות: פריט עם קטגוריה
+  return sh.flatMap(x => x && typeof x.name === 'string' ? [{ name: x.name, cat: x.cat || 'other' }] : (x && Array.isArray(x.items) ? x.items.map(n => ({ name: String(n), cat: (AISLE_CAT.find(([re]) => re.test(x.aisle || '')) || [0, 'other'])[1] })) : []));
+}
+async function shopList(env, user, d) {
+  const [pan, prefs] = await Promise.all([pantry.forPlan(env, user).catch(() => ({ have: [], regulars: [], staplesOut: [] })), pantry.prefsOf(env, user).catch(() => ({ produce: 'store', store: null }))]);
+  const marks = d.marks || {}; const haveKeys = new Set(pan.have.map(i => i.key));
+  const need = [], home = [], seen = new Set();
+  const add = (it, extra = {}) => { const key = pantry.gkey(it.name); if (!key || seen.has(key)) return; seen.add(key); if (marks[key] === 'hide') return;
+    if (!marks[key] && haveKeys.has(key)) { home.push(it.name); return; }
+    need.push({ name: it.name, cat: pantry.CATS[it.cat] ? it.cat : 'other', key, bought: marks[key] === 'bought', ...extra }); };
+  planItems(d).forEach(it => add(it));
+  pan.staplesOut.forEach(it => add(it, { why: 'נגמר' }));
+  pan.regulars.forEach(it => add(it, { why: 'בדרך כלל קונה' }));
+  const byCat = (list) => Object.keys(pantry.CATS).map(k => ({ cat: k, title: pantry.CATS[k][0], items: list.filter(i => i.cat === k) })).filter(g => g.items.length);
+  const online = prefs.produce === 'online';
+  const groups = online ? [{ title: 'להזמנה אונליין', items: need.filter(i => i.cat === 'produce') }, ...byCat(need.filter(i => i.cat !== 'produce')).map((g, i) => ({ ...g, head: i === 0 ? (prefs.store ? `ב${prefs.store}` : 'בסופר') : null }))].filter(g => g.items.length) : byCat(need);
+  return { groups, home, prefs, left: need.filter(i => !i.bought).length, total: need.length };
+}
+export async function shopMark(env, user, b = {}) {
+  const el = await eligible(env, user); if (!el.ok) throw err('NOT_AVAILABLE', 'היכולת הזו לא זמינה כרגע', 403);
+  const p = await first(env, `select id, data from week_plans where user_id = ? and status = 'active' order by created_at desc limit 1`, user.id); if (!p) throw err('NOT_FOUND', 'אין תוכנית פעילה', 404);
+  const name = pantry.cleanName(b.name); const key = name && pantry.gkey(name); if (!key) throw err('VALIDATION', 'פריט לא תקין');
+  const state = ['bought', 'unbought', 'have', 'hide'].includes(b.state) ? b.state : null; if (!state) throw err('VALIDATION', 'סימון לא מוכר');
+  const d = safeJson(p.data); const marks = { ...(d.marks || {}) };
+  // "לא קניתי" אחרי סימון: חוזר לרשימה גם אם המזווה כבר חושב שיש
+  if (state === 'have') delete marks[key]; else marks[key] = state === 'unbought' ? 'need' : state;
+  if (Object.keys(marks).length > 120) throw err('VALIDATION', 'יותר מדי סימונים');
+  await S(env, `update week_plans set data = json_set(data, '$.marks', json(?)) where id = ?`, JSON.stringify(marks), p.id).run();
+  if (state === 'bought' || state === 'have') await pantry.markItem(env, user, { name, cat: pantry.CATS[b.cat] ? b.cat : 'other' }, state);
+  return { ok: true, shopping: await shopList(env, user, { ...d, marks }) };
 }
 
 /* מה קרה בפועל — כך הליווי לומד */

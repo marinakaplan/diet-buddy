@@ -1309,6 +1309,13 @@ button.list-row.card { width: 100%; text-align: start; }
 
 .pl-aisle { margin-top: 10px; } .pl-item { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: .92rem; }
 .pl-item input { width: 18px; height: 18px; accent-color: #1C1A1F; }
+.shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); }
+.shop-row:last-child { border-bottom: 0; }
+.shop-row .checkbox-row { flex: 1; margin: 8px 0; font-size: .92rem; }
+.shop-head { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; font-size: .95rem; }
+.shop-where { padding: 4px 0 10px; border-bottom: 1px solid var(--line); width: 100%; }
+.rc-list { max-height: 52vh; overflow-y: auto; margin-top: 6px; }
+.rc-list .checkbox-row { margin: 0; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
 .pl-idea { padding: 8px 0; border-bottom: 1px dashed var(--line, #E3DBE0); }
 
 /* ---------- מידע מחובר: רישום מהיר, ציר זמן, ניצחונות, מגמת משקל ---------- */
