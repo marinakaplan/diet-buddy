@@ -1314,6 +1314,20 @@ button.list-row.card { width: 100%; text-align: start; }
 .shop-row .checkbox-row { flex: 1; margin: 8px 0; font-size: .92rem; }
 .shop-head { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; font-size: .95rem; }
 .shop-where { padding: 4px 0 10px; border-bottom: 1px solid var(--line); width: 100%; }
+.wk-tabs { margin: 2px 0 6px; }
+.wk-hero .wk-title { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+.wk-prep { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 10px 12px; background: var(--pick-soft); font-size: .88rem; color: var(--ink-2); }
+.wk-day { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 13px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: right; cursor: pointer; }
+.wk-day:last-child { border-bottom: 0; }
+.wk-day .d { font-size: .82rem; color: var(--ink-3); }
+.wk-day .t { font-size: .95rem; font-weight: 500; }
+.wk-day .s { font-size: .78rem; color: var(--ink-3); display: inline-flex; }
+.wk-day.past .t { color: var(--ink-3); font-weight: 400; }
+.wk-batch { padding: 6px 0; border-bottom: 1px solid var(--line); } .wk-batch:last-child { border-bottom: 0; }
+.wk-sum { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.bar { height: 5px; background: var(--line-2); } .bar i { display: block; height: 100%; background: var(--lime); transition: width .3s; }
+.shop-cat { margin-top: 14px; font-size: .8rem; font-weight: 600; color: var(--ink-3); } .shop-cat:first-child { margin-top: 4px; }
+.strike { text-decoration: line-through; }
 .pan-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: right; cursor: pointer; }
 .pan-row:last-child { border-bottom: 0; }
 .rc-list { max-height: 52vh; overflow-y: auto; margin-top: 6px; }

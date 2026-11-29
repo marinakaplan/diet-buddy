@@ -396,29 +396,63 @@ const MilaLife = (() => {
   /* ---------- התוכנית של השבוע (חלק מהליווי) ---------- */
   let wkv = null, wkBusy = false;
   function wkLoad() { if (wkBusy) return; wkBusy = true; call('week').then(r => { wkv = r; }).catch(e => { wkv = { error: e.userMessage || 'לא הצלחנו לטעון' }; }).finally(() => { wkBusy = false; U().render({ keepSheet: true }); }); }
+  /* מסך אחד, שלוש לשוניות: ארוחות · קניות · בבית */
+  let wkTab = 'meals';
+  const dshort = (d) => d ? d.slice(8, 10).replace(/^0/, '') + '.' + d.slice(5, 7).replace(/^0/, '') : '';
   function screenWeek() {
-    const top = U().topbar({ title: 'התוכנית של השבוע', subtitle: 'ארוחות ערב, לפי מה שאני מכירה עלייך' });
+    const p = wkv && wkv.plan;
+    const top = U().topbar({ title: 'התוכנית של השבוע', subtitle: p ? `${dshort(p.start)} עד ${dshort(p.end)} · לפי מה שאני מכירה עלייך` : 'ארוחות ערב, קניות ומה יש בבית' });
     if (!wkv) { wkLoad(); return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`; }
     if (wkv.error) return `${top}${U().emptyState({ title: esc(wkv.error) })}`;
     if (wkv.building) return `${top}<div class="empty" style="padding-top:20vh"><div class="co-wait" style="justify-content:center"><span class="co-typing"><i></i><i></i><i></i></span><span class="co-wait-t">בונה את השבוע שלך, לפי מה שאני יודעת עלייך…</span></div></div>`;
     if (!wkv.available) return `${top}${U().emptyState({ mood: 'wink', title: 'עוד לא פתוח אצלך' })}`;
-    const p = wkv.plan;
-    const ask = `<div class="card"><div class="bold">משהו מיוחד השבוע?</div><div class="small muted">למשל: יום הולדת ביום שלישי, אין זמן בימי חמישי, הילדים לא אוכלים דגים. לא חובה.</div>
-      <textarea id="wk-note" class="input mt" rows="2" maxlength="300"></textarea><button class="btn primary mt" onclick="MilaLife.weekBuild()">${p ? 'לבנות שבוע חדש' : 'לבנות לי שבוע'}</button></div>`;
-    if (!p) return `${top}${ask}<div class="tiny muted mt">אני בונה מהארוחות שרשמת, ממה שסיפרת על הבית ועל הזמן שלך, וממה שאהבתם בשבועות קודמים. תמיד יש ערב גמיש. זו לא המלצה רפואית.</div>`;
-    const day = (m) => { const label = m.isToday ? 'היום' : m.past ? m.dow : `יום ${m.dow}`;
-      const fb = m.status === 'eaten' ? `<div class="chips soft-pick mt">${[['loved', 'אהבנו'], ['ok', 'בסדר'], ['no', 'לא שוב']].map(([v, l]) => `<button class="chip select ${m.feedback === v ? 'on' : ''}" onclick="MilaLife.weekAct('feedback','${m.id}','${v}')">${l}</button>`).join('')}</div>` : '';
-      const acts = m.status === 'planned' && !m.past ? `<div class="meal-acts">${m.isToday ? `<button class="btn text xs" onclick="MilaLife.weekAct('eaten','${m.id}')">אכלנו</button>` : ''}${m.flex ? '' : `<button class="btn text xs" onclick="MilaLife.weekSwap('${m.id}')">להחליף</button>`}</div>` : '';
-      return `<div class="meal-row ${m.past && m.status === 'planned' ? 'muted' : ''}"><div class="m">${label}${m.status === 'eaten' ? ' · אכלנו' : m.status === 'skipped' ? ' · דילגנו' : ''}</div><div class="t">${esc(m.flex ? 'ערב גמיש' : m.title)}</div>${m.note ? `<div class="m">${esc(m.note)}</div>` : ''}${m.prep ? `<div class="m">${icon('clock', 12)} יום קודם: ${esc(m.prep)}</div>` : ''}${fb}${acts}</div>`; };
-    return `${top}
-      <div class="card tight">${p.days.map(day).join('')}</div>
-      ${p.batch.length ? `<div class="section-title">לבשל פעם אחת לכמה ימים</div><div class="card">${p.batch.map(b => `<div class="small">• ${esc(b)}</div>`).join('')}</div>` : ''}
-      ${shopCard(p)}
-      <div class="section-title">שבוע חדש</div>${ask}
-      <div class="tiny muted mt">מה שתסמני ("אכלנו", "אהבנו", "לא שוב", "להחליף") נכנס לליווי: המלווה לאוכל לומדת מזה, והשבוע הבא יתאים יותר.</div>`;
+    if (wkTab === 'home' && !pan) panLoad();
+    const left = p && p.shopping ? p.shopping.left : 0;
+    const tabs = `<div class="seg wk-tabs">${[['meals', 'ארוחות'], ['shop', `קניות${left ? ` · ${left}` : ''}`], ['home', `בבית${pan && pan.count ? ` · ${pan.count}` : ''}`]].map(([k, l]) => `<button class="${wkTab === k ? 'on' : ''}" onclick="MilaLife.wkTabGo('${k}')">${l}</button>`).join('')}</div>`;
+    const body = wkTab === 'shop' ? shopTab(p) : wkTab === 'home' ? homeTab() : mealsTab(p);
+    return `${top}${tabs}${body}`;
+  }
+  function wkTabGo(k) { wkTab = k; U().render(); window.scrollTo(0, 0); }
+  const mealStatus = (m) => m.status === 'eaten' ? 'אכלנו' : m.status === 'skipped' ? 'דילגנו' : '';
+  function mealsTab(p) {
+    if (!p) return `<div class="card wk-hero"><div class="sheet-title" style="margin:0">בואי נתכנן את ארוחות הערב</div>
+      <div class="small muted mt">אני בונה מהארוחות שרשמת, ממה שסיפרת על הבית ועל הזמן שלך, ממה שיש בבית וממה שאהבתם. תמיד יש ערב גמיש.</div>
+      <div class="bold small mt">משהו מיוחד השבוע? <span class="muted">(לא חובה)</span></div>
+      <textarea id="wk-note" class="input mt" rows="2" maxlength="300" placeholder="למשל: יום הולדת ביום שלישי, אין זמן בחמישי"></textarea>
+      <button class="btn primary mt" onclick="MilaLife.weekBuild()">לבנות לי שבוע</button></div>
+      <div class="tiny muted mt">זו לא המלצה רפואית.</div>`;
+    const today = p.days.find(m => m.isToday);
+    const fb = (m) => `<div class="chips mt">${[['loved', 'אהבנו'], ['ok', 'בסדר'], ['no', 'לא שוב']].map(([v, l]) => `<button class="chip select ${m.feedback === v ? 'on' : ''}" onclick="MilaLife.weekAct('feedback','${m.id}','${v}')">${l}</button>`).join('')}</div>`;
+    const hero = today ? `<div class="section-title">הערב</div><div class="card wk-hero">
+      <div class="wk-title">${esc(today.flex ? 'ערב גמיש' : today.title)}</div>${today.note ? `<div class="small muted mt">${esc(today.note)}</div>` : ''}
+      ${today.status === 'eaten' ? `<div class="small mt">${icon('check', 14)} אכלנו. איך היה?</div>${fb(today)}` : today.status === 'skipped' ? '<div class="small muted mt">דילגנו הערב. זה בסדר.</div>'
+        : `<button class="btn primary mt" onclick="MilaLife.weekAct('eaten','${today.id}')">אכלנו</button><div class="btn-row mt">${today.flex ? '' : `<button class="btn soft" onclick="MilaLife.weekSwap('${today.id}')">להחליף</button>`}<button class="btn text" onclick="MilaLife.weekAct('skip','${today.id}')">לא הערב</button></div>`}</div>` : '';
+    const prep = wkv.prepTomorrow ? `<div class="wk-prep">${icon('clock', 14)}<span>למחר: ${esc(wkv.prepTomorrow.prep)}</span></div>` : '';
+    const rest = p.days.filter(m => !m.isToday);
+    const row = (m) => `<button class="wk-day ${m.past ? 'past' : ''}" onclick="MilaLife.dayOpen('${m.id}')"><span class="d">${esc(m.dow)}</span><span class="t">${esc(m.flex ? 'ערב גמיש' : m.title)}${m.prep && !m.past ? ` <span class="muted">${icon('clock', 12)}</span>` : ''}</span><span class="s">${mealStatus(m) || icon('chev', 14)}</span></button>`;
+    return `${hero}${prep}
+      <div class="section-title">כל השבוע</div><div class="card tight">${rest.map(row).join('')}</div>
+      ${p.batch.length ? `<div class="section-title">לבשל פעם אחת לכמה ימים</div><div class="card">${p.batch.map(b => `<div class="small wk-batch">${esc(b)}</div>`).join('')}</div>` : ''}
+      <button class="list-row clickable card mt" onclick="MilaLife.newWeek()"><span class="tile sm peach">${icon('calendar', 16)}</span><div class="body"><div class="t">לבנות שבוע חדש</div><div class="m">אפשר לספר לי מה מיוחד השבוע</div></div>${icon('chev', 16)}</button>
+      <div class="tiny muted mt">"אכלנו", "אהבנו", "לא שוב" ו"להחליף" נכנסים לליווי, והשבוע הבא יתאים יותר.</div>`;
+  }
+  function dayOpen(id) {
+    const m = wkv && wkv.plan && wkv.plan.days.find(x => x.id === id); if (!m) return;
+    const canAct = m.status === 'planned';
+    U().sheet(`<div class="sheet-title">${m.isToday ? 'היום' : `יום ${esc(m.dow)}`}: ${esc(m.flex ? 'ערב גמיש' : m.title)}</div>${m.note ? `<div class="sheet-sub">${esc(m.note)}</div>` : ''}
+      ${m.prep ? `<div class="wk-prep">${icon('clock', 14)}<span>יום קודם: ${esc(m.prep)}</span></div>` : ''}
+      ${m.status === 'eaten' ? `<div class="bold small mt">איך היה?</div><div class="chips mt">${[['loved', 'אהבנו'], ['ok', 'בסדר'], ['no', 'לא שוב']].map(([v, l]) => `<button class="chip select ${m.feedback === v ? 'on' : ''}" onclick="MilaLife.weekAct('feedback','${m.id}','${v}')">${l}</button>`).join('')}</div>` : ''}
+      ${canAct && (m.isToday || m.past) ? `<button class="btn primary mt" onclick="MilaLife.weekAct('eaten','${m.id}')">אכלנו</button>` : ''}
+      ${canAct && !m.past && !m.flex ? `<button class="btn ${m.isToday ? 'soft' : 'primary'} mt" onclick="App.closeSheet(); MilaLife.weekSwap('${m.id}')">להחליף</button>` : ''}
+      ${canAct ? `<button class="btn text mt" onclick="MilaLife.weekAct('skip','${m.id}')">${m.past ? 'לא אכלנו את זה' : 'לא הפעם'}</button>` : ''}`);
+  }
+  function newWeek() {
+    U().sheet(`<div class="sheet-title">שבוע חדש</div><div class="sheet-sub">משהו מיוחד השבוע? לא חובה. התוכנית הנוכחית תוחלף, ומה שכבר אכלתם נשאר ביומן.</div>
+      <textarea id="wk-note" class="input" rows="3" maxlength="300" placeholder="למשל: יום הולדת ביום שלישי, אין זמן בחמישי"></textarea>
+      <button class="btn primary mt" onclick="MilaLife.weekBuild()">לבנות שבוע חדש</button>`);
   }
   async function weekBuild() {
-    const note = (document.getElementById('wk-note') || {}).value || '';
+    const note = (document.getElementById('wk-note') || {}).value || ''; U().closeSheet(true); wkTab = 'meals';
     wkv = { ...(wkv || {}), building: true }; U().render();
     try { const r = await call('week', { build: true, note }); if (r && r.ok === false) { U().toast(r.hint); wkv = null; wkLoad(); return; } wkv = r.plan; refresh(); U().render(); } catch (e) { wkv = null; U().fail(e); wkLoad(); }
   }
@@ -435,19 +469,26 @@ const MilaLife = (() => {
     try { const r = await call('weekAct', { action: 'swap', id, why }); if (r && r.ok === false) U().toast(r.hint); else { U().toast(r.line, 'lime'); wkv = r.plan || null; refresh(); } U().render(); } catch (e) { U().fail(e); }
   }
   /* ---------- רשימת הקניות: זוכרת מה סימנת, ולא מציעה מה שיש בבית ---------- */
-  function shopCard(p) {
-    const sh = p.shopping; if (!sh || (!sh.total && !sh.home.length)) return '';
+  function shopTab(p) {
+    if (!p) return `${U().emptyState({ mood: 'wink', title: 'הרשימה נבנית מהתוכנית', text: 'אחרי שנבנה את השבוע, אכין רשימה רק עם מה שחסר בבית.' })}<button class="btn primary mt" onclick="MilaLife.wkTabGo('meals')">לתכנן את השבוע</button>`;
+    const sh = p.shopping || { groups: [], home: [], total: 0, left: 0, prefs: {} };
     const pr = sh.prefs || {}; const where = [pr.store ? `קונה ב${pr.store}` : null, pr.produce === 'online' ? 'ירקות ופירות באונליין' : null].filter(Boolean).join(' · ');
-    const item = (i) => `<div class="shop-row"><div class="checkbox-row ${i.bought ? 'on' : ''}" onclick="MilaLife.shop(${esc(JSON.stringify(JSON.stringify({ name: i.name, cat: i.cat })))}, '${i.bought ? 'unbought' : 'bought'}')"><span class="box">${i.bought ? icon('check', 12) : ''}</span><div class="body"><div class="${i.bought ? 'muted' : ''}">${esc(i.name)}</div>${i.why ? `<div class="tiny muted">${esc(i.why)}</div>` : ''}</div></div>${i.bought ? '' : `<button class="btn text xs" onclick="MilaLife.shop(${esc(JSON.stringify(JSON.stringify({ name: i.name, cat: i.cat })))}, '${i.why === 'בדרך כלל קונה' ? 'hide' : 'have'}')">${i.why === 'בדרך כלל קונה' ? 'לא הפעם' : 'יש בבית'}</button>`}</div>`;
-    return `<div class="section-title">רשימת קניות <small onclick="App.ui.go('lifePantry')">מה יש בבית</small></div>
-      <div class="card">
-        <button class="list-row clickable shop-where" onclick="MilaLife.shopWhere()"><div class="body"><div class="small">${where ? esc(where) : 'איפה את קונה?'}</div></div><span class="tiny muted">${where ? 'לשנות' : 'לבחור'}</span></button>
-        ${sh.groups.map(g => `${g.head ? `<div class="shop-head">${esc(g.head)}</div>` : ''}<div class="pl-aisle"><div class="bold small">${esc(g.title)}</div>${g.items.map(item).join('')}</div>`).join('')}
-        ${sh.total && !sh.left ? '<div class="small mt">הכול נקנה.</div>' : ''}
-        ${sh.home.length ? `<div class="tiny muted mt" onclick="App.ui.go('lifePantry')">כבר יש בבית, אז לא ברשימה: ${esc(sh.home.join(', '))}</div>` : ''}
-        ${p.allergies ? '<div class="tiny muted mt">כדאי לבדוק רכיבים על האריזה.</div>' : ''}
-        <button class="btn soft sm mt" onclick="App.ui.go('lifePantry')">להוסיף קבלה</button>
-      </div>`;
+    const J = (i) => esc(JSON.stringify(JSON.stringify({ name: i.name, cat: i.cat })));
+    const item = (i) => `<div class="shop-row"><div class="checkbox-row ${i.bought ? 'on' : ''}" onclick="MilaLife.shop(${J(i)}, '${i.bought ? 'unbought' : 'bought'}')"><span class="box">${i.bought ? icon('check', 12) : ''}</span><div class="body"><div class="${i.bought ? 'muted strike' : ''}">${esc(i.name)}</div>${i.why ? `<div class="tiny muted">${esc(i.why)}</div>` : ''}</div></div>${i.bought ? '' : `<button class="btn text xs" onclick="MilaLife.shop(${J(i)}, '${i.why === 'בדרך כלל קונה' ? 'hide' : 'have'}')">${i.why === 'בדרך כלל קונה' ? 'לא הפעם' : 'יש בבית'}</button>`}</div>`;
+    const pct = sh.total ? Math.round((sh.total - sh.left) / sh.total * 100) : 0;
+    const head = `<div class="card"><div class="wk-sum"><div><div class="bold">${!sh.total ? 'אין מה לקנות' : sh.left ? `נשארו ${sh.left} מתוך ${sh.total}` : 'הכול נקנה'}</div><div class="tiny muted">${where ? esc(where) : 'איפה את קונה? כך אסדר את הרשימה'}</div></div><button class="btn text xs" onclick="MilaLife.shopWhere()">${where ? 'לשנות' : 'לבחור'}</button></div>${sh.total ? `<div class="bar mt"><i style="width:${pct}%"></i></div>` : ''}</div>`;
+    // הקבוצות: "להזמנה אונליין" לבד, ואחריה כל השאר תחת שם הסופר
+    let out = ''; let open = false;
+    for (const g of sh.groups) {
+      if (g.title === 'להזמנה אונליין') { out += `<div class="section-title">להזמנה אונליין</div><div class="card tight">${g.items.map(item).join('')}</div>`; continue; }
+      if (!open) { out += `<div class="section-title">${esc(g.head || (pr.produce === 'online' ? (pr.store ? `ב${pr.store}` : 'בסופר') : 'הרשימה'))}</div><div class="card tight">`; open = true; }
+      out += `<div class="shop-cat">${esc(g.title)}</div>${g.items.map(item).join('')}`;
+    }
+    if (open) out += '</div>';
+    return `${head}${out}
+      ${sh.home.length ? `<button class="list-row clickable card mt" onclick="MilaLife.wkTabGo('home')"><span class="tile sm lime">${icon('check', 16)}</span><div class="body"><div class="t">${sh.home.length === 1 ? 'דבר אחד כבר יש בבית' : `${sh.home.length} דברים כבר יש בבית`}</div><div class="m">${esc(sh.home.slice(0, 6).join(', '))}${sh.home.length > 6 ? '…' : ''}</div></div>${icon('chev', 16)}</button>` : ''}
+      ${p.allergies ? '<div class="tiny muted mt">כדאי לבדוק רכיבים על האריזה.</div>' : ''}
+      <button class="list-row clickable card mt" onclick="MilaLife.wkTabGo('home')"><span class="tile sm peach">${icon('camera', 16)}</span><div class="body"><div class="t">קניתי? להוסיף קבלה</div><div class="m">כך אדע מה יש בבית בשבוע הבא</div></div>${icon('chev', 16)}</button>`;
   }
   async function shop(json, state) {
     const it = JSON.parse(json);
@@ -469,22 +510,21 @@ const MilaLife = (() => {
   let pan = null, panBusy = false, rc = null;
   function panLoad() { if (panBusy) return; panBusy = true; call('pantry').then(r => { pan = r; }).catch(e => { pan = { error: e.userMessage || 'לא הצלחנו לטעון' }; }).finally(() => { panBusy = false; U().render({ keepSheet: true }); }); }
   const ago = (d) => { if (!d) return ''; const n = Math.round((Date.now() - Date.parse(d + 'T12:00:00')) / 864e5); return n <= 0 ? 'נקנה היום' : n === 1 ? 'נקנה אתמול' : `נקנה לפני ${n} ימים`; };
-  function screenPantry() {
-    const top = U().topbar({ title: 'מה יש בבית', subtitle: 'לפי הקבלות והסימונים שלך' });
-    if (!pan) { panLoad(); return `${top}<div class="empty"><div class="muted small">טוען…</div></div>`; }
-    if (pan.error) return `${top}${U().emptyState({ title: esc(pan.error) })}`;
-    const add = `<div class="card"><div class="bold">להוסיף מקבלה</div>
-      <div class="small muted">פתחי את הקישור לחשבונית מה-SMS וצלמי מסך. אם הקבלה ארוכה, אפשר כמה צילומים. גם אישור של הזמנת ירקות אונליין מתאים.</div>
-      <label class="btn primary mt" style="display:flex;justify-content:center">צילומי מסך של הקבלה<input type="file" accept="image/*" multiple hidden onchange="MilaLife.receiptFiles(this)"></label>
-      <button class="btn text sm mt" onclick="MilaLife.receiptText()">להדביק טקסט או לכתוב מה יש</button>
-      <div class="tiny muted mt">נשמרים רק שמות של מוצרי מזון ותאריך הקנייה. לא התמונה, לא מחירים ולא פרטי תשלום.</div></div>`;
-    const row = (i) => `<button class="pan-row" onclick="MilaLife.panItem('${i.id}')"><span>${esc(i.name)}</span><span class="tiny muted">${i.staple ? 'תמיד יש' : i.state === 'maybe_out' ? 'אולי נגמר' : esc(ago(i.lastBought).replace('נקנה ', ''))}</span></button>`;
+  function homeTab() {
+    if (!pan) return `<div class="empty"><div class="muted small">טוען…</div></div>`;
+    if (pan.error) return U().emptyState({ title: esc(pan.error) });
+    const add = `<div class="card"><div class="bold">קבלה חדשה</div>
+      <div class="small muted">פתחי את החשבונית מה-SMS וצלמי מסך, גם כמה צילומים אם היא ארוכה. גם אישור של הזמנת ירקות מתאים.</div>
+      <div class="btn-row mt"><label class="btn primary">${icon('camera', 16)} צילומי מסך<input type="file" accept="image/*" multiple hidden onchange="MilaLife.receiptFiles(this)"></label><button class="btn soft" onclick="MilaLife.receiptText()">טקסט</button></div>
+      <div class="tiny muted mt">${icon('lock', 11)} נשמרים רק שמות של מוצרי מזון ותאריך. לא התמונה, לא מחירים ולא פרטי תשלום.</div></div>`;
+    const row = (i) => `<button class="pan-row" onclick="MilaLife.panItem('${i.id}')"><span>${esc(i.name)}</span><span class="tiny ${i.state === 'maybe_out' ? '' : 'muted'}">${i.staple ? 'תמיד יש' : i.state === 'maybe_out' ? 'אולי נגמר' : esc(ago(i.lastBought).replace('נקנה ', ''))}</span></button>`;
     const pr = pan.prefs || {};
-    return `${top}${add}
-      ${pan.groups.length ? pan.groups.map(g => `<div class="section-title">${esc(g.title)}</div><div class="card tight">${g.items.map(row).join('')}</div>`).join('') : `<div class="tiny muted mt">עוד אין כאן כלום. אחרי קבלה אחת אדע מה יש, ואחרי כמה שבועות אכיר מה את קונה בקביעות.</div>`}
-      ${pan.out.length ? `<div class="section-title">נגמר</div><div class="card tight">${pan.out.map(i => `<button class="list-row clickable" onclick="MilaLife.panAct('${i.id}','have')"><div class="body"><div class="t">${esc(i.name)}</div><div class="m">ייכנס לרשימת הקניות</div></div><span class="tiny muted">יש שוב</span></button>`).join('')}</div>` : ''}
-      <div class="section-title">איפה את קונה</div><button class="list-row clickable card" onclick="MilaLife.shopWhere()"><div class="body"><div class="t">${pr.store ? esc(pr.store) : 'לבחור סופר'}</div><div class="m">ירקות ופירות: ${pr.produce === 'online' ? 'בהזמנה אונליין' : 'בסופר'}</div></div>${icon('chev', 16)}</button>
-      <div class="tiny muted mt">"יש בבית" זו הערכה לפי תאריך הקנייה. מה שקונים כמעט כל שבוע ונגמר יופיע ברשימת הקניות לבד.</div>`;
+    const list = pan.groups.length ? pan.groups.map(g => `<div class="section-title">${esc(g.title)} <small class="muted">${g.items.length}</small></div><div class="card tight">${g.items.map(row).join('')}</div>`).join('')
+      : `<div class="card"><div class="small muted">עוד אין כאן כלום. אחרי קבלה אחת אדע מה יש בבית, ואחרי כמה שבועות אכיר מה את קונה בקביעות.</div></div>`;
+    return `${add}${list}
+      ${pan.out.length ? `<div class="section-title">נגמר <small class="muted">ייכנס לרשימת הקניות</small></div><div class="card tight">${pan.out.map(i => `<button class="pan-row" onclick="MilaLife.panAct('${i.id}','have')"><span>${esc(i.name)}</span><span class="tiny muted">יש שוב</span></button>`).join('')}</div>` : ''}
+      <button class="list-row clickable card mt" onclick="MilaLife.shopWhere()"><span class="tile sm peach">${icon('bag', 16)}</span><div class="body"><div class="t">${pr.store ? `קונה ב${esc(pr.store)}` : 'איפה את קונה?'}</div><div class="m">ירקות ופירות: ${pr.produce === 'online' ? 'בהזמנה אונליין' : 'בסופר'}</div></div>${icon('chev', 16)}</button>
+      <div class="tiny muted mt">"יש בבית" זו הערכה לפי תאריך הקנייה. מה שקונים כמעט כל שבוע ונגמר ייכנס לרשימה לבד.</div>`;
   }
   function panItem(id) {
     const i = pan && pan.groups.flatMap(g => g.items).find(x => x.id === id); if (!i) return;
@@ -562,9 +602,9 @@ const MilaLife = (() => {
       + (w && w.hidden === 'user' ? `<button class="list-row clickable card" onclick="MilaLife.hide(false)"><span class="tile sm">${icon('eyeOff', 18)}</span><div class="body"><div class="t">המידע על משקל מוסתר</div><div class="m">להציג שוב</div></div>${icon('chev', 18)}</button>` : '');
   }
 
-  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; S.lifeWeek = screenWeek; S.lifePantry = screenPantry; }
+  function register() { const S = App.ui.SCREENS; S.lifeTimeline = screenTimeline; S.lifeWins = screenWins; S.lifeWeight = screenWeight; S.lifeInsights = screenInsights; S.lifeFood = screenFood; S.lifeWeek = screenWeek; S.lifePantry = () => { wkTab = 'home'; return screenWeek(); }; }
   register();
   const foodReset = () => { food = null; };
-  return { weekBuild, weekAct, weekSwap, weekSwapGo, tonight, shop, shopWhere, shopPrefs, panItem, panAct, receiptFiles, receiptText, receiptTextGo, rcToggle, rcSave, foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
+  return { weekBuild, weekAct, weekSwap, weekSwapGo, tonight, wkTabGo, dayOpen, newWeek, shop, shopWhere, shopPrefs, panItem, panAct, receiptFiles, receiptText, receiptTextGo, rcToggle, rcSave, foodReset, homeCompanion, foodAct, foodDecline, foodAnswer, foodWrong, foodRefresh, sl, slSave, homeLog, homeProgress, showFriends, lessonDone, water, sheet, mv, mvSave, sleepH, sleepQ, level, cat, winSave, understand, toggle, confirm, listen, prefsSheet, pfm, pfs, pfSave,
     filter, editSheet, editSave, del, feel, fset, fstep, fwhy, fclear, fsave, share, doShare, wtv, wtt, smooth, hide, wEdit, addPast, addPastSave, journeyRows };
 })();
