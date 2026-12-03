@@ -110,6 +110,7 @@ export async function coachState(env, user) {
   const [pmodel, openT, decs] = profile && profile.status === 'active' ? await Promise.all([personalModel(env, user), threads(env, user.id), listDecisions(env, user.id, 10)]) : [null, [], []];
   const b = feats.coach_ai ? await budget(env, user.id, AI_DAILY_PER_USER[plan] || 0) : null;
   const bdv = feats.nutrition_log ? await import('./breakdown.js').then(m => m.viewFor(env, user)).catch(() => ({ breakdown: false, calories: false })) : { breakdown: false, calories: false };
+  const { viewItems } = await import('./mealnutr.js'); const { kcalView } = await import('./breakdown.js');
   const showCal = await first(env, `select show_calories from coach_profiles where user_id = ?`, user.id).then(r => !!(r && r.show_calories)).catch(() => false);
   return {
     enabled: true, features: feats, plan, planExpires: user.__planExpires || null, today,
@@ -122,7 +123,7 @@ export async function coachState(env, user) {
     weight: feats.weight_goals ? await weightState(env, user).catch(() => null) : null,
     checkin: checkin || null,
     journey: journey ? { key: journey.journey_key, status: journey.status, focus: journey.focus, startedAt: journey.started_at, name: (JOURNEYS[journey.journey_key] || {}).name || '' } : null,
-    meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at, hunger: m.hunger, fullness: m.fullness, context: safeJson(m.context), items: bdv.breakdown ? safeJson(m.items, null) : null, broken: !!m.breakdown_at, kcal: bdv.calories && m.kcal_low != null ? { low: m.kcal_low, high: m.kcal_high } : null })),
+    meals: meals.map(m => ({ id: m.id, date: m.local_date, meal: m.meal, text: m.description, input: m.input, source: m.source, at: m.created_at, hunger: m.hunger, fullness: m.fullness, context: safeJson(m.context), items: bdv.breakdown && m.items ? viewItems(safeJson(m.items, []), bdv.calories) : null, broken: !!m.breakdown_at, kcal: kcalView(m, bdv.calories) })),
     mealView: { ...bdv, caloriesOn: showCal },
     ai: feats.coach_ai ? { on: b.systemOk && b.userOk, left: Math.max(0, b.userCap - b.userCalls) } : { on: false },
     catalog: { personalities: Object.fromEntries(Object.entries(PERSONALITIES).map(([k, p]) => [k, { name: p.name, desc: p.desc }])), journeys: Object.fromEntries(Object.entries(JOURNEYS).map(([k, j]) => [k, { name: j.name, intro: j.intro, focus: Object.fromEntries(Object.entries(j.focus).map(([f, v]) => [f, v.label])) }])), sos: Object.fromEntries(Object.entries(SOS).map(([k, v]) => [k, v.label])),
@@ -345,6 +346,8 @@ export async function send(env, user, b) {
   if (value === 'sign') { await contractSign(env, user); await say(env, user.id, 'חתום. אני אזכיר לך את זה כשיהיה צריך — לא כדי ללחוץ, כדי להזכיר למה התחלת.'); return { ok: true }; }
   // תשובה לבירור אחרי פספוסים חוזרים
   if (value && value.startsWith('why:')) { const [, rid, reason] = value.split(':'); return reviewAnswer(env, user, rid, reason); }
+  // תשובה לשאלת כמות על ארוחה (מאגר המזון). בלי מספרים בשיחה
+  if (value && value.startsWith('amt:')) { const B = await import('./breakdown.js'); await B.chatAnswer(env, user, value, say); return { ok: true }; }
   if (value && value.startsWith('hyp:')) { const [, id, yn] = value.split(':'); await resolveHypothesis(env, user, id, yn === 'yes'); await say(env, user.id, yn === 'yes' ? 'תודה. רשמתי את זה כמשהו שאמרת, לא כניחוש שלי.' : 'טוב שאמרת. מחקתי את זה — לא אניח את זה יותר.'); return { ok: true }; }
   if (value && value.startsWith('dec:')) { const [, id, outcome] = value.split(':'); await setDecisionOutcome(env, user, id, outcome, 'לפי מה שאמרה'); await resolveThread(env, user.id, id, outcome); await say(env, user.id, outcome === 'helped' ? 'מצוין. ממשיכות עם זה, ואבדוק שוב בעוד שבוע.' : outcome === 'not_helped' ? 'אז לא נמשיך עם זה כמו שהוא. בואי נבחר יחד שינוי אחר — מה הכי הפריע?' : 'בסדר, נחכה עוד כמה ימים ונראה.'); await refreshStrategy(env, user); return { ok: true }; }
   if (value && value.startsWith('still:')) { const [, kid, ans] = value.split(':'); await resolveThread(env, user.id, kid, ans); if (ans === 'keep') { await say(env, user.id, 'אז זה עדיין חשוב לך. מה ישתנה השבוע כדי שזה יקרה בפועל? משפט אחד.'); } else { const k = await first(env, `select k.id, d.title from word_commitments k join word_definitions d on d.id = k.definition_id where k.id = ? and k.user_id = ?`, kid, user.id); const id = await say(env, user.id, 'בסדר. לא מחזיקות בזה בכוח. אפשר לסיים, ולבחור משהו שמתאים לך עכשיו.'); if (k) await tools.propose(env, user, 'end_commitment', { commitmentId: k.id, title: k.title, reason: 'אמרה שזה כבר לא מתאים לה' }, id); } return { ok: true }; }
@@ -691,6 +694,14 @@ export const decide = async (env, user, b) => {
   }
   if (r.action && r.action.status !== 'proposed') await refreshStrategy(env, user);
   if (r.action && !r.duplicate) await afterFirstStep(env, user, r.action, String(b.actionId || ''));
+  // ארוחה שנרשמה מהשיחה: חיבור למאגר ושאלת כמות אם חסרה (רק למי שהפעילה קלוריות). לא מפיל את האישור
+  if (r.action && r.action.status === 'executed' && !r.duplicate) {
+    try {
+      const row = await first(env, `select tool, result from coach_actions where id = ?`, String(b.actionId || '')); const res = safeJson(row && row.result) || {};
+      const ids = row && row.tool === 'log_meal' ? [res.mealId] : row && row.tool === 'quick_log' ? (res.mealIds || []) : [];
+      if (ids.length) { const B = await import('./breakdown.js'); for (const id of ids.slice(0, 2)) if (await B.chatAfterLog(env, user, id, say)) break; }
+    } catch (e) { console.warn('meal db after log', String(e && e.message || e).slice(0, 120)); }
+  }
   return r;
 };
 /* עד שלושה הרגלים בהתחלה: אחרי הראשון מציעות עוד, והיא בוחרת (או "מספיק לי") */

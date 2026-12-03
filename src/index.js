@@ -47,7 +47,7 @@ const COACH = {
   week: (env, user, b) => (b && b.build ? weekplan.build(env, user, b) : weekplan.view(env, user)), weekAct: weekplan.act, shopMark: weekplan.shopMark,
   foodSearch: foods.search, foodGet: foods.get, foodBarcode: foods.barcode, foodCalc: foods.calc, foodCredits: foods.credits,
   pantry: pantry.view, pantryParse: pantry.parse, pantrySave: pantry.save, pantryAct: pantry.act, pantryPrefs: pantry.setPrefs,
-  mealBreakdown: breakdown.mealBreakdown, mealItems: breakdown.mealItems, caloriesPref: breakdown.caloriesPref,
+  mealBreakdown: breakdown.mealBreakdown, mealItems: breakdown.mealItems, mealAmount: breakdown.mealAmount, caloriesPref: breakdown.caloriesPref,
   food: (env, user, b) => companion.view(env, user, { refresh: !!(b && b.refresh) }), foodAct: companion.act,
   insights: connected.insightsView, monthly: connected.monthly, lessonSeen: connected.lessonSeen,
   weekly: coach.weeklyReview, circleSummary: coach.circleSummary,

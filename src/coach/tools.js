@@ -132,7 +132,7 @@ export const TOOLS = {
     async run(env, user, a) {
       const r = await life.record(env, user, a.items, { source: a.source });
       if (a.report) { try { await game.report(env, user, { obligationId: a.report.obligationId, outcome: 'success' }); r.reported = a.report.title; } catch { /* כבר דווח */ } }
-      return { recorded: r.recorded.length, line: r.line, reported: r.reported || null };
+      return { recorded: r.recorded.length, line: r.line, reported: r.reported || null, mealIds: r.recorded.filter(x => x.kind === 'meal' && x.id && !x.duplicate).map(x => x.id) };
     },
   },
   save_victory: {
