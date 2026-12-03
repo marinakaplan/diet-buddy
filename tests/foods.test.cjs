@@ -1,5 +1,5 @@
 /* מאגר המזון: חיפוש בעברית, המרת יחידות, ברקוד (שמור / לא שמור).
-   נתונים בדויים בלבד: שמות מזון מומצאים, וברקודים בטווח 200–299 (לא משמש מוצרים אמיתיים). Open Food Facts במצב בדיקה (OFF_MODE=test).
+   נתונים בדויים בלבד: שמות מזון מומצאים וברקודים מומצאים. Open Food Facts במצב בדיקה (OFF_MODE=test), בלי שום פנייה החוצה.
    הרצה: BASE_URL=http://127.0.0.1:8788 node tests/foods.test.cjs   (שרת מקומי עם --var OFF_MODE:test) */
 const assert = require('assert');
 const { execSync } = require('child_process');

@@ -66,7 +66,7 @@ export async function calculateNutrition(db, foodId, amount, unit) {
 }
 
 /* ---------- Open Food Facts ---------- */
-/* במצב בדיקה (OFF_MODE=test) אין פנייה החוצה: מוצרים בדויים בלבד, בטווח ברקודים 200–299 שלא משמש מוצרים אמיתיים */
+/* במצב בדיקה (OFF_MODE=test) אין פנייה החוצה: מוצר בדוי אחד, בטווח ברקודים 200–299 (קודים פנימיים של חנויות, לא של יצרנים) */
 const TEST_OFF = {
   '2000000000015': { code: '2000000000015', product_name: 'חטיף בדיקה מומצא', brands: 'מותג בדוי', product_quantity_unit: 'g', serving_quantity: 25, serving_quantity_unit: 'g', nutriments: { 'energy-kcal_100g': 400, proteins_100g: 10, fat_100g: 20, 'saturated-fat_100g': 5, carbohydrates_100g: 45, sugars_100g: 8, fiber_100g: 3, sodium_100g: 0.4 } },
 };
