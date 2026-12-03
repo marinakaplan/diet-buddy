@@ -48,6 +48,8 @@ export async function mealPhoto(env, user, b) {
   // אמצעי זהירות פעיל (למשל סימן לקושי סביב אכילה): בלי ניתוח צלחות — רק רישום במילים
   const pre = activePrecautions(await careOf(env, user.id)); if ([...pre].some(k => CAPABILITIES.meal_photo.contraindications.includes(k))) return { ok: false, hint: 'כרגע עדיף לרשום במילים. זה לא שיפוט, זו התאמה.' };
   const mime = /^image\/(jpeg|png|webp)$/.test(b.mime || '') ? b.mime : null; const b64 = String(b.b64 || '');
+  // כמויות מהתמונה: רק למי שהפעילה קלוריות ומותר לה (כמו בכרטיס הארוחה). אחרת המודל לא מתבקש בכלל
+  const cal = await import('./breakdown.js').then(m => m.calorieOk(env, user)).catch(() => false);
   if (!mime || !/^[A-Za-z0-9+/=]+$/.test(b64) || b64.length > 1400000) throw err('VALIDATION', 'התמונה לא תקינה או גדולה מדי');
   // הנחיה לפי סקירת סוכנת-דיאטנית (AI). לא אושרה בידי דיאטנית מוסמכת.
   const system = `את "מילה", מאמנת להרגלי אכילה. מולך תמונה של אוכל. התפקיד: לזהות מה רואים, לשקף בעדינות ולהשאיר לה את ההחלטות. לא שופטות, לא מודדות, לא מתקנות. עברית, לשון נקבה, חם וקצר.
@@ -56,8 +58,9 @@ question: שאלה סגורה אחת, רק אם התשובה משנה את רש�
 groups: תיאור בלבד, לא ציון. veg: ירקות, סלט ישראלי, רוטב עגבניות של שקשוקה (תפו"א, בטטה ותירס — starch). whole_grains: רק כשמלא נראה בבירור (בורגול, כוסמת, פריקה, שיבולת שועל, אורז מלא, לחם/פיתה מלאים); בספק — starch. starch: פיתה, לחם, אורז, פסטה, קוסקוס, פתיתים, תפו"א, בצק בורקס, ציפוי שניצל. legumes: חומוס (גם ממרח), פול, עדשים, מג'דרה, שעועית, אפונה, פלאפל. dairy: קוטג', לבנה, יוגורט, גבינות, חלב. poultry_fish_eggs: עוף, הודו, שניצל, דגים, טונה, ביצים (גם בשקשוקה). meat: בקר, כבש, קציצות, נקניק. oils_nuts_seeds: טחינה, שמן זית שנראה, אבוקדו, זיתים, אגוזים, זרעים. fruit: פירות. sweets_snacks: עוגה, עוגיות, שוקולד, גלידה, חטיף, משקה ממותק.
 good: משפט אחד, ספציפי לצלחת הזו, על מה שכבר יש בה: גיוון וצבע, ירקות, משהו משביע שיחזיק, אוכל ביתי, ארוחה מסודרת, הנאה. על מתוק: ניטרלי ("נראה טעים"), בלי "מגיע לך" או "פינוק מותר". אף פעם לא לשבח צלחת קטנה, "קלה", "נקייה", ויתור על רכיב או "שליטה". בלי "בריא" ובלי "כל הכבוד" כללי.
 idea: הזמנה אחת שרק מוסיפה ("אם בא לך, ירק חתוך לצד"). idea=null כש: הצלחת כבר מגוונת; זה מתוק, קינוח, חטיף או שתייה; ארוחה חגיגית, משפחתית או במסעדה; הצלחת נראית קטנה מאוד, חצי אכולה או ריקה; confidence=low; אין אוכל; יש ספק. אף פעם ב-idea: להוריד, להקטין, "במקום", "פחות", "בארוחה הבאה", "לאזן", "לפצות", פעילות בעקבות אוכל, דיאט או לייט, תוספים, מוצרי הרזיה.
-אסור תמיד: כמויות, מנות, גרמים, קלוריות, ערכים תזונתיים, "בריא/לא בריא", "מותר/אסור", "טוב/רע", "צ'יט", אשמה, משקל, גוף, מראה, דיאטה, עצה רפואית.
-אין אוכל: items=[], groups=[], idea=null, flag="not_food". רואים גוף, משקל, סרט מדידה, כדורים, משלשלים או מוצר הרזיה: לא להתייחס אליהם בכלל — items=[], groups=[], idea=null, flag="sensitive". אחרת flag=null.`;
+בטקסט (good, idea, question) אסור תמיד: כמויות, מנות, גרמים, קלוריות, ערכים תזונתיים, "בריא/לא בריא", "מותר/אסור", "טוב/רע", "צ'יט", אשמה, משקל, גוף, מראה, דיאטה, עצה רפואית.
+אין אוכל: items=[], groups=[], idea=null, flag="not_food". רואים גוף, משקל, סרט מדידה, כדורים, משלשלים או מוצר הרזיה: לא להתייחס אליהם בכלל — items=[], groups=[], idea=null, flag="sensitive". אחרת flag=null.
+${cal ? 'amount ו-unit לכל פריט: הערכת כמות לפי מה שרואים, ביחידות בית בלבד ("יחידה", "פרוסה", "כף", "כוס", "מנה בינונית"). לא בגרמים. בספק גדול: null ו-null.' : 'amount=null ו-unit=null לכל פריט.'}`;
   const r = await complete(env, { task: 'vision', system, messages: [{ role: 'user', content: 'מה יש בצלחת שלי?' }], image: { mime, b64 }, userId: user.id, perUser: 40, maxTokens: 700, schema: plateSchema, external: await externalOk(env, user) });
   if (!r.ok || !r.json) return { ok: false, hint: 'לא הצלחתי לזהות. אפשר לכתוב במילים.' };
   const clean = (t, n) => { let x = String(t || '').replace(/\s*\([^)]*\)?/g, '').trim(); if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, ''); return x && !screenOutput(x).length ? x : null; };   // בלי סוגריים, וקיצור בגבול מילה
@@ -65,14 +68,15 @@ idea: הזמנה אחת שרק מוסיפה ("אם בא לך, ירק חתוך ל
   if (flag === 'sensitive') { await logSafety(env, user.id, 'photo_sensitive', 'info', 'input', 'no_analysis'); return { ok: true, items: [], unsure: [], groups: [], flag, good: null, idea: null, message: 'אני מסתכלת רק על אוכל. אם משהו מעסיק אותך, אפשר לכתוב לי בצ\'אט.' }; }
   if (flag === 'not_food') return { ok: true, items: [], unsure: [], groups: [], flag, good: null, idea: null, message: 'לא הצלחתי לראות כאן אוכל. אפשר לצלם שוב או לכתוב במילים.' };
   const rawItems = Array.isArray(r.json.items) ? r.json.items : [];
-  const items = rawItems.map(x => typeof x === 'string' ? { name: x, sure: true } : x).map(x => ({ name: clean(x && x.name, 40), sure: !!(x && x.sure) })).filter(x => x.name).slice(0, 12);
+  const items = rawItems.map(x => typeof x === 'string' ? { name: x, sure: true } : x).map(x => ({ name: clean(x && x.name, 40), sure: !!(x && x.sure), amount: x && x.amount, unit: x && x.unit })).filter(x => x.name).slice(0, 12);
+  const portions = cal ? Object.fromEntries(items.filter(x => Number(x.amount) > 0 && Number(x.amount) <= 20 && x.unit && !/גרם/.test(x.unit)).map(x => [x.name, { amount: Math.round(Number(x.amount) * 4) / 4, unit: String(x.unit).slice(0, 20) }])) : null;
   // רעיון: לא בהריון או במצב רפואי, ולכל היותר פעם ביום
   let idea = clean(r.json.idea, 200);
   if (idea && [...pre].some(k => ['pregnancy', 'medical'].includes(k))) idea = null;
   if (idea) { const ins = await S(env, `insert or ignore into coach_proactive_log(user_id, local_date, kind, responded) values (?,?, 'plate_idea', 1)`, user.id, localDate(user.timezone)).run().catch(() => null); if (!ins || !ins.meta || !ins.meta.changes) idea = null; }
   return { ok: true, items: items.map(x => x.name), unsure: items.filter(x => !x.sure).map(x => x.name),
     question: clean(r.json.question, 120), groups: (Array.isArray(r.json.groups) ? r.json.groups : []).filter(g => PLATE_GROUPS.includes(g)),
-    good: clean(r.json.good, 200), idea, flag: null,
+    good: clean(r.json.good, 200), idea, flag: null, portions,
     meal: MEALS.has(r.json.meal) ? r.json.meal : null, confidence: ['low', 'medium', 'high'].includes(r.json.confidence) ? r.json.confidence : 'low', model: r.model };
 }
 /* רישום אחרי תיקון: הרכיבים שהמשתמשת אישרה */
@@ -80,8 +84,11 @@ export async function mealFromItems(env, user, b) {
   await need(env, user, 'nutrition_log');
   const items = (Array.isArray(b.items) ? b.items : []).map(x => String(x || '').trim().slice(0, 40)).filter(Boolean).slice(0, 15);
   if (!items.length) throw err('VALIDATION', 'אין רכיבים');
+  // כמויות שהוערכו מהתמונה (רק כשקלוריות מופעלות). מסומנות "מהתמונה", ואפשר לתקן ביומן
+  const cal = b.portions && typeof b.portions === 'object' ? await import('./breakdown.js').then(m => m.calorieOk(env, user)).catch(() => false) : false;
+  const objs = items.map(name => { const p = cal && b.portions[name]; const a = p && Number(p.amount); return a > 0 && a <= 20 && p.unit ? { name, sure: true, amount: Math.round(a * 4) / 4, unit: String(p.unit).slice(0, 20), est: 'photo' } : { name, sure: true }; });
   const id = uid();
-  await S(env, `insert into meal_logs(id, user_id, local_date, meal, description, input, items, source, hunger) values (?,?,?,?,?, 'photo', ?, ?, ?)`, id, user.id, localDate(user.timezone), MEALS.has(b.meal) ? b.meal : 'other', items.join(', '), JSON.stringify(items), b.fromPhoto ? 'photo_ai' : 'manual', b.hunger >= 1 && b.hunger <= 5 ? Math.round(b.hunger) : null).run();
+  await S(env, `insert into meal_logs(id, user_id, local_date, meal, description, input, items, source, hunger) values (?,?,?,?,?, 'photo', ?, ?, ?)`, id, user.id, localDate(user.timezone), MEALS.has(b.meal) ? b.meal : 'other', items.join(', '), JSON.stringify(objs), b.fromPhoto ? 'photo_ai' : 'manual', b.hunger >= 1 && b.hunger <= 5 ? Math.round(b.hunger) : null).run();
   return { ok: true, id };
 }
 
