@@ -1,5 +1,6 @@
 /* מילה — Cloudflare Worker: נתיבי API + נכסים סטטיים.
    כל /api/* עובר כאן; כל השאר מוגש מ-public/ (Static Assets, SPA). */
+import * as foods from './foods/foods.js';
 import { AppError, json, localDate, nowISO } from './util.js';
 import * as auth from './auth.js';
 import * as game from './game.js';
@@ -44,6 +45,7 @@ const COACH = {
   lifeLog: connected.lifeLog, lifeEdit: connected.lifeEdit, timeline: connected.lifeTimeline, victories: connected.victoryList, victoryAdd: connected.victoryAdd, victoryShare: connected.victoryShare,
   mealFeel: connected.mealFeel, homePrefs: connected.homePrefsSet, weightPrefs: connected.weightPrefs, weightEntry: connected.weightEntry, weightTrend: connected.weightTrend,
   week: (env, user, b) => (b && b.build ? weekplan.build(env, user, b) : weekplan.view(env, user)), weekAct: weekplan.act, shopMark: weekplan.shopMark,
+  foodSearch: foods.search, foodGet: foods.get, foodBarcode: foods.barcode, foodCalc: foods.calc, foodCredits: foods.credits,
   pantry: pantry.view, pantryParse: pantry.parse, pantrySave: pantry.save, pantryAct: pantry.act, pantryPrefs: pantry.setPrefs,
   mealBreakdown: breakdown.mealBreakdown, mealItems: breakdown.mealItems, caloriesPref: breakdown.caloriesPref,
   food: (env, user, b) => companion.view(env, user, { refresh: !!(b && b.refresh) }), foodAct: companion.act,
