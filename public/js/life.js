@@ -594,7 +594,7 @@ const MilaLife = (() => {
     if (!F('life_log')) return '';
     const r = (go, ic, tile, t, m) => `<button class="list-row clickable card" onclick="App.ui.go('${go}')"><span class="tile sm ${tile}">${icon(ic, 18)}</span><div class="body"><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ''}</div>${icon('chev', 18)}</button>`;
     const w = st && st.weight; const t = T(); const lesson = t && t.life && t.life.lesson;
-    return (lesson ? lessonCard(lesson) : '') + (F('nutrition_plan') ? r('lifeWeek', 'calendar', 'peach', 'התוכנית של השבוע', 'ארוחות ערב לפי מה שאני מכירה עלייך') : '') + (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
+    return (lesson ? lessonCard(lesson) : '') + (F('nutrition_estimates') ? r('foods', 'search', 'mint', 'חיפוש מזון', 'ערכים תזונתיים לפי כמות, או לפי ברקוד') : '') + (F('nutrition_plan') ? r('lifeWeek', 'calendar', 'peach', 'התוכנית של השבוע', 'ארוחות ערב לפי מה שאני מכירה עלייך') : '') + (F('nutrition_plan') ? r('lifeFood', 'sparkle', 'peach', 'המלווה שלך לאוכל', 'מה אני מבינה על האוכל שלך, והצעד הבא') : '')
       + r('lifeWins', 'star', 'lime', 'הניצחונות שלי', 'דברים טובים שלא קשורים למשקל')
       + r('lifeInsights', 'sparkle', 'mint', 'קשרים בנתונים שלי', 'שינה, אנרגיה, הרגלים ואוכל, יחד')
       + r('lifeTimeline', 'clock', 'lav', 'ציר הזמן שלי', 'כל מה שרשמת, עם תיקון ומחיקה')
