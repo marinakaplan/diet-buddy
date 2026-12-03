@@ -18,9 +18,16 @@
     "test:api": "node tests/api.test.cjs",
     "test:e2e": "node tests/e2e.two-users.cjs",
     "test:regress": "node tests/e2e.regressions.cjs",
-    "dev:local": "npm run embed && sed '/^\\[ai\\]$/,/^binding = \"AI\"$/d' wrangler.toml > wrangler.local.toml && wrangler dev --config wrangler.local.toml --port 8787 --var AI_PROVIDER:test",
+    "dev:local": "npm run embed && sed '/^\\[ai\\]$/,/^binding = \"AI\"$/d' wrangler.toml > wrangler.local.toml && wrangler dev --config wrangler.local.toml --port 8787 --var AI_PROVIDER:test --var OFF_MODE:test",
     "test:coach": "node tests/coach.test.cjs",
-    "sim": "node tests/sim/run.mjs --mode rules --label rules"
+    "sim": "node tests/sim/run.mjs --mode rules --label rules",
+    "foods:migrate": "wrangler d1 migrations apply mila-foods --local",
+    "foods:migrate:remote": "wrangler d1 migrations apply mila-foods --remote",
+    "foods:tzameret": "node scripts/nutrition/tzameret.mjs",
+    "foods:usda": "node --max-old-space-size=4096 scripts/nutrition/usda.mjs",
+    "foods:off": "node scripts/nutrition/off-refresh.mjs",
+    "test:foods": "node tests/foods.test.cjs",
+    "test:mealdb": "node tests/mealdb.test.cjs"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"
