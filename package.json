@@ -26,7 +26,8 @@
     "foods:tzameret": "node scripts/nutrition/tzameret.mjs",
     "foods:usda": "node --max-old-space-size=4096 scripts/nutrition/usda.mjs",
     "foods:off": "node scripts/nutrition/off-refresh.mjs",
-    "test:foods": "node tests/foods.test.cjs"
+    "test:foods": "node tests/foods.test.cjs",
+    "test:mealdb": "node tests/mealdb.test.cjs"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"
