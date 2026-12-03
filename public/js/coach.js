@@ -413,9 +413,61 @@ const MilaCoach = (() => {
     if (!m.broken && !bdBusy.has(m.id) && !bdFail.has(m.id) && bdBusy.size < 1) breakdownOne(m.id);
     if (!m.broken) return bdBusy.has(m.id) ? '<div class="tiny muted mt">מפרקת לרכיבים…</div>' : '';
     const items = (m.items || []).map(x => typeof x === 'string' ? { name: x, sure: true } : x);
-    return `<div class="meal-x">${items.length ? `<div class="tiny">${items.map(x => esc(x.name) + (x.sure ? '' : '<span class="muted">?</span>')).join(' · ')}</div>` : ''}
-      ${m.kcal ? `<div class="tiny muted">בערך ${m.kcal.low}–${m.kcal.high} קלוריות · הערכה בלבד</div>` : ''}
+    const asks = v.calories ? items.map((x, i) => ({ x, i })).filter(({ x }) => x.ask && x.ask.length).slice(0, 3) : [];
+    const db = m.kcal && m.kcal.basis === 'db';
+    return `<div class="meal-x">${items.length ? `<div class="tiny">${items.map(x => esc(x.name) + (x.qty ? ` <span class="muted">(${esc(x.qty)}${x.est === 'photo' ? ', מהתמונה' : ''})</span>` : '') + (x.sure === false ? '<span class="muted">?</span>' : '')).join(' · ')}</div>` : ''}
+      ${m.kcal ? `<div class="tiny muted">בערך ${m.kcal.low}–${m.kcal.high} קלוריות · ${db ? 'לפי מאגר צמרת' : m.kcal.pending ? 'הערכה בלבד, תתעדכן לפי המאגר אחרי הכמויות' : 'הערכה בלבד'}${db && m.kcal.partial.length ? ` · בלי: ${esc(m.kcal.partial.join(', '))}` : ''}</div>` : ''}
+      ${asks.map(({ x, i }) => `<div class="meal-ask"><span class="tiny">${esc(x.name)}: כמה בערך?</span><div class="chips">${x.ask.map((l, k) => `<button class="chip select sm" onclick="MilaCoach.amtPick('${m.id}',${i},${k})">${esc(l)}</button>`).join('')}<button class="chip select sm" onclick="MilaCoach.amtPick('${m.id}',${i},'x')">לא בטוחה</button></div></div>`).join('')}
+      ${v.calories && items.some(x => x.food || x.notFound) ? `<button class="btn text xs" onclick="MilaCoach.mealDetail('${m.id}')">פירוט</button>` : ''}
 </div>`;
+  }
+  /* ---------- חיבור למאגר המזון: כמות לכל רכיב, פירוט, החלפת מזון ---------- */
+  const SRC_HE = { tzameret: 'צמרת', usda: 'USDA', off: 'Open Food Facts' };
+  const n1 = (x) => x == null ? 'אין נתון' : String(Math.round(x * 10) / 10);
+  async function amtPick(id, i, k) { try { await post('mealAmount', k === 'x' ? { id, i, skip: true } : { id, i, opt: k }); U().render(); } catch (e) { /* הוצג */ } }
+  function mealDetail(id) {
+    const m = st.meals.find(x => x.id === id); if (!m) return;
+    const items = (m.items || []).filter(x => typeof x === 'object');
+    const srcs = [...new Set(items.filter(x => x.food).map(x => x.food.source))];
+    U().sheet(`<div class="sheet-title">מה היה בארוחה</div><div class="sheet-sub">לפי המאגר ולפי הכמויות. זו הערכה, לא מדידה.</div>
+      <div class="card tight">${items.map((x, i) => `<div class="list-row"><div class="body"><div class="t">${esc(x.name)}${x.qty ? ` <span class="muted small">· ${esc(x.qty)}${x.est === 'photo' ? ' (מהתמונה)' : ''}</span>` : ''}</div>
+        <div class="m">${x.food ? `${esc(x.food.name)} · ${SRC_HE[x.food.source] || ''}` : x.notFound ? 'לא מצאתי במאגר' : ''}</div>
+        ${x.v ? `<div class="m">${n1(x.v.kcal)} קל׳ · חלבון ${n1(x.v.protein_g)} ג׳ · פחמימות ${n1(x.v.carbs_g)} ג׳ · שומן ${n1(x.v.fat_g)} ג׳</div>` : x.skip ? '<div class="m">בלי כמות</div>' : x.food ? '<div class="m">חסרה כמות</div>' : ''}</div>
+        <button class="btn text xs" onclick="MilaCoach.foodPick('${id}',${i})">${x.food ? 'לשנות' : 'לבחור'}</button></div>`).join('')}</div>
+      ${m.kcal ? `<div class="small mt">לארוחה הזו: בערך ${m.kcal.low}–${m.kcal.high} קלוריות${m.kcal.macros ? ` · חלבון ${n1(m.kcal.macros.protein_g)} ג׳` : ''}${m.kcal.partial && m.kcal.partial.length ? ` <span class="muted">(בלי: ${esc(m.kcal.partial.join(', '))})</span>` : ''}</div>` : ''}
+      <div class="tiny muted mt">${srcs.includes('tzameret') ? 'ערכים: צמרת, המאגר הלאומי לנתוני תזונה, משרד הבריאות. ' : ''}${srcs.includes('usda') ? 'USDA FoodData Central (CC0). ' : ''}${srcs.includes('off') ? 'Contains data from Open Food Facts (ODbL). ' : ''}לכל ארוחה בנפרד, בלי סכום יומי.</div>
+      <button class="btn soft block mt" onclick="App.closeSheet()">סגירה</button>`);
+  }
+  let pick = null;
+  async function foodPick(id, i) {
+    const m = st.meals.find(x => x.id === id); const x = m && (m.items || [])[i]; if (!x) return;
+    pick = { id, i, name: x.name, food: null, results: null, amount: x.amount || 1, unit: x.unit || null };
+    if (x.food) { try { pick.food = (await Api.call('coach/foodGet', { method: 'POST', body: { id: x.food.id } })).food; } catch (e) { pick.food = null; } }
+    pickRender(x.food ? '' : x.name);
+  }
+  function pickRender(q) {
+    const p = pick; if (!p) return;
+    const units = p.food ? p.food.units.filter(u => u.unit_name !== 'קילוגרם') : [];
+    if (p.food && !units.some(u => u.unit_name === p.unit)) { p.unit = (units[1] || units[0] || {}).unit_name; }
+    U().sheet(`<div class="sheet-title">${esc(p.name)}</div>
+      ${p.food ? `<div class="small">${esc(p.food.name)} <span class="tiny muted">· ${SRC_HE[p.food.source] || ''}</span></div>
+        <div class="input-row co-row mt"><input id="pk-a" class="input" type="number" inputmode="decimal" min="0.25" step="0.25" value="${esc(p.amount)}" style="max-width:90px" aria-label="כמות">
+        <select id="pk-u" class="input" aria-label="יחידה">${units.map(u => `<option ${u.unit_name === p.unit ? 'selected' : ''}>${esc(u.unit_name)}</option>`).join('')}</select></div>
+        <div class="btn-row mt"><button class="btn soft" onclick="MilaCoach.pickSearch()">מזון אחר</button><button class="btn primary" onclick="MilaCoach.pickSave()">שמירה</button></div>`
+      : `<div class="input-row co-row"><input id="pk-q" class="input" maxlength="60" value="${esc(q || '')}" placeholder="לחפש במאגר" oninput="MilaCoach.pickQ()"></div>
+        <div id="pk-r" class="card tight mt">${pickResults()}</div>`}
+      <button class="btn text block mt" onclick="App.closeSheet()">ביטול</button>`);
+    if (!p.food) { const el = document.getElementById('pk-q'); if (el) { el.focus(); if (el.value && !p.results) pickQ(); } }
+  }
+  function pickResults() { const r = pick && pick.results; if (!r) return '<div class="tiny muted" style="padding:10px 14px">מקלידים שם של מזון</div>'; if (!r.length) return '<div class="tiny muted" style="padding:10px 14px">לא נמצא. אפשר לנסות מילה אחרת.</div>'; return r.map(f => `<button class="list-row clickable" style="width:100%;background:none;border:0;font:inherit;text-align:start" onclick="MilaCoach.pickChoose(${f.id})"><div class="body"><div class="t">${esc(f.name)}</div><div class="m">${[f.brand, SRC_HE[f.source]].filter(Boolean).map(esc).join(' · ')}</div></div></button>`).join(''); }
+  let pickT = null, pickSeq = 0;
+  function pickQ() { clearTimeout(pickT); pickT = setTimeout(async () => { const q = ((document.getElementById('pk-q') || {}).value || '').trim(); if (!q || !pick) return; const my = ++pickSeq; try { const r = await Api.call('coach/foodSearch', { method: 'POST', body: { q, limit: 15 } }); if (my !== pickSeq || !pick) return; pick.results = r.items; const el = document.getElementById('pk-r'); if (el) el.innerHTML = pickResults(); } catch (e) { /* בשקט */ } }, 250); }
+  function pickSearch() { if (!pick) return; pick.food = null; pick.results = null; pickRender(pick.name); }
+  async function pickChoose(foodId) { try { pick.food = (await Api.call('coach/foodGet', { method: 'POST', body: { id: foodId } })).food; pick.unit = null; pickRender(); } catch (e) { U().fail(e); } }
+  async function pickSave() {
+    const p = pick; if (!p || !p.food) return;
+    const amount = Number((document.getElementById('pk-a') || {}).value); const unit = (document.getElementById('pk-u') || {}).value;
+    try { await post('mealAmount', { id: p.id, i: p.i, foodId: p.food.id, amount, unit }); pick = null; U().closeSheet(true); mealDetail(p.id); } catch (e) { /* הוצג */ }
   }
   async function breakdownOne(id) {
     bdBusy.add(id);
@@ -520,13 +572,13 @@ const MilaCoach = (() => {
       ${(p.groups || []).length ? `<div class="plate-groups" aria-label="מה יש בצלחת">${p.groups.map(g => `<span class="pg on">${esc(GROUP_HE[g] || g)}</span>`).join('')}</div>` : ''}
       ${p.idea ? `<div class="plate-idea"><b>רעיון, אם בא לך:</b> ${esc(p.idea)}</div>` : ''}
       ${p.question ? `<div class="plate-q">${icon('info', 14)} ${esc(p.question)} <span class="tiny muted">אפשר לתקן ברכיבים למטה.</span></div>` : ''}
-      <div class="tiny muted">בלי כמויות ובלי קלוריות: זיהוי מתמונה לא מדויק מספיק בשביל זה.</div>
+      ${p.portions && Object.keys(p.portions).length ? `<div class="tiny muted">כמויות שהערכתי מהתמונה: ${esc(Object.entries(p.portions).map(([n, x]) => `${n} ${x.amount === 0.5 ? 'חצי' : x.amount} ${x.unit}`).join(' · '))}. אחרי הרישום אפשר לתקן ביומן, והערכים יחושבו לפי מאגר צמרת.</div>` : '<div class="tiny muted">בלי כמויות ובלי קלוריות: זיהוי מתמונה לא מדויק מספיק בשביל זה.</div>'}
     </div>`;
   }
   function itemDel(i) { meal.items.splice(i, 1); U().render(); }
   function itemAdd() { const v = ((document.getElementById('co-item') || {}).value || '').trim(); if (v) { meal.items.push(v.slice(0, 40)); U().render(); } }
   function itemsCancel() { meal.items = null; meal.plate = null; meal.preview = null; U().render(); }
-  async function itemsSave() { try { await post('mealFromItems', { items: meal.items, meal: meal.meal, fromPhoto: true }); meal = { meal: null, input: 'text', items: null }; todayAt = 0; U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
+  async function itemsSave() { try { await post('mealFromItems', { items: meal.items, meal: meal.meal, fromPhoto: true, portions: meal.plate && meal.plate.portions || null }); meal = { meal: null, input: 'text', items: null }; todayAt = 0; U().toast('נרשם'); U().render(); } catch (e) { /* הוצג */ } }
   function homeCam() {
     const go = () => { meal = { meal: null, input: 'text', items: null, photoMeal: null }; App.ui.go('coachMeals'); setTimeout(() => { const el = document.getElementById('co-cam'); if (el) el.click(); }, 350); };
     const ask = () => camReady() ? go() : (App.ui.go('coachMeals'), setTimeout(() => camAsk(), 300));
@@ -694,7 +746,7 @@ const MilaCoach = (() => {
   }
   register();
   const todayData = () => today; const refreshToday = () => { todayAt = 0; };
-  return { homeMealSave, itemsEdit, itemsSaveEdit, calSet, extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
+  return { amtPick, mealDetail, foodPick, pickQ, pickSearch, pickChoose, pickSave, homeMealSave, itemsEdit, itemsSaveEdit, calSet, extNo, camAsk, camOk, camReady, todayData, refreshToday, homeCam, homeGoal, homeWeigh, homeFood, homeMeal, key, goalSheet, goalSave, goalAct, weighIn, quietCheck, on, boot, reload, todaySlot, todayCheckin, startSet, begin, grow, send, quick, decide, checkin, sosSheet, sos, listen, weekly, takeAction, planSheet, planSave, planDelete, contractSave, focus,
     addOpen, memEditOpen, memCancel, memSave, memConfirm, memDelete, memAdd, mealPick, mealVoice, mealAdd, mealDelete, savedUse, saveMeal, saveMealDo, photo, itemDel, itemAdd, itemsCancel, itemsSave, planOpen, planRun,
     pref, consent, forget, compose, postSend, reply, replyOpen: openReply, rsvp, postDelete, join, buddySheet, buddyAsk, buddyRespond, buddyEnd, pairSheet, pairAsk, pairRespond,
     adminBody, adFlag, adBeta, adClear, kbSheet, kbSave,
