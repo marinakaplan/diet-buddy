@@ -7,3 +7,5 @@ src/assets.generated.js
 backup-*.sql
 wrangler.local.toml
 tests/sim/out/
+scripts/nutrition/.cache/
+scripts/nutrition/.out/
