@@ -38,6 +38,14 @@ database_name = "mila-db"
 database_id = "da20c770-cfac-47a2-abd7-b7e15fde46a9"
 migrations_dir = "migrations"
 
+# מאגר המזון (צמרת, Open Food Facts, USDA): מסד נפרד, בלי מידע על משתמשות. רק בסביבת הבדיקות.
+# בייצור אין חיבור FOODS, והחיפוש מחזיר "לא זמין". ייבוא: scripts/nutrition/README.md
+[[d1_databases]]
+binding = "FOODS"
+database_name = "mila-foods"
+database_id = "ff4f594d-2088-4af2-9ba0-35b36ee2e24f"
+migrations_dir = "migrations-foods"
+
 # ---------- ייצור ----------
 
 # הגבלת קצב (חינמי, בלי כתיבות למסד): נתיבים פתוחים לפי כתובת IP, פעולות לפי משתמשת
